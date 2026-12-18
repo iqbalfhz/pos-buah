@@ -23,5 +23,8 @@ export type Product = {
     wholesale_price: number | null;
     wholesale_min_gram: number | null;
     stock: number;
+    avg_cost: number;
     is_active: boolean;
 };
+
+export type ProductOption = Pick<Product, 'id' | 'name' | 'sell_by'>;

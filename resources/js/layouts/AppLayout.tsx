@@ -24,8 +24,17 @@ export default function AppLayout({ title, children }: Props) {
                         <NavLink href="/" isCurrent={url === '/'}>
                             Beranda
                         </NavLink>
+                        <NavLink href="/stock-entries/create" isCurrent={url.startsWith('/stock-entries')}>
+                            Stok masuk
+                        </NavLink>
+                        <NavLink href="/stock-losses/create" isCurrent={url.startsWith('/stock-losses')}>
+                            Buah terbuang
+                        </NavLink>
                         {user?.role === 'pemilik' && (
                             <>
+                                <NavLink href="/packings/create" isCurrent={url.startsWith('/packings')}>
+                                    Packing
+                                </NavLink>
                                 <NavLink href="/products" isCurrent={url.startsWith('/products')}>
                                     Produk
                                 </NavLink>

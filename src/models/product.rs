@@ -6,11 +6,31 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::User;
 
+const GRAMS_PER_KG: i64 = 1_000;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum SellBy {
     Berat,
     Paket,
+}
+
+impl SellBy {
+    /// Stock units in one priced unit: grams per kg, or one paket.
+    fn units_per_price(self) -> i64 {
+        match self {
+            SellBy::Berat => GRAMS_PER_KG,
+            SellBy::Paket => 1,
+        }
+    }
+}
+
+/// The few fields a form needs to pick a product, without its prices or cost.
+#[derive(Serialize)]
+pub struct ProductOption {
+    pub id: u64,
+    pub name: String,
+    pub sell_by: SellBy,
 }
 
 #[model]
@@ -31,11 +51,63 @@ pub struct Product {
     pub updated_at: Timestamp,
 }
 
+impl Product {
+    pub async fn active_options() -> laravel::Result<Vec<ProductOption>> {
+        let products = Product::query()
+            .filter(Product::is_active.eq(true))
+            .order_by(Product::name)
+            .get()
+            .await?;
+
+        Ok(products
+            .into_iter()
+            .map(|product| ProductOption {
+                id: product.id,
+                name: product.name,
+                sell_by: product.sell_by,
+            })
+            .collect())
+    }
+
+    /// Rupiah value of `quantity` stock units at the average cost.
+    pub fn cost_of(&self, quantity: u32) -> i64 {
+        divide_rounded(
+            i64::from(self.avg_cost) * i64::from(quantity),
+            self.sell_by.units_per_price(),
+        )
+    }
+
+    /// Average cost per priced unit once `quantity` units worth `cost` rupiah arrive, or `None`
+    /// when it doesn't fit the column. Stock at or below zero has no value to average with, so
+    /// the arriving stock sets the cost alone.
+    pub fn average_cost_after(&self, quantity: u32, cost: i64) -> Option<u32> {
+        let quantity = i64::from(quantity);
+        let new_value = cost * self.sell_by.units_per_price();
+
+        let (value, stock) = if self.stock > 0 {
+            (i64::from(self.avg_cost) * self.stock + new_value, self.stock + quantity)
+        } else {
+            (new_value, quantity)
+        };
+
+        u32::try_from(divide_rounded(value, stock)).ok()
+    }
+}
+
+/// Divides two non-negative numbers, rounding halves up.
+fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
+    (numerator + denominator / 2) / denominator
+}
+
 pub struct ProductPolicy;
 
 #[policy]
 impl ProductPolicy {
     pub fn manage(user: &User) -> bool {
+        user.is_pemilik()
+    }
+
+    pub fn pack(user: &User) -> bool {
         user.is_pemilik()
     }
 }

@@ -46,6 +46,7 @@ export default function ProductsIndex({ products, search }: Props) {
                             <th className="py-2 pr-4 text-right font-medium">Eceran</th>
                             <th className="py-2 pr-4 font-medium">Grosir</th>
                             <th className="py-2 pr-4 text-right font-medium">Stok</th>
+                            <th className="py-2 pr-4 text-right font-medium">Modal</th>
                             <th className="py-2" />
                         </tr>
                     </thead>
@@ -82,6 +83,9 @@ function ProductRow({ product }: { product: Product }) {
             </td>
             <td className="py-3 pr-4 text-right tabular-nums">
                 {product.sell_by === 'berat' ? formatKg(product.stock) : `${product.stock} paket`}
+            </td>
+            <td className="py-3 pr-4 text-right tabular-nums">
+                {product.avg_cost > 0 ? `${formatRupiah(product.avg_cost)} /${unit}` : '—'}
             </td>
             <td className="py-3 text-right">
                 <Link href={`/products/${product.id}/edit`} className="font-medium text-pine hover:underline">

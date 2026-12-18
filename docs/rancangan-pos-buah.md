@@ -188,10 +188,10 @@ Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
 | id | |
 | product_id | |
 | user_id | Yang mencatat |
-| sale_id | Diisi kalau terkait transaksi |
+| sale_id | Diisi kalau terkait transaksi. Kolomnya ditambah di langkah 6 |
 | type | `masuk`, `terjual`, `terbuang`, `batal`, `packing` |
 | quantity | Gram atau jumlah, plus atau minus |
-| purchase_cost | Total harga beli. Hanya untuk `masuk` |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah |
 | supplier_name | Nama pemasok. Hanya untuk `masuk` |
 | note | Contoh: busuk, rusak, susut |
 | created_at | |
@@ -218,7 +218,7 @@ Hanya satu baris.
 4. Perubahan harga tidak mengubah transaksi lama.
 5. Transaksi yang dibatalkan tidak dihitung di laporan.
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
-7. Modal rata-rata diperbarui setiap stok masuk dan packing.
+7. Modal rata-rata diperbarui setiap stok masuk dan packing: (modal lama x stok lama + nilai masuk) / stok baru, dibulatkan ke rupiah terdekat. Kalau stok lama 0 atau minus, modal baru = harga yang masuk saja. Buah terbuang menurunkan stok tanpa mengubah modal rata-rata.
 8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.
 
 ## 7. Urutan pengerjaan

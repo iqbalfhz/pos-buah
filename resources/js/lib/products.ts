@@ -1,4 +1,4 @@
-import type { SellBy } from '@/types';
+import type { ProductOption, SellBy } from '@/types';
 
 const GRAMS_PER_KG = 1000;
 
@@ -13,6 +13,15 @@ export const PRICE_UNITS: Record<SellBy, string> = {
     berat: 'kg',
     paket: 'paket',
 };
+
+export const QUANTITY_UNITS: Record<SellBy, string> = {
+    berat: 'gram',
+    paket: 'paket',
+};
+
+export function quantityUnit(product: ProductOption | undefined): string {
+    return product ? QUANTITY_UNITS[product.sell_by] : 'gram atau paket';
+}
 
 export function formatRupiah(amount: number): string {
     return `Rp${numberFormat.format(amount)}`;
