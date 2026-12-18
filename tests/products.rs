@@ -1,0 +1,111 @@
+use app::models::{Product, SellBy, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn karyawan_cannot_manage_products(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().create().await?;
+    let product = Product::factory().create().await?;
+
+    app.get("/products").acting_as(&karyawan).await.assert_forbidden();
+    app.get("/products/create")
+        .acting_as(&karyawan)
+        .await
+        .assert_forbidden();
+    app.post("/products")
+        .acting_as(&karyawan)
+        .form([("name", "Jeruk"), ("sell_by", "berat"), ("price", "30000")])
+        .await
+        .assert_forbidden();
+    app.get(format!("/products/{}/edit", product.id))
+        .acting_as(&karyawan)
+        .await
+        .assert_forbidden();
+    app.put(format!("/products/{}", product.id))
+        .acting_as(&karyawan)
+        .form([("name", "Ganti"), ("is_active", "1")])
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_searches_products_by_name(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    create!(Product::factory() { name: "Jeruk Medan" }).await?;
+    create!(Product::factory() { name: "Apel Malang" }).await?;
+
+    app.get("/products?search=jeruk")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Products/Index")
+        .has_count("products", 1)
+        .equals("products.0.name", "Jeruk Medan");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_adds_a_product(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+
+    app.post("/products")
+        .acting_as(&pemilik)
+        .form([("name", "Jeruk Medan"), ("sell_by", "berat"), ("price", "32000")])
+        .await
+        .assert_redirect_to("/products");
+
+    let product = Product::first_where(Product::name.eq("Jeruk Medan"))
+        .await?
+        .expect("the product should be created");
+
+    assert_eq!(product.sell_by, SellBy::Berat);
+    assert_eq!(product.price, 32_000);
+    assert_eq!(product.stock, 0);
+    assert!(product.is_active);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn product_names_are_unique(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    create!(Product::factory() { name: "Jeruk Medan" }).await?;
+
+    app.post("/products")
+        .acting_as(&pemilik)
+        .form([("name", "jeruk medan"), ("sell_by", "paket"), ("price", "45000")])
+        .await
+        .assert_invalid(&["name"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_renames_deactivates_and_reactivates_a_product(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let product = create!(Product::factory() { name: "Jeruk" }).await?;
+    let url = format!("/products/{}", product.id);
+
+    app.put(&url)
+        .acting_as(&pemilik)
+        .form([("name", "Jeruk Pontianak")])
+        .await
+        .assert_redirect_to("/products");
+
+    let product = Product::find_or_fail(product.id).await?;
+    assert_eq!(product.name, "Jeruk Pontianak");
+    assert!(!product.is_active);
+
+    app.put(&url)
+        .acting_as(&pemilik)
+        .form([("name", "Jeruk Pontianak"), ("is_active", "1")])
+        .await
+        .assert_redirect_to("/products");
+
+    assert!(Product::find_or_fail(product.id).await?.is_active);
+
+    Ok(())
+}

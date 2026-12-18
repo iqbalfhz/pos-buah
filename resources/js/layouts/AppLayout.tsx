@@ -1,0 +1,72 @@
+import { Head, Link, usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import type { SharedProps } from '@/types';
+
+interface Props {
+    title: string;
+    children: ReactNode;
+}
+
+export default function AppLayout({ title, children }: Props) {
+    const { props, url } = usePage<SharedProps>();
+    const { name, status, user } = props;
+
+    return (
+        <>
+            <Head title={title} />
+
+            <div className="min-h-screen bg-paper text-ink">
+                <header className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-ink/10 px-6 py-4">
+                    <span className="font-serif text-xl">{name}</span>
+
+                    <nav className="flex gap-1 text-sm">
+                        <NavLink href="/" isCurrent={url === '/'}>
+                            Beranda
+                        </NavLink>
+                        {user?.role === 'pemilik' && (
+                            <>
+                                <NavLink href="/products" isCurrent={url.startsWith('/products')}>
+                                    Produk
+                                </NavLink>
+                                <NavLink href="/prices/edit" isCurrent={url.startsWith('/prices')}>
+                                    Harga
+                                </NavLink>
+                            </>
+                        )}
+                    </nav>
+
+                    <Link
+                        href="/logout"
+                        method="post"
+                        as="button"
+                        className="ml-auto rounded-full px-4 py-2 text-sm font-medium text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+                    >
+                        Keluar
+                    </Link>
+                </header>
+
+                <main className="mx-auto max-w-4xl px-6 py-10">
+                    {status && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
+                    {children}
+                </main>
+            </div>
+        </>
+    );
+}
+
+interface NavLinkProps {
+    href: string;
+    isCurrent: boolean;
+    children: ReactNode;
+}
+
+function NavLink({ href, isCurrent, children }: NavLinkProps) {
+    const colors = isCurrent ? 'bg-ink text-paper' : 'text-ink/70 hover:bg-ink/[0.06] hover:text-ink';
+
+    return (
+        <Link href={href} className={`rounded-full px-3 py-1.5 transition-colors ${colors}`}>
+            {children}
+        </Link>
+    );
+}

@@ -1,0 +1,79 @@
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+
+use crate::models::{Product, ProductPolicy, SellBy, User};
+
+#[laravel::query]
+pub struct ProductFilters {
+    #[default]
+    search: String,
+}
+
+#[laravel::input(fills = Product)]
+#[validate(authorize(ProductPolicy::manage))]
+pub struct NewProduct {
+    #[validate(
+        required,
+        max_length(255),
+        unique(Product::name).message("Nama produk sudah dipakai.")
+    )]
+    name: String,
+    #[validate(required)]
+    sell_by: SellBy,
+    #[validate(required, min_value(1))]
+    price: u32,
+}
+
+#[laravel::input(fills = Product)]
+#[validate(authorize(ProductPolicy::manage))]
+pub struct EditProduct {
+    #[validate(
+        required,
+        max_length(255),
+        unique(Product::name, ignore = route).message("Nama produk sudah dipakai.")
+    )]
+    name: String,
+    #[serde(default)]
+    is_active: bool,
+}
+
+pub async fn index(user: Authenticated<User>, Query(filters): Query<ProductFilters>) -> laravel::Result<Page> {
+    user.authorize(ProductPolicy::manage, ()).await?;
+
+    let products = Product::query()
+        .filter(Product::name.contains(&filters.search))
+        .order_by(Product::is_active.desc())
+        .order_by(Product::name)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "Products/Index",
+        props! { products, search => filters.search },
+    ))
+}
+
+pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(ProductPolicy::manage, ()).await?;
+
+    Ok(inertia::render("Products/Create", props! {}))
+}
+
+pub async fn store(Valid(input): Valid<NewProduct>) -> laravel::Result<Redirect> {
+    create!(Product { ..input }).await?;
+
+    Ok(redirect!(index).with("status", "Produk ditambahkan."))
+}
+
+pub async fn edit(user: Authenticated<User>, product: Product) -> laravel::Result<Page> {
+    user.authorize(ProductPolicy::manage, ()).await?;
+
+    Ok(inertia::render("Products/Edit", props! { product }))
+}
+
+pub async fn update(mut product: Product, Valid(input): Valid<EditProduct>) -> laravel::Result<Redirect> {
+    update!(product { ..input }).await?;
+
+    Ok(redirect!(index).with("status", "Produk disimpan."))
+}

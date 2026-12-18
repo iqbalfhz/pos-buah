@@ -89,13 +89,14 @@ async fn the_dashboard_shows_the_users_role(app: Application) -> laravel::Result
         .await
         .assert_inertia()
         .component("Dashboard")
-        .equals("role", Role::Pemilik);
+        .equals("user.role", Role::Pemilik)
+        .missing("user.password");
 
     app.get("/")
         .acting_as(&karyawan)
         .await
         .assert_inertia()
-        .equals("role", Role::Karyawan);
+        .equals("user.role", Role::Karyawan);
 
     Ok(())
 }

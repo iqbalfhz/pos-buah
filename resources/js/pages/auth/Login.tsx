@@ -1,5 +1,7 @@
 import { Form, Head } from '@inertiajs/react';
-import type { InputHTMLAttributes } from 'react';
+
+import Field from '@/components/Field';
+import SubmitButton from '@/components/SubmitButton';
 
 interface Props {
     name: string;
@@ -41,13 +43,9 @@ export default function Login({ name }: Props) {
                                     required
                                 />
 
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="mt-2 rounded-full bg-pine px-6 py-3 font-medium text-paper transition-colors hover:bg-pine/90 disabled:opacity-60"
-                                >
-                                    {processing ? 'Memeriksa...' : 'Masuk'}
-                                </button>
+                                <SubmitButton processing={processing} busyLabel="Memeriksa...">
+                                    Masuk
+                                </SubmitButton>
                             </>
                         )}
                     </Form>
@@ -56,26 +54,5 @@ export default function Login({ name }: Props) {
                 </div>
             </main>
         </>
-    );
-}
-
-interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
-    label: string;
-    name: string;
-    error?: string;
-}
-
-function Field({ label, name, error, ...input }: FieldProps) {
-    return (
-        <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">{label}</span>
-            <input
-                name={name}
-                aria-invalid={error ? true : undefined}
-                className="rounded-md bg-ink/[0.06] px-4 py-3 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
-                {...input}
-            />
-            {error && <span className="text-sm text-brick">{error}</span>}
-        </label>
     );
 }
