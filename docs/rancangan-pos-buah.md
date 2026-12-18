@@ -1,0 +1,248 @@
+# Rancangan POS Usaha Buah (Laravel Rust)
+
+Status: rancangan disetujui, 18 Desember 2026. Belum ada kode.
+Nama usaha: POS Buah Bang Iqbal (sementara, bisa diubah dari halaman admin).
+
+## 1. Tujuan
+
+Aplikasi kasir untuk usaha buah, sekaligus proyek pertama untuk belajar Rust.
+
+## 2. Sudah diputuskan
+
+| Hal | Keputusan |
+|---|---|
+| Jenis usaha | Buah-buahan |
+| Framework | Laravel Rust (masih beta 0.x) |
+| Lingkungan kerja | Windows 11, VS Code, Laravel Herd 2.4 ke atas |
+| Nama usaha | POS Buah Bang Iqbal untuk sementara. Bisa diubah dari halaman admin |
+| Cabang | Satu toko dulu. Dukungan cabang ditunda sampai ada rencana pasti |
+| Server | Server online, dengan mode offline di browser kasir |
+
+## 3. Pertanyaan yang harus dijawab dulu (semua terjawab)
+
+1. ~~Apa nama usahanya?~~ Terjawab: POS Buah Bang Iqbal, bisa diubah dari admin.
+2. ~~Siapa yang memakai kasir: pemilik saja, atau ada karyawan? Kalau ada karyawan, apakah perlu hak akses dan shift?~~ Terjawab:
+   - Kasir lebih sering dipakai karyawan. Pemilik juga bisa jadi kasir saat karyawan libur.
+   - Pemilik mengecek semua transaksi per hari, minggu, dan bulan.
+   - Shift wajib ada: Reguler (penuh dari buka sampai tutup), Shift 1, dan Shift 2. Jam operasional 08.00 s/d 22.00, dibagi dua untuk Shift 1 dan Shift 2.
+   - Jam kerja Shift 1: 08.00–16.00. Jam kerja Shift 2: 14.00–22.00 (direvisi supaya 8 jam). Ada jam bersamaan 14.00–16.00.
+   - Pergantian kasir: jam 15.00, tanpa keringanan. Mulai 15.00 transaksi masuk Shift 2.
+   - Jam 15.00 akun kasir Shift 1 otomatis logout. Kalau lembur, harus login ulang.
+   - Shift tidak melekat ke karyawan. Karyawan memilih shift setiap kali login.
+   - Karyawan Shift 1 yang lembur dan login ulang: transaksinya masuk Shift 2.
+   - Pilihan shift saat login dibatasi jam: sebelum 15.00 hanya Shift 1, mulai 15.00 hanya Shift 2. Transaksi 14.00–15.00 masuk Shift 1.
+   - Reguler: dipakai pemilik saat menjaga toko sendiri (awal buka, sebelum punya karyawan). Hanya akun pemilik yang bisa memilih Reguler. Berlaku 08.00–22.00, tidak ikut logout otomatis jam 15.00. Pemilik boleh memilih Reguler, Shift 1, atau Shift 2.
+   - Jam kerja 8 jam sehari dengan 1 jam istirahat. Istirahat diatur karyawan sendiri, tidak masuk sistem.
+   - Hak akses. Pemilik bisa semua. Karyawan tidak boleh: menambah/mengubah data buah dan harga, mengubah nama usaha, menambah/mengubah akun karyawan. Karyawan boleh: transaksi, membatalkan transaksi, mencatat stok masuk, mencatat buah busuk/rusak/susut, dan melihat laporan harian saja.
+   - Laporan: pemilik melihat laporan per hari, minggu, dan bulan.
+   - Catatan shift: ada buka dan tutup shift. Saat login, karyawan mengisi uang awal di laci. Saat ganti shift, karyawan menghitung uang di laci, lalu sistem menampilkan selisih dibanding penjualan tunai.
+   - Tutup Shift 1: mulai 14.45 aplikasi meminta karyawan menutup shift (hitung laci). Kalau sampai 15.00 belum ditutup, akun tetap logout dan shift ditandai "belum dihitung" untuk dicek pemilik.
+   - Laporan harian karyawan: hanya transaksi di shift-nya sendiri hari itu.
+   - Jam 22.00: Shift 2 dan Reguler tidak logout otomatis dan tidak dipaksa tutup, karena mungkin masih ramai. Kasir menutup shift sendiri setelah transaksi terakhir.
+   - Transaksi lewat 22.00 dihitung lembur. Laporan shift menampilkan jam tutup shift dan lama lembur (disetujui).
+   - Pemilik ingin ada perhitungan gaji karyawan di halaman admin. Dikerjakan di versi 2, setelah kasir jalan. Aturan hitungnya dibahas nanti.
+3. ~~Bagaimana cara jualnya: per kg, per buah, per paket, atau campuran?~~ Terjawab:
+   - Dua cara jual: ditimbang (berat dalam gram) untuk buah eceran, dan per paket untuk buah yang sudah dipacking. Tidak ada jual per buah.
+   - Harga buah timbang ditulis per kg. Berat disimpan dalam gram. Subtotal = harga per kg x gram / 1000, lalu dibulatkan (aturan pembulatan: pertanyaan 7).
+   - Paket: saat packing, stok buah timbang (gram) dikurangi dan stok paket (jumlah) ditambah. Contoh: 5 paket @1,2 kg. Saat paket terjual, yang berkurang hanya stok paket.
+   - Cara packing: setiap kali packing, isi total gram tiap buah yang dipakai dan jumlah paket yang jadi (contoh: jeruk 3.000 g + apel 3.000 g = 5 paket). Tidak ada resep tetap.
+   - Packing hanya boleh dicatat pemilik.
+4. ~~Eceran saja, atau juga grosir dengan harga berbeda?~~ Terjawab:
+   - Ada harga eceran dan harga grosir.
+   - Patokan grosir: berat minimal. Setiap buah timbang punya harga grosir per kg dan berat minimal sendiri. Server otomatis memakai harga grosir kalau berat yang dibeli mencapai batas.
+   - Paket: harga normal saja untuk sementara, tanpa grosir.
+   - Harga grosir boleh kosong. Kalau kosong, buah selalu dijual dengan harga eceran.
+   - Buah yang sama dimasukkan lebih dari sekali dalam satu transaksi: beratnya dijumlahkan untuk menentukan harga grosir.
+5. ~~Apakah ada pelanggan yang boleh bayar belakangan (bon)?~~ Terjawab:
+   - Boleh, tapi opsional dan hanya untuk pelanggan langganan yang sudah dikenal.
+   - Dikerjakan di versi 2. Versi 1: semua transaksi lunas saat itu. Aturan bon dibahas nanti.
+6. ~~Berat diketik manual, atau timbangan tersambung ke komputer? Saran: manual dulu.~~ Terjawab:
+   - Berat diketik manual. Timbangan tidak disambung ke komputer.
+   - Timbangan diatur ke gram. Kasir mengetik gram tanpa koma (contoh 1250). Layar kasir menampilkan juga dalam kg (1,25 kg) untuk pengecekan.
+7. ~~Subtotal dibulatkan ke berapa: Rp1, Rp100, atau Rp500? Ke atas, ke bawah, atau terdekat?~~ Terjawab:
+   - Dibulatkan ke kelipatan Rp500 terdekat. Contoh: Rp24.375 menjadi Rp24.500, Rp24.200 menjadi Rp24.000.
+   - Angka tepat di tengah (contoh Rp24.250) dibulatkan ke bawah (Rp24.000).
+   - Setiap baris dihitung sampai rupiah. Yang dibulatkan ke Rp500 hanya total akhir transaksi. Contoh: Rp24.375 + Rp18.200 = Rp42.575, dibulatkan menjadi Rp42.500.
+   - Pecahan rupiah di baris (contoh Rp10.822,5) dibuang (dibulatkan ke bawah ke rupiah).
+8. ~~Pembayaran apa saja: cash, QRIS, transfer, debit?~~ Terjawab:
+   - Cash, QRIS, dan transfer bank. Tidak ada kartu debit.
+   - Aplikasi tidak disambung ke bank/QRIS. Kasir memilih metode dan mengecek sendiri uang sudah masuk.
+   - Satu transaksi satu metode pembayaran.
+   - Metode pembayaran bisa diganti tanpa membatalkan transaksi, kalau pembeli berubah pikiran, tapi hanya sebelum transaksi disimpan. Setelah tersimpan, metode tidak bisa diubah.
+   - Uang laci saat tutup shift dibandingkan dengan penjualan cash saja.
+9. ~~Apakah struk perlu dicetak? Kalau ya, printer merek dan ukuran apa?~~ Terjawab:
+   - Struk selalu dicetak di setiap transaksi.
+   - Printer belum ada. Disarankan printer thermal USB dengan driver Windows, dicetak lewat fitur cetak browser (tetap jalan saat offline).
+   - Ukuran kertas (58 mm atau 80 mm) bisa dipilih nanti di halaman Pengaturan.
+   - Kirim struk lewat WhatsApp: versi 2. Caranya tombol yang membuka WhatsApp berisi teks struk, kasir menekan kirim sendiri. Tanpa API, gratis.
+10. ~~Apakah harga modal dan pembelian dari pemasok perlu dicatat untuk menghitung laba?~~ Terjawab:
+   - Ya. Setiap stok masuk dicatat harga belinya dan nama pemasoknya. Laporan menampilkan laba.
+   - Modal dihitung rata-rata, diperbarui setiap stok masuk. Modal paket dihitung dari modal buah yang dipakai saat packing. Buah terbuang dihitung sebagai kerugian.
+   - Karyawan boleh mengisi dan melihat harga beli saat mencatat stok masuk.
+11. ~~Berapa komputer atau HP yang dipakai untuk kasir? Apakah harus tetap jalan tanpa internet?~~ Terjawab:
+   - Satu PC/laptop di meja kasir. HP pemilik untuk melihat laporan dari rumah.
+   - Kasir harus tetap bisa berjualan saat internet bermasalah.
+   - Dipilih: aplikasi di server online. Saat internet mati, browser kasir menyimpan transaksi sementara, lalu menyinkronkan ke server saat online lagi.
+   - Total saat offline: lihat bagian 6 aturan 1 (disetujui).
+   - Login offline dengan PIN 6 angka. PIN disimpan teracak di PC kasir. Hanya karyawan yang pernah login online di PC itu yang bisa login offline. Saat online, server mencatat siapa yang login. Aturan shift tetap berlaku saat offline.
+   - Stok tidak cukup (online maupun offline): penjualan tetap boleh, stok boleh minus, pemilik mendapat peringatan untuk memeriksa.
+   - Nomor struk: DD-MM-YY-JamMenit-Urutan harian. Online: `18-12-26-1030-0003`. Offline: `18-12-26-1030-OFF-0003`. Urutan harian satu rangkaian untuk online dan offline, dihitung di PC kasir (hanya ada satu kasir). Server menolak nomor ganda. Nomor tidak berubah setelah sinkron. Kolom is_offline tetap disimpan di database. Urutan mulai dari 0001 setiap hari dan berlanjut walaupun online/offline berganti. Saat online, PC kasir mengambil nomor urut terakhir dari server supaya tidak mengulang.
+
+## 4. Usulan fitur versi pertama
+
+Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
+
+1. Login dengan password saat online, PIN 6 angka saat offline. Pendaftaran publik ditutup. Akun karyawan dibuat pemilik.
+2. Buka dan tutup shift: pilih shift saat login (dibatasi jam), isi uang awal laci, hitung laci saat tutup, tampilkan selisih dengan penjualan cash. Peringatan 14.45, logout otomatis Shift 1 jam 15.00.
+3. Daftar produk (buah timbang dan paket): tambah, ubah, cari, nonaktifkan. Pemilik saja.
+4. Ubah harga harian dengan cepat dari satu halaman: harga eceran, harga grosir, berat minimal grosir. Pemilik saja.
+5. Layar kasir: pilih produk, isi gram atau jumlah paket, total, pilih metode bayar, kembalian, cetak struk.
+6. Mode offline: transaksi disimpan di browser, lalu disinkronkan saat online.
+7. Stok masuk dengan harga beli dan nama pemasok.
+8. Catat buah busuk, rusak, atau susut.
+9. Packing (pemilik saja): isi gram tiap buah yang dipakai dan jumlah paket yang jadi.
+10. Riwayat dan pembatalan transaksi.
+11. Laporan: penjualan, laba, buah terbuang, dan shift (selisih laci, lembur). Pemilik per hari, minggu, bulan. Karyawan hanya shift-nya sendiri hari itu. Peringatan untuk stok minus, shift "belum dihitung", dan transaksi offline yang hitungannya berbeda.
+12. Pengaturan: nama usaha dan ukuran kertas struk. Pemilik saja.
+
+### Rencana versi 2
+
+1. Perhitungan gaji karyawan di halaman admin, memakai data shift dan lembur. Aturan gaji dibahas nanti.
+2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturan dibahas nanti.
+3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API).
+
+## 5. Usulan struktur database
+
+Diperbarui 18 Desember 2026. Disetujui. Uang disimpan sebagai bilangan bulat rupiah. Berat disimpan dalam gram (1,25 kg = 1250).
+
+### users (bawaan framework, ditambah)
+
+| Kolom | Keterangan |
+|---|---|
+| role | `pemilik` atau `karyawan` |
+| pin_hash | PIN 6 angka yang sudah diacak, untuk login offline |
+
+### products
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| name | Nama buah atau paket |
+| sell_by | `berat` atau `paket` |
+| price | Harga eceran: per kg untuk `berat`, per paket untuk `paket` |
+| wholesale_price | Harga grosir per kg. Kosong kalau tidak ada grosir. Paket selalu kosong |
+| wholesale_min_gram | Berat minimal untuk harga grosir. Kosong kalau tidak ada grosir |
+| stock | Gram untuk `berat`, jumlah untuk `paket`. Boleh minus |
+| avg_cost | Modal rata-rata: per kg untuk `berat`, per paket untuk `paket` |
+| is_active | Produk tidak dihapus, hanya dinonaktifkan |
+
+### shifts
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| user_id | Kasir yang membuka shift |
+| type | `reguler`, `shift_1`, atau `shift_2` |
+| opening_cash | Uang awal di laci |
+| opened_at | |
+| closed_at | Kosong kalau shift masih berjalan |
+| counted_cash | Uang laci saat tutup. Kosong kalau "belum dihitung" |
+
+Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
+
+### sales
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| number | Nomor struk, unik. Online: 18-12-26-1030-0003. Offline: 18-12-26-1030-OFF-0003 |
+| shift_id | Shift saat transaksi dicatat |
+| user_id | Yang mencatat |
+| total | Jumlah subtotal, dibulatkan ke Rp500 terdekat (tepat di tengah ke bawah) |
+| payment_method | `cash`, `qris`, atau `transfer` |
+| paid_amount | Uang diterima |
+| change_amount | Kembalian |
+| is_offline | Ya kalau dicatat saat offline |
+| needs_review | Ya kalau hitungan server berbeda dengan hitungan browser |
+| voided_at | Kosong kalau transaksi sah |
+| created_at | Waktu transaksi |
+
+### sale_items
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| sale_id | |
+| product_id | |
+| product_name | Salinan nama saat dijual |
+| sell_by | Salinan cara jual saat dijual |
+| price | Harga yang dipakai saat dijual (eceran atau grosir) |
+| cost | Salinan modal rata-rata saat dijual, untuk menghitung laba |
+| quantity | Gram atau jumlah paket |
+| subtotal | Berat: price x gram / 1000, pecahan rupiah dibuang. Paket: price x jumlah |
+
+### stock_movements
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| product_id | |
+| user_id | Yang mencatat |
+| sale_id | Diisi kalau terkait transaksi |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing` |
+| quantity | Gram atau jumlah, plus atau minus |
+| purchase_cost | Total harga beli. Hanya untuk `masuk` |
+| supplier_name | Nama pemasok. Hanya untuk `masuk` |
+| note | Contoh: busuk, rusak, susut |
+| created_at | |
+
+Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi.
+
+### settings
+
+Hanya satu baris.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| business_name | Nama usaha, tampil di aplikasi dan struk |
+| receipt_paper_width | Lebar kertas struk: 58 atau 80 (mm) |
+| updated_at | |
+
+## 6. Aturan
+
+1. Harga dan total dihitung di server. Angka dari browser tidak dipercaya.
+   Pengecualian saat offline: browser menghitung total memakai daftar harga terakhir yang tersimpan (termasuk grosir dan pembulatan). Saat online lagi, server menghitung ulang. Kalau berbeda, transaksi tetap disimpan apa adanya, tapi ditandai untuk dicek pemilik.
+2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
+3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan.
+4. Perubahan harga tidak mengubah transaksi lama.
+5. Transaksi yang dibatalkan tidak dihitung di laporan.
+6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
+7. Modal rata-rata diperbarui setiap stok masuk dan packing.
+8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.
+
+## 7. Urutan pengerjaan
+
+Diperbarui 18 Desember 2026. Disetujui.
+
+| Langkah | Selesai kalau |
+|---|---|
+| 1. Rancangan | Bagian 3 terjawab, bagian 4 dan 5 disetujui |
+| 2. Buat proyek dan login | Bisa login, pendaftaran publik ditutup, peran pemilik dan karyawan berjalan |
+| 3. Daftar produk dan harga | Bisa tambah, cari, nonaktifkan, dan ubah harga eceran dan grosir dengan cepat |
+| 4. Stok masuk, terbuang, dan packing | Tes lolos: stok dan modal rata-rata sesuai catatan |
+| 5. Shift | Tes lolos: pilihan shift sesuai jam, logout 15.00, selisih laci benar |
+| 6. Simpan transaksi | Tes lolos: subtotal berat, grosir, dan pembulatan benar, stok berkurang, gagal berarti semua batal |
+| 7. Layar kasir dan struk | Satu penjualan selesai dari pilih buah sampai struk tercetak |
+| 8. Pembatalan | Tes lolos: stok kembali, tidak bisa batal dua kali |
+| 9. Laporan | Total dan laba cocok dengan transaksi sah |
+| 10. Mode offline | Penjualan saat offline tersinkron, hitung ulang server benar, nomor struk tidak ganda |
+| 11. Keamanan dan backup | Semua celah ditutup, backup berhasil dipulihkan |
+
+## 8. Risiko
+
+- Laravel Rust masih beta, jadi update bisa merusak kode lama. Pakai data contoh dulu sampai stabil.
+- Banyak tutorial memakai versi 0.1, sedangkan penulisan migration dan transaksi database berubah di 0.3. Ikuti versi di `Cargo.toml`.
+- Belum ditemukan dukungan Filament, jadi halaman admin kemungkinan dibuat sendiri.
+- Mode offline adalah bagian paling rumit (penyimpanan di browser, sinkron, login PIN). Karena itu dikerjakan setelah fitur online berjalan.
+- Server online butuh biaya sewa dan perawatan. Cara deploy Laravel Rust perlu dicek di dokumentasi resmi.
