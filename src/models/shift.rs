@@ -1,0 +1,107 @@
+use laravel::Enum;
+use laravel::auth::policy;
+use laravel::model::model;
+use laravel::time::{Timestamp, ZonedDateTime};
+use serde::{Deserialize, Serialize};
+
+use crate::models::User;
+
+/// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
+pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
+const SHIFT_CHANGE_HOUR: i8 = 15;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ShiftKind {
+    Reguler,
+    #[serde(rename = "shift_1")]
+    Shift1,
+    #[serde(rename = "shift_2")]
+    Shift2,
+}
+
+impl ShiftKind {
+    /// Shift 1 before 15.00, Shift 2 from then on. Only pemilik may also pick Reguler.
+    pub fn choices_for(user: &User, now: &ZonedDateTime) -> Vec<ShiftKind> {
+        let by_clock = if now.hour() < SHIFT_CHANGE_HOUR {
+            ShiftKind::Shift1
+        } else {
+            ShiftKind::Shift2
+        };
+
+        if user.is_pemilik() {
+            vec![ShiftKind::Reguler, by_clock]
+        } else {
+            vec![by_clock]
+        }
+    }
+}
+
+#[model]
+pub struct Shift {
+    pub id: u64,
+    pub user_id: u64,
+    #[column("type")]
+    pub kind: ShiftKind,
+    pub opening_cash: u32,
+    pub opened_at: Timestamp,
+    /// Closed without `counted_cash` means "belum dihitung".
+    pub closed_at: Option<Timestamp>,
+    pub counted_cash: Option<u32>,
+}
+
+impl Shift {
+    pub async fn open_for(user: &User) -> laravel::Result<Option<Shift>> {
+        Shift::query()
+            .filter(Shift::user_id.eq(user.id))
+            .filter(Shift::closed_at.is_null())
+            .first()
+            .await
+    }
+
+    /// Shift 1 ends at 15.00 on the day it opened. Other shifts end when the cashier closes them.
+    pub fn ends_at(&self) -> laravel::Result<Option<Timestamp>> {
+        if self.kind != ShiftKind::Shift1 {
+            return Ok(None);
+        }
+
+        let opened_on = self.opened_at.in_tz(STORE_TIMEZONE)?.date();
+        let change = opened_on.at(SHIFT_CHANGE_HOUR, 0, 0, 0).in_tz(STORE_TIMEZONE)?;
+
+        Ok(Some(change.timestamp()))
+    }
+
+    pub fn has_ended(&self) -> laravel::Result<bool> {
+        let now = laravel::now().timestamp();
+
+        Ok(self.ends_at()?.is_some_and(|ends_at| now >= ends_at))
+    }
+
+    /// Step 6 adds the shift's cash sales here.
+    pub fn expected_cash(&self) -> i64 {
+        i64::from(self.opening_cash)
+    }
+
+    /// Minus means cash is missing from the drawer. `None` while uncounted.
+    pub fn cash_difference(&self) -> Option<i64> {
+        self.counted_cash
+            .map(|counted| i64::from(counted) - self.expected_cash())
+    }
+}
+
+pub fn store_now() -> laravel::Result<ZonedDateTime> {
+    Ok(laravel::now().in_tz(STORE_TIMEZONE)?)
+}
+
+pub struct ShiftPolicy;
+
+#[policy]
+impl ShiftPolicy {
+    pub fn view(user: &User, shift: &Shift) -> bool {
+        user.id == shift.user_id || user.is_pemilik()
+    }
+
+    pub fn close(user: &User, shift: &Shift) -> bool {
+        user.id == shift.user_id && shift.closed_at.is_none()
+    }
+}

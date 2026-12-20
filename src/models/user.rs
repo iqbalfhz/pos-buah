@@ -5,6 +5,8 @@ use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::models::{Shift, ShiftKind};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
@@ -51,5 +53,20 @@ impl UserFactory {
 
     pub fn pemilik(self) -> Self {
         self.state(|user, _| user.role(Role::Pemilik))
+    }
+
+    /// Opens a Shift 2 for the user, because it never ends on its own, whatever the time.
+    pub fn on_shift(self) -> Self {
+        self.after_creating(|user| async move {
+            create!(Shift {
+                user_id: user.id,
+                kind: ShiftKind::Shift2,
+                opening_cash: 0_u32,
+                opened_at: laravel::now(),
+            })
+            .await?;
+
+            Ok(())
+        })
     }
 }

@@ -7,10 +7,27 @@ export type User = {
     role: Role;
 };
 
+export type ShiftKind = 'reguler' | 'shift_1' | 'shift_2';
+
+export type Shift = {
+    id: number;
+    user_id: number;
+    kind: ShiftKind;
+    opening_cash: number;
+    opened_at: string;
+    closed_at: string | null;
+    counted_cash: number | null;
+};
+
+export type CurrentShift = Pick<Shift, 'id' | 'kind'> & {
+    ends_at: string | null;
+};
+
 export type SharedProps = {
     name: string;
     status: string | null;
     user: User | null;
+    shift: CurrentShift | null;
 };
 
 export type SellBy = 'berat' | 'paket';

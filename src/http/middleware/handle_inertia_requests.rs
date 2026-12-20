@@ -1,18 +1,34 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 
-use crate::models::User;
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::models::{Shift, ShiftKind, User};
 
 pub struct HandleInertiaRequests;
+
+/// The logged-in user's open shift, with the moment Shift 1 ends so the page can warn the cashier.
+#[derive(Serialize)]
+struct CurrentShift {
+    id: u64,
+    kind: ShiftKind,
+    ends_at: Option<Timestamp>,
+}
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
+        let shift = match &user {
+            Some(user) => current_shift(user).await?,
+            None => None,
+        };
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             user,
+            shift,
         })
     }
 
@@ -23,4 +39,16 @@ impl inertia::Middleware for HandleInertiaRequests {
     fn configure(&self, config: inertia::Config) -> inertia::Config {
         config.encrypt_history(true)
     }
+}
+
+async fn current_shift(user: &User) -> laravel::Result<Option<CurrentShift>> {
+    let Some(shift) = Shift::open_for(user).await? else {
+        return Ok(None);
+    };
+
+    Ok(Some(CurrentShift {
+        id: shift.id,
+        kind: shift.kind,
+        ends_at: shift.ends_at()?,
+    }))
 }

@@ -150,6 +150,11 @@ Diperbarui 18 Desember 2026. Disetujui. Uang disimpan sebagai bilangan bulat rup
 
 Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
 
+Diputuskan 20 Desember 2026:
+- Semua jam shift memakai WIB (Asia/Jakarta).
+- Karyawan wajib membuka shift setelah login. Pemilik hanya membuka shift saat menjadi kasir.
+- Hanya satu shift boleh terbuka, karena lacinya satu. Kasir yang login lagi melanjutkan shift-nya sendiri. Membuka shift baru menutup shift yang tertinggal sebagai "belum dihitung".
+
 ### sales
 
 | Kolom | Keterangan |

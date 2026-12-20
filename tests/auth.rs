@@ -82,7 +82,7 @@ async fn users_can_log_out(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn the_dashboard_shows_the_users_role(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
 
     app.get("/")
         .acting_as(&pemilik)

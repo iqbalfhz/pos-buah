@@ -1,8 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
-use laravel::routing::resource;
+use laravel::routing::{Action, resource};
 
-use crate::http::handlers::{dashboard, packings, prices, products, sessions, stock_entries, stock_losses};
+use crate::http::handlers::{dashboard, packings, prices, products, sessions, shifts, stock_entries, stock_losses};
+use crate::http::middleware::require_open_shift;
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -11,14 +12,22 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).group(|route| {
-        route.get("/", dashboard::show);
         route.post("/logout", sessions::destroy);
 
-        resource!(products);
-        resource!(prices).single();
-        resource!(stock_entries);
-        resource!(stock_losses);
-        resource!(packings);
+        route.middleware(require_open_shift).group(|route| {
+            route.get("/", dashboard::show);
+
+            resource!(shifts::{create, store, show, edit, update}).without_middleware_for::<require_open_shift>([
+                Action::Create,
+                Action::Store,
+                Action::Show,
+            ]);
+            resource!(products);
+            resource!(prices).single();
+            resource!(stock_entries);
+            resource!(stock_losses);
+            resource!(packings);
+        });
     });
 
     route.fallback(async || laravel::abort(404));

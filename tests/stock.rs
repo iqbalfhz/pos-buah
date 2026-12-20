@@ -5,7 +5,7 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn karyawan_see_active_products_without_their_cost(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     create!(Product::factory() { avg_cost: 20_000 }).await?;
     Product::factory().inactive().create().await?;
 
@@ -41,7 +41,7 @@ async fn pemilik_sees_the_packing_page(app: Application) -> laravel::Result<()> 
 
 #[laravel::test]
 async fn stock_entries_update_stock_and_average_cost(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
 
     for (grams, cost) in [(10_000, 200_000), (5_000, 125_000)] {
@@ -103,7 +103,7 @@ async fn stock_entries_count_pakets_by_the_piece(_app: Application) -> laravel::
 
 #[laravel::test]
 async fn a_typo_that_breaks_the_average_cost_is_rejected(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
 
     app.post("/stock-entries")
@@ -124,7 +124,7 @@ async fn a_typo_that_breaks_the_average_cost_is_rejected(app: Application) -> la
 
 #[laravel::test]
 async fn discarded_fruit_lowers_stock_but_keeps_the_average_cost(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
     actions::stock::receive(&karyawan, jeruk.id, 10_000, 200_000, "Pak Budi").await?;
 
@@ -146,7 +146,7 @@ async fn discarded_fruit_lowers_stock_but_keeps_the_average_cost(app: Applicatio
 
 #[laravel::test]
 async fn a_loss_needs_a_known_reason(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
 
     app.post("/stock-losses")
@@ -239,7 +239,7 @@ async fn packing_needs_a_paket_and_weighed_fruit(app: Application) -> laravel::R
 
 #[laravel::test]
 async fn karyawan_cannot_pack(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
     let parsel = Product::factory().paket().create().await?;
 

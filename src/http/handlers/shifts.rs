@@ -1,0 +1,74 @@
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::validation::invalid;
+
+use crate::actions;
+use crate::http::handlers::dashboard;
+use crate::models::{Shift, ShiftKind, ShiftPolicy, User, store_now};
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewShift {
+    #[validate(required)]
+    kind: ShiftKind,
+    #[validate(required)]
+    opening_cash: u32,
+}
+
+#[laravel::input]
+#[validate(authorize(ShiftPolicy::close, route))]
+pub struct ShiftClosing {
+    #[validate(required)]
+    counted_cash: u32,
+}
+
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
+    if Shift::open_for(&user).await?.is_some() {
+        return Ok(redirect!(dashboard::show).into_response());
+    }
+
+    let kinds = ShiftKind::choices_for(&user, &store_now()?);
+
+    Ok(inertia::render("Shifts/Create", props! { kinds }).into_response())
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewShift>,
+) -> laravel::Result<Redirect> {
+    if Shift::open_for(&user).await?.is_some() {
+        return Ok(redirect!(dashboard::show));
+    }
+
+    if !ShiftKind::choices_for(&user, &store_now()?).contains(&input.kind) {
+        invalid!(kind => "Shift ini tidak bisa dipilih sekarang. Muat ulang halaman, lalu pilih lagi.");
+    }
+
+    actions::shifts::open(&user, input.kind, input.opening_cash).await?;
+
+    Ok(redirect!(dashboard::show).with("status", "Shift dibuka."))
+}
+
+pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Page> {
+    user.authorize(ShiftPolicy::view, &shift).await?;
+
+    let expected_cash = shift.expected_cash();
+    let cash_difference = shift.cash_difference();
+
+    Ok(inertia::render(
+        "Shifts/Show",
+        props! { shift, expected_cash, cash_difference },
+    ))
+}
+
+pub async fn edit(user: Authenticated<User>, shift: Shift) -> laravel::Result<Page> {
+    user.authorize(ShiftPolicy::close, &shift).await?;
+
+    Ok(inertia::render("Shifts/Edit", props! { shift }))
+}
+
+pub async fn update(mut shift: Shift, Valid(input): Valid<ShiftClosing>) -> laravel::Result<Redirect> {
+    actions::shifts::close(&mut shift, Some(input.counted_cash)).await?;
+
+    Ok(redirect!(show, &shift).with("status", "Shift ditutup."))
+}

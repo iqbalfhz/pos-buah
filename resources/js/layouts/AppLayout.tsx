@@ -1,6 +1,8 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import ShiftReminder from '@/components/ShiftReminder';
+import { SHIFT_LABELS } from '@/lib/shifts';
 import type { SharedProps } from '@/types';
 
 interface Props {
@@ -10,7 +12,7 @@ interface Props {
 
 export default function AppLayout({ title, children }: Props) {
     const { props, url } = usePage<SharedProps>();
-    const { name, status, user } = props;
+    const { name, status, user, shift } = props;
 
     return (
         <>
@@ -45,17 +47,33 @@ export default function AppLayout({ title, children }: Props) {
                         )}
                     </nav>
 
-                    <Link
-                        href="/logout"
-                        method="post"
-                        as="button"
-                        className="ml-auto rounded-full px-4 py-2 text-sm font-medium text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
-                    >
-                        Keluar
-                    </Link>
+                    <div className="ml-auto flex items-center gap-3 text-sm">
+                        {shift && (
+                            <>
+                                <span className="rounded-full bg-pine/10 px-3 py-1 font-medium text-pine">
+                                    {SHIFT_LABELS[shift.kind]}
+                                </span>
+                                <Link
+                                    href={`/shifts/${shift.id}/edit`}
+                                    className="font-medium text-pine hover:underline"
+                                >
+                                    Tutup shift
+                                </Link>
+                            </>
+                        )}
+                        <Link
+                            href="/logout"
+                            method="post"
+                            as="button"
+                            className="rounded-full px-4 py-2 font-medium text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+                        >
+                            Keluar
+                        </Link>
+                    </div>
                 </header>
 
                 <main className="mx-auto max-w-4xl px-6 py-10">
+                    {shift && <ShiftReminder shift={shift} />}
                     {status && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
                     {children}
                 </main>

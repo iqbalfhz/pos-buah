@@ -4,7 +4,7 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn karyawan_cannot_change_prices(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
 
     app.get("/prices/edit").acting_as(&karyawan).await.assert_forbidden();
     app.put("/prices")

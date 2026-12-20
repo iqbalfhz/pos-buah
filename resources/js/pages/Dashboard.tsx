@@ -1,4 +1,4 @@
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
 import type { Role, SharedProps } from '@/types';
@@ -9,7 +9,7 @@ const ROLE_LABELS: Record<Role, string> = {
 };
 
 export default function Dashboard() {
-    const { user } = usePage<SharedProps>().props;
+    const { user, shift } = usePage<SharedProps>().props;
 
     return (
         <AppLayout title="Beranda">
@@ -22,6 +22,15 @@ export default function Dashboard() {
                             {ROLE_LABELS[user.role]}
                         </span>
                     </p>
+
+                    {user.role === 'pemilik' && !shift && (
+                        <p className="mt-8 text-ink/70">
+                            Mau jaga kasir sendiri?{' '}
+                            <Link href="/shifts/create" className="font-medium text-pine hover:underline">
+                                Buka shift
+                            </Link>
+                        </p>
+                    )}
                 </>
             )}
         </AppLayout>

@@ -1,0 +1,219 @@
+use app::actions;
+use app::models::{STORE_TIMEZONE, Shift, ShiftKind, User};
+use laravel::testing::prelude::*;
+use laravel::time::{ZonedDateTime, civil};
+
+#[laravel::test]
+async fn karyawan_open_a_shift_before_working(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().create().await?;
+    app.travel_to(store_time(8, 0));
+
+    for url in ["/", "/stock-entries/create"] {
+        app.get(url)
+            .acting_as(&karyawan)
+            .await
+            .assert_redirect_to("/shifts/create");
+    }
+
+    app.post("/shifts")
+        .acting_as(&karyawan)
+        .json(json!({ "kind": "shift_1", "opening_cash": 500_000 }))
+        .await
+        .assert_redirect_to("/");
+
+    let shift = Shift::open_for(&karyawan).await?.expect("the shift should be open");
+    assert_eq!((shift.kind, shift.opening_cash), (ShiftKind::Shift1, 500_000));
+    assert_eq!(shift.opened_at, store_time(8, 0).timestamp());
+
+    app.get("/").acting_as(&karyawan).await.assert_ok();
+    // Logging in again continues the open shift instead of starting another...
+    app.get("/shifts/create")
+        .acting_as(&karyawan)
+        .await
+        .assert_redirect_to("/");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_work_without_a_shift(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Dashboard");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn shift_choices_follow_the_clock(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let karyawan = User::factory().create().await?;
+
+    app.travel_to(store_time(14, 59));
+    assert_choices(&app, &karyawan, &[ShiftKind::Shift1]).await;
+    assert_choices(&app, &pemilik, &[ShiftKind::Reguler, ShiftKind::Shift1]).await;
+
+    app.travel_to(store_time(15, 0));
+    assert_choices(&app, &karyawan, &[ShiftKind::Shift2]).await;
+    assert_choices(&app, &pemilik, &[ShiftKind::Reguler, ShiftKind::Shift2]).await;
+
+    for kind in ["shift_1", "reguler"] {
+        app.post("/shifts")
+            .acting_as(&karyawan)
+            .json(json!({ "kind": kind, "opening_cash": 500_000 }))
+            .await
+            .assert_invalid(&["kind"]);
+    }
+    assert!(Shift::open_for(&karyawan).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn shift_1_logs_out_at_three(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().create().await?;
+    app.travel_to(store_time(8, 0));
+    actions::shifts::open(&karyawan, ShiftKind::Shift1, 500_000).await?;
+
+    app.travel_to(store_time(14, 59));
+    app.get("/").acting_as(&karyawan).await.assert_ok();
+
+    app.travel_to(store_time(15, 0));
+    app.get("/")
+        .acting_as(&karyawan)
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest()
+        .assert_session_has(
+            "status",
+            "Shift 1 selesai jam 15.00. Kalau lembur, login lagi dan pilih Shift 2.",
+        );
+
+    let shift = latest_shift_of(&karyawan).await?;
+    assert_eq!(shift.closed_at, Some(store_time(15, 0).timestamp()));
+    assert_eq!(shift.counted_cash, None, "an uncounted shift stays \"belum dihitung\"");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reguler_and_shift_2_run_past_their_hours(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let karyawan = User::factory().create().await?;
+
+    app.travel_to(store_time(8, 0));
+    actions::shifts::open(&pemilik, ShiftKind::Reguler, 500_000).await?;
+    app.travel_to(store_time(15, 30));
+    app.get("/").acting_as(&pemilik).await.assert_ok();
+    assert!(Shift::open_for(&pemilik).await?.is_some());
+
+    actions::shifts::open(&karyawan, ShiftKind::Shift2, 500_000).await?;
+    app.travel_to(store_time(23, 30));
+    app.get("/").acting_as(&karyawan).await.assert_ok();
+    assert!(Shift::open_for(&karyawan).await?.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn opening_a_shift_ends_the_one_left_open(app: Application) -> laravel::Result<()> {
+    let first = User::factory().create().await?;
+    let second = User::factory().create().await?;
+    app.travel_to(store_time(15, 0));
+    actions::shifts::open(&first, ShiftKind::Shift2, 500_000).await?;
+
+    app.travel_to(store_time(16, 0));
+    actions::shifts::open(&second, ShiftKind::Shift2, 300_000).await?;
+
+    let left_open = latest_shift_of(&first).await?;
+    assert_eq!(left_open.closed_at, Some(store_time(16, 0).timestamp()));
+    assert_eq!(left_open.counted_cash, None);
+    assert!(Shift::open_for(&second).await?.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().create().await?;
+    app.travel_to(store_time(8, 0));
+    let shift = actions::shifts::open(&karyawan, ShiftKind::Shift1, 500_000).await?;
+    let shift_url = format!("/shifts/{}", shift.id);
+
+    app.travel_to(store_time(14, 50));
+    app.get(format!("{shift_url}/edit"))
+        .acting_as(&karyawan)
+        .await
+        .assert_ok();
+    app.put(&shift_url)
+        .acting_as(&karyawan)
+        .json(json!({ "counted_cash": 450_000 }))
+        .await
+        .assert_redirect_to(&shift_url);
+
+    let shift = Shift::find_or_fail(shift.id).await?;
+    assert_eq!(shift.closed_at, Some(store_time(14, 50).timestamp()));
+    assert_eq!(shift.counted_cash, Some(450_000));
+
+    app.get(&shift_url)
+        .acting_as(&karyawan)
+        .await
+        .assert_inertia()
+        .component("Shifts/Show")
+        .equals("expected_cash", 500_000)
+        .equals("cash_difference", -50_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cashiers_close_only_their_own_open_shift(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().create().await?;
+    let mut shift = actions::shifts::open(&karyawan, ShiftKind::Shift2, 500_000).await?;
+    let shift_url = format!("/shifts/{}", shift.id);
+    let other = User::factory().on_shift().create().await?;
+
+    app.put(&shift_url)
+        .acting_as(&other)
+        .json(json!({ "counted_cash": 0 }))
+        .await
+        .assert_forbidden();
+
+    actions::shifts::close(&mut shift, Some(500_000)).await?;
+    actions::shifts::open(&karyawan, ShiftKind::Shift2, 500_000).await?;
+    app.put(&shift_url)
+        .acting_as(&karyawan)
+        .json(json!({ "counted_cash": 0 }))
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+fn store_time(hour: i8, minute: i8) -> ZonedDateTime {
+    civil::date(2026, 12, 21)
+        .at(hour, minute, 0, 0)
+        .in_tz(STORE_TIMEZONE)
+        .expect("the store's timezone should exist")
+}
+
+async fn assert_choices(app: &Application, user: &User, kinds: &[ShiftKind]) {
+    app.get("/shifts/create")
+        .acting_as(user)
+        .await
+        .assert_inertia()
+        .component("Shifts/Create")
+        .equals("kinds", kinds);
+}
+
+async fn latest_shift_of(user: &User) -> laravel::Result<Shift> {
+    Shift::query()
+        .filter(Shift::user_id.eq(user.id))
+        .latest(Shift::opened_at)
+        .first_or_fail()
+        .await
+}

@@ -4,7 +4,7 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn karyawan_cannot_manage_products(app: Application) -> laravel::Result<()> {
-    let karyawan = User::factory().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
     let product = Product::factory().create().await?;
 
     app.get("/products").acting_as(&karyawan).await.assert_forbidden();
