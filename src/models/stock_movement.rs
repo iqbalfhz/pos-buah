@@ -9,6 +9,7 @@ pub enum MovementKind {
     Masuk,
     Terbuang,
     Packing,
+    Terjual,
 }
 
 /// One change to a product's stock. `quantity` and `cost` share a sign: plus adds stock and its
@@ -24,6 +25,7 @@ pub struct StockMovement {
     pub cost: i64,
     pub supplier_name: Option<String>,
     pub note: Option<String>,
+    pub sale_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -4,7 +4,7 @@ use laravel::model::model;
 use laravel::time::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::User;
+use crate::models::{PaymentMethod, Sale, User};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -77,15 +77,21 @@ impl Shift {
         Ok(self.ends_at()?.is_some_and(|ends_at| now >= ends_at))
     }
 
-    /// Step 6 adds the shift's cash sales here.
-    pub fn expected_cash(&self) -> i64 {
-        i64::from(self.opening_cash)
+    /// Opening cash plus the shift's cash sales that weren't voided.
+    pub async fn expected_cash(&self) -> laravel::Result<i64> {
+        let cash_sales: Option<i64> = Sale::query()
+            .filter(Sale::shift_id.eq(self.id))
+            .filter(Sale::payment_method.eq(PaymentMethod::Cash))
+            .filter(Sale::voided_at.is_null())
+            .sum(Sale::total)
+            .await?;
+
+        Ok(i64::from(self.opening_cash) + cash_sales.unwrap_or(0))
     }
 
     /// Minus means cash is missing from the drawer. `None` while uncounted.
-    pub fn cash_difference(&self) -> Option<i64> {
-        self.counted_cash
-            .map(|counted| i64::from(counted) - self.expected_cash())
+    pub fn cash_difference(&self, expected_cash: i64) -> Option<i64> {
+        self.counted_cash.map(|counted| i64::from(counted) - expected_cash)
     }
 }
 

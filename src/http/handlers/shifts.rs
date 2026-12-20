@@ -52,8 +52,8 @@ pub async fn store(
 pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Page> {
     user.authorize(ShiftPolicy::view, &shift).await?;
 
-    let expected_cash = shift.expected_cash();
-    let cash_difference = shift.cash_difference();
+    let expected_cash = shift.expected_cash().await?;
+    let cash_difference = shift.cash_difference(expected_cash);
 
     Ok(inertia::render(
         "Shifts/Show",

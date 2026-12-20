@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
-use crate::http::handlers::{dashboard, packings, prices, products, sessions, shifts, stock_entries, stock_losses};
+use crate::http::handlers::{
+    dashboard, packings, prices, products, sales, sessions, shifts, stock_entries, stock_losses,
+};
 use crate::http::middleware::require_open_shift;
 
 pub fn routes(route: &mut Router) {
@@ -22,6 +24,7 @@ pub fn routes(route: &mut Router) {
                 Action::Store,
                 Action::Show,
             ]);
+            resource!(sales::{store});
             resource!(products);
             resource!(prices).single();
             resource!(stock_entries);

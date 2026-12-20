@@ -92,6 +92,19 @@ impl Product {
 
         u32::try_from(divide_rounded(value, stock)).ok()
     }
+
+    /// Price per kg or paket. Wholesale applies once one sale holds its minimum weight of this fruit.
+    pub fn price_for(&self, quantity_in_sale: i64) -> u32 {
+        match (self.wholesale_price, self.wholesale_min_gram) {
+            (Some(wholesale_price), Some(min_gram)) if quantity_in_sale >= i64::from(min_gram) => wholesale_price,
+            _ => self.price,
+        }
+    }
+
+    /// `price` per kg or paket times `quantity`, dropping fractions of a rupiah.
+    pub fn subtotal(&self, price: u32, quantity: u32) -> u64 {
+        u64::from(price) * u64::from(quantity) / self.sell_by.units_per_price().unsigned_abs()
+    }
 }
 
 /// Divides two non-negative numbers, rounding halves up.

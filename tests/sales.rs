@@ -1,0 +1,255 @@
+use app::models::{MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, StockMovement, User, round_total};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::time::{ZonedDateTime, civil};
+use serde_json::Value;
+
+#[test]
+fn totals_round_to_the_nearest_500_with_halves_going_down() {
+    assert_eq!(round_total(24_375), 24_500);
+    assert_eq!(round_total(24_200), 24_000);
+    assert_eq!(round_total(24_250), 24_000);
+    assert_eq!(round_total(42_575), 42_500);
+}
+
+#[laravel::test]
+async fn weighed_fruit_is_priced_by_the_gram(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = create!(Product::factory() {
+        price: 19_500_u32,
+        avg_cost: 15_000_u32,
+    })
+    .await?;
+    let apel = create!(Product::factory() { price: 28_000_u32 }).await?;
+    let anggur = create!(Product::factory() { price: 21_645_u32 }).await?;
+
+    sell(
+        &app,
+        &kasir,
+        json!({
+            "payment_method": "cash",
+            "paid_amount": 60_000,
+            "items": [
+                { "product_id": jeruk.id, "quantity": 1_250 },
+                { "product_id": apel.id, "quantity": 650 },
+                { "product_id": anggur.id, "quantity": 500 },
+            ],
+        }),
+    )
+    .await;
+
+    let sale = latest_sale().await?;
+    let items = items_of(&sale).await?;
+    // Rp21.645 x 0,5 kg is Rp10.822,5, and the half rupiah is dropped...
+    assert_eq!(subtotals(&items), [24_375, 18_200, 10_822]);
+    // Rp53.397 rounds to Rp53.500...
+    assert_eq!(
+        (sale.total, sale.paid_amount, sale.change_amount),
+        (53_500, 60_000, 6_500)
+    );
+    assert_eq!(sale.user_id, kasir.id);
+
+    let item = &items[0];
+    assert_eq!(
+        (item.product_name.as_str(), item.sell_by),
+        (jeruk.name.as_str(), SellBy::Berat)
+    );
+    assert_eq!((item.price, item.cost, item.quantity), (19_500, 15_000, 1_250));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn wholesale_starts_when_one_sale_holds_the_minimum_weight(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = create!(Product::factory() {
+        price: 20_000_u32,
+        wholesale_price: 18_000_u32,
+        wholesale_min_gram: 5_000_u32,
+    })
+    .await?;
+
+    sell(&app, &kasir, qris(&[(&jeruk, 3_000), (&jeruk, 2_000)])).await;
+
+    let sale = latest_sale().await?;
+    let items = items_of(&sale).await?;
+    assert!(items.iter().all(|item| item.price == 18_000));
+    assert_eq!(subtotals(&items), [54_000, 36_000]);
+    assert_eq!(sale.total, 90_000);
+
+    sell(&app, &kasir, qris(&[(&jeruk, 4_999)])).await;
+
+    let sale = latest_sale().await?;
+    let items = items_of(&sale).await?;
+    assert_eq!((items[0].price, items[0].subtotal), (20_000, 99_980));
+    assert_eq!(sale.total, 100_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sales_take_stock_even_below_zero(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = create!(Product::factory() {
+        stock: 10_000,
+        avg_cost: 20_000_u32,
+    })
+    .await?;
+    let parsel = create!(Product::factory().paket() {
+        stock: 1,
+        avg_cost: 40_000_u32,
+    })
+    .await?;
+
+    sell(&app, &kasir, qris(&[(&jeruk, 1_500), (&parsel, 3)])).await;
+
+    let sale = latest_sale().await?;
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 8_500);
+    assert_eq!(Product::find_or_fail(parsel.id).await?.stock, -2);
+
+    let sold = movements().await?;
+    assert!(sold.iter().all(|movement| movement.kind == MovementKind::Terjual));
+    assert!(sold.iter().all(|movement| movement.sale_id == Some(sale.id)));
+    let changes: Vec<(i64, i64)> = sold.iter().map(|movement| (movement.quantity, movement.cost)).collect();
+    assert_eq!(changes, [(-1_500, -30_000), (-3, -120_000)]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_sale_saves_nothing(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = create!(Product::factory() { stock: 10_000 }).await?;
+    let layu = Product::factory().inactive().create().await?;
+
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(qris(&[(&jeruk, 1_000), (&layu, 500)]))
+        .await
+        .assert_invalid(&["items.1.product_id"]);
+
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(json!({
+            "payment_method": "cash",
+            "paid_amount": 1,
+            "items": [{ "product_id": jeruk.id, "quantity": 1_000 }],
+        }))
+        .await
+        .assert_invalid(&["paid_amount"]);
+
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(qris(&[]))
+        .await
+        .assert_invalid(&["items"]);
+
+    assert_eq!(Sale::query().count().await?, 0);
+    assert_eq!(SaleItem::query().count().await?, 0);
+    assert!(movements().await?.is_empty());
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 10_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn qris_and_transfer_pay_the_exact_total(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = create!(Product::factory().paket() { price: 75_000_u32 }).await?;
+
+    sell(
+        &app,
+        &kasir,
+        json!({
+            "payment_method": "transfer",
+            "paid_amount": 100_000,
+            "items": [{ "product_id": parsel.id, "quantity": 1 }],
+        }),
+    )
+    .await;
+
+    let sale = latest_sale().await?;
+    assert_eq!((sale.total, sale.paid_amount, sale.change_amount), (75_000, 75_000, 0));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn receipt_numbers_count_up_each_store_day(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+
+    for (time, number) in [
+        (store_time(20, 10, 30), "20-12-26-1030-0001"),
+        (store_time(20, 10, 31), "20-12-26-1031-0002"),
+        // Half past midnight in WIB is still the 20th in UTC, but it starts a new store day...
+        (store_time(21, 0, 30), "21-12-26-0030-0001"),
+    ] {
+        app.travel_to(time);
+        sell(&app, &kasir, qris(&[(&parsel, 1)])).await;
+
+        assert_eq!(latest_sale().await?.number, number);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_open_a_shift_before_selling(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+
+    app.post("/sales")
+        .acting_as(&pemilik)
+        .json(qris(&[(&parsel, 1)]))
+        .await
+        .assert_redirect_to("/shifts/create");
+
+    assert_eq!(Sale::query().count().await?, 0);
+
+    Ok(())
+}
+
+async fn sell(app: &Application, cashier: &User, sale: Value) {
+    app.post("/sales")
+        .acting_as(cashier)
+        .json(sale)
+        .await
+        .assert_redirect_to("/");
+}
+
+fn qris(lines: &[(&Product, u32)]) -> Value {
+    let items: Vec<Value> = lines
+        .iter()
+        .map(|(product, quantity)| json!({ "product_id": product.id, "quantity": quantity }))
+        .collect();
+
+    json!({ "payment_method": "qris", "items": items })
+}
+
+async fn latest_sale() -> laravel::Result<Sale> {
+    Sale::query().latest(Sale::id).first_or_fail().await
+}
+
+async fn items_of(sale: &Sale) -> laravel::Result<Vec<SaleItem>> {
+    SaleItem::query()
+        .filter(SaleItem::sale_id.eq(sale.id))
+        .order_by(SaleItem::id)
+        .get()
+        .await
+}
+
+fn subtotals(items: &[SaleItem]) -> Vec<u32> {
+    items.iter().map(|item| item.subtotal).collect()
+}
+
+async fn movements() -> laravel::Result<Vec<StockMovement>> {
+    StockMovement::query().order_by(StockMovement::id).get().await
+}
+
+fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {
+    civil::date(2026, 12, day)
+        .at(hour, minute, 0, 0)
+        .in_tz(STORE_TIMEZONE)
+        .expect("the store's timezone should exist")
+}

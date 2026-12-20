@@ -172,6 +172,8 @@ Diputuskan 20 Desember 2026:
 | voided_at | Kosong kalau transaksi sah |
 | created_at | Waktu transaksi |
 
+Diputuskan 20 Desember 2026: saat online, nomor struk dibuat server (urutan harian per hari WIB, transaksi batal tetap dihitung). Saat offline (langkah 10), PC kasir melanjutkan dari nomor terakhir server.
+
 ### sale_items
 
 | Kolom | Keterangan |
@@ -193,7 +195,7 @@ Diputuskan 20 Desember 2026:
 | id | |
 | product_id | |
 | user_id | Yang mencatat |
-| sale_id | Diisi kalau terkait transaksi. Kolomnya ditambah di langkah 6 |
+| sale_id | Diisi kalau terkait transaksi |
 | type | `masuk`, `terjual`, `terbuang`, `batal`, `packing` |
 | quantity | Gram atau jumlah, plus atau minus |
 | cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah |

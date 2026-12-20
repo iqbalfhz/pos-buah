@@ -1,5 +1,7 @@
 use app::actions;
-use app::models::{STORE_TIMEZONE, Shift, ShiftKind, User};
+use app::actions::sales::SaleLine;
+use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Shift, ShiftKind, User};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 
@@ -143,6 +145,13 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
     app.travel_to(store_time(8, 0));
     let shift = actions::shifts::open(&karyawan, ShiftKind::Shift1, 500_000).await?;
     let shift_url = format!("/shifts/{}", shift.id);
+    let parsel = create!(Product::factory().paket() { price: 42_500_u32 }).await?;
+    let one_parsel = [SaleLine {
+        product_id: parsel.id,
+        quantity: 1,
+    }];
+    actions::sales::record(&karyawan, &shift, &one_parsel, PaymentMethod::Cash, Some(50_000)).await?;
+    actions::sales::record(&karyawan, &shift, &one_parsel, PaymentMethod::Qris, None).await?;
 
     app.travel_to(store_time(14, 50));
     app.get(format!("{shift_url}/edit"))
@@ -151,21 +160,22 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         .assert_ok();
     app.put(&shift_url)
         .acting_as(&karyawan)
-        .json(json!({ "counted_cash": 450_000 }))
+        .json(json!({ "counted_cash": 540_000 }))
         .await
         .assert_redirect_to(&shift_url);
 
     let shift = Shift::find_or_fail(shift.id).await?;
     assert_eq!(shift.closed_at, Some(store_time(14, 50).timestamp()));
-    assert_eq!(shift.counted_cash, Some(450_000));
+    assert_eq!(shift.counted_cash, Some(540_000));
 
+    // Rp500.000 opening cash plus the one cash sale; the QRIS sale never reaches the drawer...
     app.get(&shift_url)
         .acting_as(&karyawan)
         .await
         .assert_inertia()
         .component("Shifts/Show")
-        .equals("expected_cash", 500_000)
-        .equals("cash_difference", -50_000);
+        .equals("expected_cash", 542_500)
+        .equals("cash_difference", -2_500);
 
     Ok(())
 }
