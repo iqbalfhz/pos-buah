@@ -23,7 +23,7 @@ async fn weighed_fruit_is_priced_by_the_gram(app: Application) -> laravel::Resul
     let apel = create!(Product::factory() { price: 28_000_u32 }).await?;
     let anggur = create!(Product::factory() { price: 21_645_u32 }).await?;
 
-    sell(
+    let sale = sell(
         &app,
         &kasir,
         json!({
@@ -36,9 +36,7 @@ async fn weighed_fruit_is_priced_by_the_gram(app: Application) -> laravel::Resul
             ],
         }),
     )
-    .await;
-
-    let sale = latest_sale().await?;
+    .await?;
     let items = items_of(&sale).await?;
     // Rp21.645 x 0,5 kg is Rp10.822,5, and the half rupiah is dropped...
     assert_eq!(subtotals(&items), [24_375, 18_200, 10_822]);
@@ -69,17 +67,13 @@ async fn wholesale_starts_when_one_sale_holds_the_minimum_weight(app: Applicatio
     })
     .await?;
 
-    sell(&app, &kasir, qris(&[(&jeruk, 3_000), (&jeruk, 2_000)])).await;
-
-    let sale = latest_sale().await?;
+    let sale = sell(&app, &kasir, qris(&[(&jeruk, 3_000), (&jeruk, 2_000)])).await?;
     let items = items_of(&sale).await?;
     assert!(items.iter().all(|item| item.price == 18_000));
     assert_eq!(subtotals(&items), [54_000, 36_000]);
     assert_eq!(sale.total, 90_000);
 
-    sell(&app, &kasir, qris(&[(&jeruk, 4_999)])).await;
-
-    let sale = latest_sale().await?;
+    let sale = sell(&app, &kasir, qris(&[(&jeruk, 4_999)])).await?;
     let items = items_of(&sale).await?;
     assert_eq!((items[0].price, items[0].subtotal), (20_000, 99_980));
     assert_eq!(sale.total, 100_000);
@@ -101,9 +95,7 @@ async fn sales_take_stock_even_below_zero(app: Application) -> laravel::Result<(
     })
     .await?;
 
-    sell(&app, &kasir, qris(&[(&jeruk, 1_500), (&parsel, 3)])).await;
-
-    let sale = latest_sale().await?;
+    let sale = sell(&app, &kasir, qris(&[(&jeruk, 1_500), (&parsel, 3)])).await?;
     assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 8_500);
     assert_eq!(Product::find_or_fail(parsel.id).await?.stock, -2);
 
@@ -157,7 +149,7 @@ async fn qris_and_transfer_pay_the_exact_total(app: Application) -> laravel::Res
     let kasir = User::factory().on_shift().create().await?;
     let parsel = create!(Product::factory().paket() { price: 75_000_u32 }).await?;
 
-    sell(
+    let sale = sell(
         &app,
         &kasir,
         json!({
@@ -166,9 +158,7 @@ async fn qris_and_transfer_pay_the_exact_total(app: Application) -> laravel::Res
             "items": [{ "product_id": parsel.id, "quantity": 1 }],
         }),
     )
-    .await;
-
-    let sale = latest_sale().await?;
+    .await?;
     assert_eq!((sale.total, sale.paid_amount, sale.change_amount), (75_000, 75_000, 0));
 
     Ok(())
@@ -186,9 +176,9 @@ async fn receipt_numbers_count_up_each_store_day(app: Application) -> laravel::R
         (store_time(21, 0, 30), "21-12-26-0030-0001"),
     ] {
         app.travel_to(time);
-        sell(&app, &kasir, qris(&[(&parsel, 1)])).await;
+        let sale = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
 
-        assert_eq!(latest_sale().await?.number, number);
+        assert_eq!(sale.number, number);
     }
 
     Ok(())
@@ -210,12 +200,68 @@ async fn pemilik_open_a_shift_before_selling(app: Application) -> laravel::Resul
     Ok(())
 }
 
-async fn sell(app: &Application, cashier: &User, sale: Value) {
-    app.post("/sales")
-        .acting_as(cashier)
-        .json(sale)
+#[laravel::test]
+async fn cashiers_get_prices_but_not_costs(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    create!(Product::factory() {
+        price: 20_000_u32,
+        avg_cost: 15_000_u32,
+    })
+    .await?;
+    Product::factory().inactive().create().await?;
+
+    app.get("/sales/create")
+        .acting_as(&kasir)
         .await
-        .assert_redirect_to("/");
+        .assert_inertia()
+        .component("Sales/Create")
+        .has_count("products", 1)
+        .equals("products.0.price", 20_000)
+        .missing("products.0.avg_cost");
+
+    app.get("/sales/create")
+        .acting_as(&pemilik)
+        .await
+        .assert_redirect_to("/shifts/create");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn receipts_are_for_their_cashier_and_pemilik(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = create!(Product::factory() { price: 19_500_u32 }).await?;
+    let sale = sell(&app, &kasir, qris(&[(&jeruk, 1_250)])).await?;
+    let receipt = format!("/sales/{}", sale.id);
+
+    app.get(&receipt)
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .component("Sales/Show")
+        .equals("sale.number", sale.number.as_str())
+        .equals("cashier", kasir.name.as_str())
+        .has_count("items", 1)
+        .equals("items_total", 24_375)
+        .equals("sale.total", 24_500);
+
+    let pemilik = User::factory().pemilik().create().await?;
+    app.get(&receipt).acting_as(&pemilik).await.assert_ok();
+
+    let other = User::factory().on_shift().create().await?;
+    app.get(&receipt).acting_as(&other).await.assert_forbidden();
+
+    Ok(())
+}
+
+async fn sell(app: &Application, cashier: &User, sale: Value) -> laravel::Result<Sale> {
+    let response = app.post("/sales").acting_as(cashier).json(sale).await;
+    let sale = Sale::query().latest(Sale::id).first_or_fail().await?;
+
+    response.assert_redirect_to(format!("/sales/{}", sale.id));
+
+    Ok(sale)
 }
 
 fn qris(lines: &[(&Product, u32)]) -> Value {
@@ -225,10 +271,6 @@ fn qris(lines: &[(&Product, u32)]) -> Value {
         .collect();
 
     json!({ "payment_method": "qris", "items": items })
-}
-
-async fn latest_sale() -> laravel::Result<Sale> {
-    Sale::query().latest(Sale::id).first_or_fail().await
 }
 
 async fn items_of(sale: &Sale) -> laravel::Result<Vec<SaleItem>> {

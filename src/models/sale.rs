@@ -1,9 +1,10 @@
 use laravel::Enum;
+use laravel::auth::policy;
 use laravel::model::model;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::SellBy;
+use crate::models::{SellBy, User};
 
 const TOTAL_ROUNDING: u64 = 500;
 
@@ -47,6 +48,15 @@ pub struct SaleItem {
     pub cost: u32,
     pub quantity: u32,
     pub subtotal: u32,
+}
+
+pub struct SalePolicy;
+
+#[policy]
+impl SalePolicy {
+    pub fn view(user: &User, sale: &Sale) -> bool {
+        user.id == sale.user_id || user.is_pemilik()
+    }
 }
 
 /// Rounds a sale's total to the nearest Rp500, with exactly halfway rounding down.

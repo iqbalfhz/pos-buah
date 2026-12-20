@@ -45,3 +45,29 @@ export type Product = {
 };
 
 export type ProductOption = Pick<Product, 'id' | 'name' | 'sell_by'>;
+
+export type CashierProduct = Pick<
+    Product,
+    'id' | 'name' | 'sell_by' | 'price' | 'wholesale_price' | 'wholesale_min_gram'
+>;
+
+export type PaymentMethod = 'cash' | 'qris' | 'transfer';
+
+export type Sale = {
+    id: number;
+    number: string;
+    total: number;
+    payment_method: PaymentMethod;
+    paid_amount: number;
+    change_amount: number;
+    created_at: string;
+};
+
+export type SaleItem = {
+    id: number;
+    product_name: string;
+    sell_by: SellBy;
+    price: number;
+    quantity: number;
+    subtotal: number;
+};

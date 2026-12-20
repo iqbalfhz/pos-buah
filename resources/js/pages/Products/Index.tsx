@@ -1,7 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
-import { formatKg, formatRupiah, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
+import { formatKg, formatQuantity, formatRupiah, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
 import type { Product } from '@/types';
 
 interface Props {
@@ -81,9 +81,7 @@ function ProductRow({ product }: { product: Product }) {
                     ? `${formatRupiah(product.wholesale_price)} /kg, mulai ${formatKg(product.wholesale_min_gram)}`
                     : '—'}
             </td>
-            <td className="py-3 pr-4 text-right tabular-nums">
-                {product.sell_by === 'berat' ? formatKg(product.stock) : `${product.stock} paket`}
-            </td>
+            <td className="py-3 pr-4 text-right tabular-nums">{formatQuantity(product.sell_by, product.stock)}</td>
             <td className="py-3 pr-4 text-right tabular-nums">
                 {product.avg_cost > 0 ? `${formatRupiah(product.avg_cost)} /${unit}` : '—'}
             </td>

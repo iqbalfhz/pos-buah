@@ -33,6 +33,17 @@ pub struct ProductOption {
     pub sell_by: SellBy,
 }
 
+/// What the cashier screen needs to price a sale, without the product's cost.
+#[derive(Serialize)]
+pub struct CashierProduct {
+    pub id: u64,
+    pub name: String,
+    pub sell_by: SellBy,
+    pub price: u32,
+    pub wholesale_price: Option<u32>,
+    pub wholesale_min_gram: Option<u32>,
+}
+
 #[model]
 pub struct Product {
     pub id: u64,
@@ -53,11 +64,7 @@ pub struct Product {
 
 impl Product {
     pub async fn active_options() -> laravel::Result<Vec<ProductOption>> {
-        let products = Product::query()
-            .filter(Product::is_active.eq(true))
-            .order_by(Product::name)
-            .get()
-            .await?;
+        let products = Product::active().await?;
 
         Ok(products
             .into_iter()
@@ -67,6 +74,30 @@ impl Product {
                 sell_by: product.sell_by,
             })
             .collect())
+    }
+
+    pub async fn for_cashier() -> laravel::Result<Vec<CashierProduct>> {
+        let products = Product::active().await?;
+
+        Ok(products
+            .into_iter()
+            .map(|product| CashierProduct {
+                id: product.id,
+                name: product.name,
+                sell_by: product.sell_by,
+                price: product.price,
+                wholesale_price: product.wholesale_price,
+                wholesale_min_gram: product.wholesale_min_gram,
+            })
+            .collect())
+    }
+
+    pub async fn active() -> laravel::Result<Vec<Product>> {
+        Product::query()
+            .filter(Product::is_active.eq(true))
+            .order_by(Product::name)
+            .get()
+            .await
     }
 
     /// Rupiah value of `quantity` stock units at the average cost.

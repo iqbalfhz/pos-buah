@@ -246,6 +246,8 @@ Diperbarui 18 Desember 2026. Disetujui.
 | 10. Mode offline | Penjualan saat offline tersinkron, hitung ulang server benar, nomor struk tidak ganda |
 | 11. Keamanan dan backup | Semua celah ditutup, backup berhasil dipulihkan |
 
+Diputuskan 20 Desember 2026: halaman Pengaturan (nama usaha dan lebar struk) dibuat sebagai langkah kecil setelah langkah 9. Sampai saat itu, struk memakai nama dari `APP_NAME` dan kertas 58 mm.
+
 ## 8. Risiko
 
 - Laravel Rust masih beta, jadi update bisa merusak kode lama. Pakai data contoh dulu sampai stabil.

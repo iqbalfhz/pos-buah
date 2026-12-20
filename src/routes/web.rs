@@ -24,7 +24,7 @@ pub fn routes(route: &mut Router) {
                 Action::Store,
                 Action::Show,
             ]);
-            resource!(sales::{store});
+            resource!(sales::{create, store, show});
             resource!(products);
             resource!(prices).single();
             resource!(stock_entries);

@@ -7,10 +7,12 @@ import type { SharedProps } from '@/types';
 
 interface Props {
     title: string;
+    /** Gives the page the full width, for the cashier screen. */
+    wide?: boolean;
     children: ReactNode;
 }
 
-export default function AppLayout({ title, children }: Props) {
+export default function AppLayout({ title, wide = false, children }: Props) {
     const { props, url } = usePage<SharedProps>();
     const { name, status, user, shift } = props;
 
@@ -18,13 +20,16 @@ export default function AppLayout({ title, children }: Props) {
         <>
             <Head title={title} />
 
-            <div className="min-h-screen bg-paper text-ink">
-                <header className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-ink/10 px-6 py-4">
+            <div className="min-h-screen bg-paper text-ink print:bg-white">
+                <header className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-ink/10 px-6 py-4 print:hidden">
                     <span className="font-serif text-xl">{name}</span>
 
                     <nav className="flex gap-1 text-sm">
                         <NavLink href="/" isCurrent={url === '/'}>
                             Beranda
+                        </NavLink>
+                        <NavLink href="/sales/create" isCurrent={url.startsWith('/sales')}>
+                            Kasir
                         </NavLink>
                         <NavLink href="/stock-entries/create" isCurrent={url.startsWith('/stock-entries')}>
                             Stok masuk
@@ -72,9 +77,11 @@ export default function AppLayout({ title, children }: Props) {
                     </div>
                 </header>
 
-                <main className="mx-auto max-w-4xl px-6 py-10">
-                    {shift && <ShiftReminder shift={shift} />}
-                    {status && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
+                <main className={`mx-auto px-6 py-10 print:p-0 ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>
+                    <div className="print:hidden">
+                        {shift && <ShiftReminder shift={shift} />}
+                        {status && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
+                    </div>
                     {children}
                 </main>
             </div>

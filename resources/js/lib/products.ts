@@ -1,6 +1,6 @@
 import type { ProductOption, SellBy } from '@/types';
 
-const GRAMS_PER_KG = 1000;
+export const GRAMS_PER_KG = 1000;
 
 const numberFormat = new Intl.NumberFormat('id-ID');
 
@@ -29,4 +29,8 @@ export function formatRupiah(amount: number): string {
 
 export function formatKg(gram: number): string {
     return `${numberFormat.format(gram / GRAMS_PER_KG)} kg`;
+}
+
+export function formatQuantity(sellBy: SellBy, quantity: number): string {
+    return sellBy === 'berat' ? formatKg(quantity) : `${numberFormat.format(quantity)} paket`;
 }

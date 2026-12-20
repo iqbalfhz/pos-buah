@@ -35,11 +35,7 @@ pub struct NewPrice {
 pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(ProductPolicy::manage, ()).await?;
 
-    let products = Product::query()
-        .filter(Product::is_active.eq(true))
-        .order_by(Product::name)
-        .get()
-        .await?;
+    let products = Product::active().await?;
 
     Ok(inertia::render("Prices/Edit", props! { products }))
 }

@@ -17,3 +17,8 @@
     --color-pine: #2f5641;
     --color-brick: #a4442c;
 }
+
+/* Receipt printers set their own paper size; the page itself adds no margin. */
+@page {
+    margin: 0;
+}

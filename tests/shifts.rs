@@ -21,7 +21,7 @@ async fn karyawan_open_a_shift_before_working(app: Application) -> laravel::Resu
         .acting_as(&karyawan)
         .json(json!({ "kind": "shift_1", "opening_cash": 500_000 }))
         .await
-        .assert_redirect_to("/");
+        .assert_redirect_to("/sales/create");
 
     let shift = Shift::open_for(&karyawan).await?.expect("the shift should be open");
     assert_eq!((shift.kind, shift.opening_cash), (ShiftKind::Shift1, 500_000));

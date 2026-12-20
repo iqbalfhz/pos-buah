@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::actions;
-use crate::http::handlers::dashboard;
+use crate::http::handlers::{dashboard, sales};
 use crate::models::{Shift, ShiftKind, ShiftPolicy, User, store_now};
 
 #[laravel::input]
@@ -46,7 +46,7 @@ pub async fn store(
 
     actions::shifts::open(&user, input.kind, input.opening_cash).await?;
 
-    Ok(redirect!(dashboard::show).with("status", "Shift dibuka."))
+    Ok(redirect!(sales::create).with("status", "Shift dibuka."))
 }
 
 pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Page> {
