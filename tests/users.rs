@@ -222,6 +222,31 @@ async fn pemilik_confirm_their_own_new_password(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
+async fn guessing_the_current_password_is_limited(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() { username: "iqbal" }).await?;
+    let account = format!("/users/{}", pemilik.id);
+    let new_password = |current: &str| {
+        json!({
+            "name": pemilik.name,
+            "username": "iqbal",
+            "password": "rahasia-baru",
+            "current_password": current,
+        })
+    };
+
+    for guess in ["salah", "salah", "salah", "salah", "salah", "password"] {
+        app.put(&account)
+            .acting_as(&pemilik)
+            .json(new_password(guess))
+            .await
+            .assert_invalid(&["current_password"]);
+    }
+    assert!(hash::check("password", &find("iqbal").await?.password).await);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn accounts_are_managed_by_pemilik(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     let other_pemilik = User::factory().pemilik().create().await?;

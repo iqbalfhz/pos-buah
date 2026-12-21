@@ -13,3 +13,5 @@ pub mod shifts;
 pub mod stock_entries;
 pub mod stock_losses;
 pub mod users;
+
+const TOO_MANY_ATTEMPTS: &str = "Terlalu banyak percobaan. Coba lagi satu menit lagi.";

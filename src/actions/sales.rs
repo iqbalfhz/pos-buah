@@ -103,6 +103,9 @@ pub async fn record(
 pub async fn record_offline(shift: &Shift, offline: &OfflineSale) -> laravel::Result<()> {
     db::transaction(async |_| {
         let saved = sale_with(offline.uuid).await?;
+        if saved.as_ref().is_some_and(|sale| sale.user_id != shift.user_id) {
+            invalid!(uuid => "Transaksi ini milik kasir lain.");
+        }
         if saved.as_ref().is_some_and(|sale| sale.is_offline) {
             return Ok(());
         }
@@ -180,7 +183,7 @@ async fn save_offline(shift: &Shift, offline: &OfflineSale, number: String) -> l
         is_offline: true,
         needs_review: offline.total != recalculated_total || !shift.covers(offline.sold_at)?,
         recalculated_total: recalculated_total,
-        created_at: offline.sold_at,
+        created_at: offline.sold_at.min(laravel::now().timestamp()),
     })
     .await?;
 

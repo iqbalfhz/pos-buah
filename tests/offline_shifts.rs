@@ -105,6 +105,27 @@ async fn a_shift_opened_since_then_ends_the_one_that_arrives_late(app: Applicati
     Ok(())
 }
 
+/// Otherwise a PC clock running ahead ends shifts that are still open, and adds overtime nobody worked.
+#[laravel::test]
+async fn a_shift_never_reaches_into_the_future(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    app.travel_to(store_time(16, 0));
+    actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let mut shift = offline_shift(&kasir, "shift_2", store_time(21, 0))?;
+    shift["closed_at"] = json!(store_time(23, 0).timestamp());
+    shift["counted_cash"] = json!(300_000);
+
+    send(&app, &kasir, &shift).await.assert_no_content();
+
+    let now = store_time(16, 0).timestamp();
+    assert_eq!(latest_shift_of(&pemilik).await?.closed_at, Some(now));
+    let shift = latest_shift_of(&kasir).await?;
+    assert_eq!((shift.opened_at, shift.closed_at), (now, Some(now)));
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn offline_shifts_follow_the_same_rules(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().create().await?;

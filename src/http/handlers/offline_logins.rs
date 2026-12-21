@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::invalid;
 
-use crate::http::handlers::sales;
+use crate::http::handlers::{TOO_MANY_ATTEMPTS, sales};
 use crate::models::User;
 
 const PIN_ATTEMPTS_PER_MINUTE: u32 = 5;
@@ -22,7 +22,7 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(PIN_ATTEMPTS_PER_MINUTE);
     if rate_limit::attempt(&format!("pin:{}", user.id), limit).await?.is_err() {
-        invalid!(pin => "Terlalu banyak percobaan. Coba lagi satu menit lagi.");
+        invalid!(pin => TOO_MANY_ATTEMPTS);
     }
 
     let is_correct = match &user.pin_hash {

@@ -196,6 +196,47 @@ async fn a_sale_must_come_from_the_cashier_of_its_shift(app: Application) -> lar
 }
 
 #[laravel::test]
+async fn a_sale_from_the_future_is_flagged_and_counts_today(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(10, 0));
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let sale = offline_sale(&kasir, &jeruk, store_time(10, 0).tomorrow()?, 1).await?;
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert!(saved.needs_review);
+    assert_eq!(saved.number, "22-12-26-1000-OFF-0001");
+    assert_eq!(saved.created_at, store_time(10, 0).timestamp());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cashiers_cannot_rewrite_each_others_sales(app: Application) -> laravel::Result<()> {
+    let victim = User::factory().on_shift().create().await?;
+    let thief = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let uuid = str::uuid();
+    app.post("/sales")
+        .acting_as(&victim)
+        .json(json!({
+            "uuid": uuid,
+            "payment_method": "qris",
+            "items": [{ "product_id": jeruk.id, "quantity": 1_250 }],
+        }))
+        .await;
+    let mut rewritten = offline_sale(&thief, &jeruk, laravel::now(), 1).await?;
+    rewritten["uuid"] = json!(uuid);
+    rewritten["total"] = json!(500);
+
+    send(&app, &thief, &rewritten).await.assert_invalid(&["uuid"]);
+    assert_eq!(Sale::query().first_or_fail().await?.total, 24_500);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn pemilik_clear_flagged_sales(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().on_shift().create().await?;
     let pemilik = User::factory().pemilik().create().await?;

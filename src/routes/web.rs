@@ -1,4 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
@@ -8,10 +9,15 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{require_active_account, require_open_shift};
 
+/// Each username has its own limit too. This one stops an address from trying many usernames.
+const LOGINS_PER_MINUTE: u32 = 20;
+
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
-        route.post("/login", sessions::store);
+        route
+            .post("/login", sessions::store)
+            .middleware(Throttle::per_minute(LOGINS_PER_MINUTE));
     });
 
     // Open to everyone, because the service worker keeps this page for whoever logs in with a PIN.

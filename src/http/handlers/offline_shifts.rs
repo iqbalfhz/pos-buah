@@ -37,9 +37,11 @@ pub async fn store(Valid(input): Valid<NewOfflineShift>) -> laravel::Result<NoCo
         None => reject_wrong_kind(&cashier, &input)?,
     }
 
+    // A PC clock that runs ahead can't push a shift into the future.
+    let now = laravel::now().timestamp();
     let closing = match (input.closed_at, input.counted_cash) {
         (Some(closed_at), Some(counted_cash)) => Some(OfflineClosing {
-            closed_at,
+            closed_at: closed_at.min(now),
             counted_cash,
         }),
         _ => None,
@@ -48,7 +50,7 @@ pub async fn store(Valid(input): Valid<NewOfflineShift>) -> laravel::Result<NoCo
         uuid: input.uuid,
         kind: input.kind,
         opening_cash: input.opening_cash,
-        opened_at: input.opened_at,
+        opened_at: input.opened_at.min(now),
         closing,
     };
     actions::shifts::record_offline(&cashier, &shift).await?;

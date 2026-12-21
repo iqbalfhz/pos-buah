@@ -298,10 +298,17 @@ Aturan bagian C:
 - Shift offline diberi tanda "offline" di Laporan, karena jamnya dari PC kasir.
 - Setelah ganti kasir saat offline, kasir baru login dengan password begitu internet kembali, karena browser masih memakai login kasir sebelumnya.
 
+Diputuskan 21 Desember 2026, untuk keamanan dan backup (langkah 11, selesai). Rinciannya di `docs/keamanan-dan-backup.md`:
+- Aplikasi dipasang di Coolify, tanpa FrankenPHP.
+- Backup dibuat sekali sehari jam 23.30 WIB, dienkripsi, dikirim ke penyimpanan cloud, dan disimpan 30 hari.
+- Percobaan login dibatasi lima per menit untuk tiap username, dan 20 per menit untuk tiap alamat internet.
+- Browser tidak menyimpan halaman yang sudah dibuka, dan hanya menjalankan file dari server ini.
+- Jam shift dan transaksi offline tidak bisa melewati jam server.
+
 ## 8. Risiko
 
 - Laravel Rust masih beta, jadi update bisa merusak kode lama. Pakai data contoh dulu sampai stabil.
 - Banyak tutorial memakai versi 0.1, sedangkan penulisan migration dan transaksi database berubah di 0.3. Ikuti versi di `Cargo.toml`.
 - Belum ditemukan dukungan Filament, jadi halaman admin kemungkinan dibuat sendiri.
 - Mode offline adalah bagian paling rumit (penyimpanan di browser, sinkron, login PIN). Karena itu dikerjakan setelah fitur online berjalan.
-- Server online butuh biaya sewa dan perawatan. Cara deploy Laravel Rust perlu dicek di dokumentasi resmi.
+- Server online butuh biaya sewa dan perawatan. Daftar pengaturannya ada di `docs/keamanan-dan-backup.md`.

@@ -1,8 +1,13 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
+// The page's security policy only accepts styles that carry this value.
+const nonce =
+    typeof document === 'undefined' ? undefined : document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce;
+
 void createInertiaApp({
     serverHead: true,
+    nonce,
     progress: {
         color: '#F53003',
     },
