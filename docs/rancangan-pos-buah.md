@@ -121,6 +121,9 @@ Diperbarui 18 Desember 2026. Disetujui. Uang disimpan sebagai bilangan bulat rup
 |---|---|
 | role | `pemilik` atau `karyawan` |
 | pin_hash | PIN 6 angka yang sudah diacak, untuk login offline |
+| is_active | Akun tidak dihapus, hanya dinonaktifkan |
+
+Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah akun, ganti password dan PIN, nonaktifkan). Akun nonaktif tidak bisa login, dan kalau sedang login langsung dikeluarkan. Password baru mengakhiri semua sesi akun itu. Pemilik mengubah akunnya sendiri di halaman yang sama, tapi tidak bisa mengubah akun pemilik lain. Akun pemilik dibuat lewat perintah `user:create`.
 
 ### products
 

@@ -1,12 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
 
 import AppLayout from '@/layouts/AppLayout';
-import type { Role, SharedProps } from '@/types';
-
-const ROLE_LABELS: Record<Role, string> = {
-    pemilik: 'Pemilik',
-    karyawan: 'Karyawan',
-};
+import { ROLE_LABELS } from '@/lib/users';
+import type { SharedProps } from '@/types';
 
 export default function Dashboard() {
     const { user, shift } = usePage<SharedProps>().props;

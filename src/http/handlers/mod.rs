@@ -9,3 +9,4 @@ pub mod settings;
 pub mod shifts;
 pub mod stock_entries;
 pub mod stock_losses;
+pub mod users;

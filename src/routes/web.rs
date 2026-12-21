@@ -4,8 +4,9 @@ use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
     dashboard, packings, prices, products, reports, sales, sessions, settings, shifts, stock_entries, stock_losses,
+    users,
 };
-use crate::http::middleware::require_open_shift;
+use crate::http::middleware::{require_active_account, require_open_shift};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -13,7 +14,7 @@ pub fn routes(route: &mut Router) {
         route.post("/login", sessions::store);
     });
 
-    route.middleware(Authenticate).group(|route| {
+    route.middleware((Authenticate, require_active_account)).group(|route| {
         route.post("/logout", sessions::destroy);
 
         route.middleware(require_open_shift).group(|route| {
@@ -29,6 +30,7 @@ pub fn routes(route: &mut Router) {
             resource!(reports::{show}).single();
             resource!(products);
             resource!(prices).single();
+            resource!(users::{index, create, store, edit, update});
             resource!(settings).single();
             resource!(stock_entries);
             resource!(stock_losses);

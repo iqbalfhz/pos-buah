@@ -5,6 +5,11 @@ export type User = {
     name: string;
     username: string;
     role: Role;
+    is_active: boolean;
+};
+
+export type Account = User & {
+    has_pin: boolean;
 };
 
 export type ShiftKind = 'reguler' | 'shift_1' | 'shift_2';

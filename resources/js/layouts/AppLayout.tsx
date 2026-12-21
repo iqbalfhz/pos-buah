@@ -55,6 +55,9 @@ export default function AppLayout({ title, wide = false, children }: Props) {
                                 <NavLink href="/prices/edit" isCurrent={url.startsWith('/prices')}>
                                     Harga
                                 </NavLink>
+                                <NavLink href="/users" isCurrent={url.startsWith('/users')}>
+                                    Karyawan
+                                </NavLink>
                                 <NavLink href="/settings/edit" isCurrent={url.startsWith('/settings')}>
                                     Pengaturan
                                 </NavLink>

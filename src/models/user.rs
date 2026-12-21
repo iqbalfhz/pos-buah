@@ -1,5 +1,5 @@
 use laravel::Enum;
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
@@ -26,6 +26,8 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub pin_hash: Option<PasswordHash>,
+    #[default]
+    pub is_active: bool,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
     pub created_at: Timestamp,
@@ -35,6 +37,20 @@ pub struct User {
 impl User {
     pub fn is_pemilik(&self) -> bool {
         self.role == Role::Pemilik
+    }
+}
+
+pub struct UserPolicy;
+
+#[policy]
+impl UserPolicy {
+    pub fn manage(user: &User) -> bool {
+        user.is_pemilik()
+    }
+
+    /// Pemilik edit karyawan and themselves, but never another pemilik.
+    pub fn update(user: &User, account: &User) -> bool {
+        user.is_pemilik() && (user.id == account.id || !account.is_pemilik())
     }
 }
 
@@ -53,6 +69,10 @@ impl UserFactory {
 
     pub fn pemilik(self) -> Self {
         self.state(|user, _| user.role(Role::Pemilik))
+    }
+
+    pub fn inactive(self) -> Self {
+        self.state(|user, _| user.is_active(false))
     }
 
     /// Opens a Shift 2 for the user, because it never ends on its own, whatever the time.

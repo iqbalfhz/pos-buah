@@ -5,9 +5,10 @@ import SubmitButton from '@/components/SubmitButton';
 
 interface Props {
     name: string;
+    status: string | null;
 }
 
-export default function Login({ name }: Props) {
+export default function Login({ name, status }: Props) {
     return (
         <>
             <Head title="Masuk" />
@@ -16,6 +17,7 @@ export default function Login({ name }: Props) {
                 <div className="mx-auto w-full max-w-sm">
                     <p className="text-sm tracking-wide text-ink/60 uppercase">Kasir</p>
                     <h1 className="mt-1 font-serif text-4xl leading-tight">{name}</h1>
+                    {status && <p className="mt-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
 
                     <Form
                         action="/login"

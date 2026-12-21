@@ -4,7 +4,8 @@ use laravel::inertia::Inertia;
 use laravel::prelude::*;
 
 use crate::actions;
-use crate::http::handlers::{sessions, shifts};
+use crate::http::handlers::shifts;
+use crate::http::middleware::accounts::log_out_because;
 use crate::models::{Shift, User};
 
 const SHIFT_ENDED: &str = "Shift 1 selesai jam 15.00. Kalau lembur, login lagi dan pilih Shift 2.";
@@ -30,8 +31,6 @@ pub async fn require_open_shift(
 
 async fn end_shift(mut shift: Shift, auth: Auth<User>, inertia: Inertia) -> laravel::Result<Response> {
     actions::shifts::close(&mut shift, None).await?;
-    auth.logout().await?;
-    inertia.clear_history();
 
-    Ok(redirect!(sessions::create).with("status", SHIFT_ENDED).into_response())
+    log_out_because(SHIFT_ENDED, auth, inertia).await
 }
