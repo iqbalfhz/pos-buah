@@ -82,6 +82,9 @@ export type PaymentMethod = 'cash' | 'qris' | 'transfer';
 export type Sale = {
     id: number;
     number: string;
+    tax_percent: number;
+    /** Part of the total. */
+    tax: number;
     total: number;
     payment_method: PaymentMethod;
     paid_amount: number;
@@ -104,6 +107,9 @@ export type SaleItem = {
     sell_by: SellBy;
     price: number;
     quantity: number;
+    /** Taken off the whole line, in rupiah. */
+    discount: number;
+    /** What's left after the discount. */
     subtotal: number;
 };
 
@@ -116,7 +122,7 @@ export type LastReceipt = {
 /** What a receipt prints of a sale. */
 export type ReceiptSale = Pick<
     Sale,
-    'number' | 'total' | 'payment_method' | 'paid_amount' | 'change_amount' | 'created_at'
+    'number' | 'tax_percent' | 'tax' | 'total' | 'payment_method' | 'paid_amount' | 'change_amount' | 'created_at'
 >;
 
 /** A sale made without a connection, waiting in this browser to be sent. */
@@ -135,13 +141,14 @@ export type OfflineSale = ReceiptSale & {
 /** What the cashier screen needs besides the cashier. */
 export type CashierScreen = {
     products: CashierProduct[];
-    paper_width: PaperWidth;
+    settings: Settings;
     last_receipt: LastReceipt;
 };
 
 /** Whoever is selling, and in which shift. */
 export type OnDutyCashier = {
     name: string;
+    role: Role;
     offline_pass: string;
     shift: Pick<CurrentShift, 'uuid' | 'ends_at'>;
 };
@@ -175,6 +182,7 @@ export type Period = 'hari' | 'minggu' | 'bulan';
 export type Earnings = {
     transactions: number;
     sales: number;
+    tax: number;
     cost: number;
     discarded: number;
     profit: number;
@@ -229,5 +237,13 @@ export type PaperWidth = '58' | '80';
 
 export type Settings = {
     business_name: string;
+    address: string | null;
+    phone: string | null;
+    social_media: string | null;
+    receipt_footer: string | null;
     receipt_paper_width: PaperWidth;
+    /** Added on top of the prices. Zero while the store doesn't collect tax. */
+    tax_percent: number;
+    /** The most karyawan may take off a whole sale. Pemilik have no limit. */
+    max_discount_percent: number;
 };

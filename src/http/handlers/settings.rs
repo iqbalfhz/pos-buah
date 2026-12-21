@@ -9,8 +9,20 @@ use crate::models::{PaperWidth, Settings, SettingsPolicy, User};
 pub struct NewSettings {
     #[validate(required, max_length(60))]
     business_name: String,
+    #[validate(max_length(160))]
+    address: Option<String>,
+    #[validate(max_length(60))]
+    phone: Option<String>,
+    #[validate(max_length(100))]
+    social_media: Option<String>,
+    #[validate(max_length(255))]
+    receipt_footer: Option<String>,
     #[validate(required)]
     receipt_paper_width: PaperWidth,
+    #[validate(required, max_value(100))]
+    tax_percent: u32,
+    #[validate(required, max_value(100))]
+    max_discount_percent: u32,
 }
 
 pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
@@ -26,7 +38,13 @@ pub async fn update(Valid(input): Valid<NewSettings>) -> laravel::Result<Redirec
 
     update!(settings {
         business_name: input.business_name,
+        address: input.address,
+        phone: input.phone,
+        social_media: input.social_media,
+        receipt_footer: input.receipt_footer,
         receipt_paper_width: input.receipt_paper_width,
+        tax_percent: input.tax_percent,
+        max_discount_percent: input.max_discount_percent,
     })
     .await?;
 

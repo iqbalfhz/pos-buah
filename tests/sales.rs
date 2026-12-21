@@ -1,8 +1,9 @@
 use app::actions;
 use app::models::{
-    MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, ShiftKind, StockMovement, User, round_total,
+    MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, ShiftKind, StockMovement, User,
+    round_total,
 };
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -83,6 +84,79 @@ async fn wholesale_starts_when_one_sale_holds_the_minimum_weight(app: Applicatio
     let items = items_of(&sale).await?;
     assert_eq!((items[0].price, items[0].subtotal), (20_000, 99_980));
     assert_eq!(sale.total, 100_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn discounts_come_off_before_tax_is_added(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    let mut settings = Settings::current().await?;
+    update!(settings { tax_percent: 11_u32 }).await?;
+    let jeruk = create!(Product::factory() { price: 19_500_u32 }).await?;
+    let parsel = create!(Product::factory().paket() { price: 75_000_u32 }).await?;
+
+    let mut order = qris(&[(&jeruk, 1_250), (&parsel, 1)]);
+    order["items"][0]["discount"] = json!(2_375);
+    let sale = sell(&app, &pemilik, order).await?;
+
+    let items = items_of(&sale).await?;
+    assert_eq!(subtotals(&items), [22_000, 75_000]);
+    assert_eq!((items[0].discount, items[1].discount), (2_375, 0));
+    // 11% of Rp97.000 is Rp10.670, and Rp107.670 rounds to Rp107.500...
+    assert_eq!((sale.tax_percent, sale.tax, sale.total), (11, 10_670, 107_500));
+
+    // A later tax leaves the old receipt alone...
+    update!(settings { tax_percent: 12_u32 }).await?;
+    app.get(format!("/sales/{}", sale.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("items_total", 97_000)
+        .equals("sale.tax_percent", 11)
+        .equals("sale.tax", 10_670);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn karyawan_discounts_stay_within_the_limit(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = create!(Product::factory().paket() { price: 50_000_u32 }).await?;
+    let discounted = |discount: u32| {
+        let mut order = qris(&[(&parsel, 1), (&parsel, 1)]);
+        order["items"][0]["discount"] = json!(discount);
+        order
+    };
+
+    // Pemilik haven't allowed any discount yet...
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(discounted(500))
+        .await
+        .assert_invalid(&["items"]);
+
+    // The limit counts the whole sale, so one bruised fruit may get more...
+    let mut settings = Settings::current().await?;
+    update!(settings {
+        max_discount_percent: 10_u32
+    })
+    .await?;
+    assert_eq!(sell(&app, &kasir, discounted(10_000)).await?.total, 90_000);
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(discounted(10_001))
+        .await
+        .assert_invalid(&["items"]);
+
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    assert_eq!(sell(&app, &pemilik, discounted(50_000)).await?.total, 50_000);
+    // Nobody can give back more than the fruit costs...
+    app.post("/sales")
+        .acting_as(&pemilik)
+        .json(discounted(50_001))
+        .await
+        .assert_invalid(&["items.0.discount"]);
 
     Ok(())
 }

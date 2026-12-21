@@ -26,7 +26,7 @@ import type {
 
 export const LAST_RECEIPT = 'last_receipt';
 export const KNOWN_SHIFT = 'shift';
-const SCREEN = 'screen';
+const SCREEN = 'cashier_screen';
 const ONLINE_USER = 'online_user';
 
 const readLogins = () => readAll<OfflineLogin>(OFFLINE_LOGINS);

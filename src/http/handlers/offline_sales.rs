@@ -26,6 +26,8 @@ pub struct NewOfflineSale {
     payment_method: PaymentMethod,
     #[validate(required)]
     paid_amount: u32,
+    #[validate(max_value(100))]
+    tax_percent: Option<u32>,
     #[validate(required)]
     total: u32,
     #[validate(required)]
@@ -40,6 +42,7 @@ pub struct NewOfflineSaleItem {
     price: u32,
     #[validate(required, min_value(1))]
     quantity: u32,
+    discount: Option<u32>,
 }
 
 /// The cashier screen that opens without internet. The service worker keeps a copy for everyone, so it
@@ -68,6 +71,7 @@ pub async fn store(Valid(input): Valid<NewOfflineSale>) -> laravel::Result<NoCon
             let line = SaleLine {
                 product_id: item.product_id,
                 quantity: item.quantity,
+                discount: item.discount.unwrap_or(0),
             };
 
             (line, item.price)
@@ -80,6 +84,7 @@ pub async fn store(Valid(input): Valid<NewOfflineSale>) -> laravel::Result<NoCon
         sold_at: input.created_at,
         payment_method: input.payment_method,
         paid_amount: input.paid_amount,
+        tax_percent: input.tax_percent.unwrap_or(0),
         total: input.total,
         lines,
         prices,

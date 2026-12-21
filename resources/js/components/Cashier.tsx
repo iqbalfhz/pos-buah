@@ -8,7 +8,7 @@ import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
 import { formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
 import { CASHIER_SCREEN, formatRounding, PAYMENT_LABELS } from '@/lib/sales';
-import type { CashierProduct, CashierScreen, OfflineSale, OnDutyCashier, PaperWidth, PaymentMethod } from '@/types';
+import type { CashierProduct, CashierScreen, OfflineSale, OnDutyCashier, PaymentMethod, Settings } from '@/types';
 
 /** With a bad connection a request can hang for minutes, so the sale is kept on this PC instead. */
 const SAVE_TIMEOUT_MS = 10_000;
@@ -29,6 +29,7 @@ interface Line {
     key: number;
     product: CashierProduct;
     quantity: string;
+    discount: string;
 }
 
 /** Sells fruit, and shows the receipt of a sale it had to keep on this PC. */
@@ -39,7 +40,7 @@ export default function Cashier(props: Props) {
         return (
             <OfflineReceipt
                 sale={offlineSale}
-                paperWidth={props.screen.paper_width}
+                settings={props.screen.settings}
                 onNewSale={() => setOfflineSale(null)}
             />
         );
@@ -53,7 +54,7 @@ interface CashierFormProps extends Props {
 }
 
 function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }: CashierFormProps) {
-    const { products, last_receipt } = screen;
+    const { products, settings, last_receipt } = screen;
     const isSending = useOfflineSales().some((sale) => sale.rejection === null);
     // Sales already waiting go first, so receipt numbers stay in order.
     const isKeptHere = isAlwaysOffline || isSending;
@@ -69,15 +70,24 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
 
     const keyword = search.trim().toLowerCase();
     const matches = products.filter((product) => product.name.toLowerCase().includes(keyword));
-    const cart = priceCart(lines.map((line) => ({ product: line.product, quantity: Number(line.quantity) })));
+    const cart = priceCart(
+        lines.map((line) => ({
+            product: line.product,
+            quantity: Number(line.quantity),
+            discount: Number(line.discount),
+        })),
+        settings.tax_percent,
+    );
+    const discountLimit = cashier.role === 'pemilik' ? 100 : settings.max_discount_percent;
+    const isOverDiscountLimit = cart.discount * 100 > cart.fullPrice * discountLimit;
 
     function addLine(product: CashierProduct) {
-        setLines([...lines, { key: nextKey.current++, product, quantity: '' }]);
+        setLines([...lines, { key: nextKey.current++, product, quantity: '', discount: '' }]);
         setSearch('');
     }
 
-    function setQuantity(key: number, quantity: string) {
-        setLines(lines.map((line) => (line.key === key ? { ...line, quantity } : line)));
+    function changeLine(key: number, change: Partial<Pick<Line, 'quantity' | 'discount'>>) {
+        setLines(lines.map((line) => (line.key === key ? { ...line, ...change } : line)));
     }
 
     function removeLine(key: number) {
@@ -90,7 +100,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
         }
     }
 
-    // Enter after a quantity goes back to the search for the next fruit instead of saving the sale.
+    // Enter after a quantity or discount goes back to the search for the next fruit instead of saving the sale.
     function returnToSearch(event: KeyboardEvent<HTMLInputElement>) {
         if (event.key === 'Enter') {
             event.preventDefault();
@@ -116,14 +126,17 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
             payment_method: paymentMethod,
             paid_amount: paid,
             change_amount: paid - cart.total,
+            tax_percent: settings.tax_percent,
+            tax: cart.tax,
             total: cart.total,
-            items: lines.map(({ key, product, quantity }, index) => ({
+            items: lines.map(({ key, product, quantity, discount }, index) => ({
                 id: key,
                 product_id: product.id,
                 product_name: product.name,
                 sell_by: product.sell_by,
                 price: cart.lines[index].price,
                 quantity: Number(quantity),
+                discount: Number(discount),
                 subtotal: cart.lines[index].subtotal,
             })),
         };
@@ -215,9 +228,12 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                                         errors={[
                                             errors[`items.${index}.product_id`],
                                             errors[`items.${index}.quantity`],
+                                            errors[`items.${index}.discount`],
                                         ]}
-                                        onQuantityChange={(quantity) => setQuantity(line.key, quantity)}
-                                        onQuantityKeyDown={returnToSearch}
+                                        canDiscount={discountLimit > 0}
+                                        onQuantityChange={(quantity) => changeLine(line.key, { quantity })}
+                                        onDiscountChange={(discount) => changeLine(line.key, { discount })}
+                                        onAmountKeyDown={returnToSearch}
                                         onRemove={() => removeLine(line.key)}
                                     />
                                 ))}
@@ -227,8 +243,14 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                         <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-1 text-sm tabular-nums">
                             <dt className="text-ink/60">Jumlah</dt>
                             <dd className="text-right">{formatRupiah(cart.itemsTotal)}</dd>
+                            {cart.tax > 0 && (
+                                <>
+                                    <dt className="text-ink/60">Pajak {settings.tax_percent}%</dt>
+                                    <dd className="text-right">{formatRupiah(cart.tax)}</dd>
+                                </>
+                            )}
                             <dt className="text-ink/60">Pembulatan</dt>
-                            <dd className="text-right">{formatRounding(cart.total - cart.itemsTotal)}</dd>
+                            <dd className="text-right">{formatRounding(cart.total - cart.itemsTotal - cart.tax)}</dd>
                             <dt className="self-end pt-2 font-medium">Total</dt>
                             <dd className="pt-2 text-right font-serif text-4xl">{formatRupiah(cart.total)}</dd>
                         </dl>
@@ -252,8 +274,14 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                                 />
                             )}
 
+                            {isOverDiscountLimit && (
+                                <p className="text-sm text-brick">
+                                    Diskon dari karyawan paling banyak {discountLimit}% dari belanjaan, yaitu{' '}
+                                    {formatRupiah(Math.floor((cart.fullPrice * discountLimit) / 100))}.
+                                </p>
+                            )}
                             {offlineError && <p className="text-sm text-brick">{offlineError}</p>}
-                            <SubmitButton processing={processing} disabled={lines.length === 0}>
+                            <SubmitButton processing={processing} disabled={lines.length === 0 || isOverDiscountLimit}>
                                 Simpan dan cetak struk
                             </SubmitButton>
                         </div>
@@ -275,11 +303,11 @@ function offlineProblem(shift: OnDutyCashier['shift'], total: number): string | 
 
 interface OfflineReceiptProps {
     sale: OfflineSale;
-    paperWidth: PaperWidth;
+    settings: Settings;
     onNewSale: () => void;
 }
 
-function OfflineReceipt({ sale, paperWidth, onNewSale }: OfflineReceiptProps) {
+function OfflineReceipt({ sale, settings, onNewSale }: OfflineReceiptProps) {
     useEffect(() => window.print(), []);
 
     return (
@@ -289,7 +317,7 @@ function OfflineReceipt({ sale, paperWidth, onNewSale }: OfflineReceiptProps) {
                 items={sale.items}
                 itemsTotal={sale.items.reduce((sum, item) => sum + item.subtotal, 0)}
                 cashier={sale.cashier}
-                paperWidth={paperWidth}
+                settings={settings}
             />
 
             <div className="flex flex-col items-start gap-3 print:hidden">
@@ -322,21 +350,31 @@ interface CartRowProps {
     index: number;
     priced: PricedLine;
     errors: (string | undefined)[];
+    canDiscount: boolean;
     onQuantityChange: (quantity: string) => void;
-    onQuantityKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+    onDiscountChange: (discount: string) => void;
+    onAmountKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
     onRemove: () => void;
 }
 
-function CartRow({ line, index, priced, errors, onQuantityChange, onQuantityKeyDown, onRemove }: CartRowProps) {
-    const { product, quantity } = line;
+function CartRow(props: CartRowProps) {
+    const { line, index, priced, errors, canDiscount } = props;
+    const { onQuantityChange, onDiscountChange, onAmountKeyDown, onRemove } = props;
+    const { product, quantity, discount } = line;
     const amount = Number(quantity);
+    const [isDiscounting, setIsDiscounting] = useState(false);
 
     return (
         <li className="border-b border-ink/10 py-3">
             <input type="hidden" name={`items[${index}][product_id]`} value={product.id} />
             <div className="flex items-baseline justify-between gap-3">
                 <span className="font-medium">{product.name}</span>
-                <span className="tabular-nums">{formatRupiah(priced.subtotal)}</span>
+                <span className="tabular-nums">
+                    {priced.subtotal < priced.fullPrice && (
+                        <s className="mr-2 text-sm text-ink/50">{formatRupiah(priced.fullPrice)}</s>
+                    )}
+                    {formatRupiah(priced.subtotal)}
+                </span>
             </div>
 
             <div className="mt-2 flex items-center gap-3 text-sm">
@@ -347,7 +385,7 @@ function CartRow({ line, index, priced, errors, onQuantityChange, onQuantityKeyD
                     name={`items[${index}][quantity]`}
                     value={quantity}
                     onChange={(event) => onQuantityChange(event.target.value)}
-                    onKeyDown={onQuantityKeyDown}
+                    onKeyDown={onAmountKeyDown}
                     aria-label={`Jumlah ${product.name} dalam ${QUANTITY_UNITS[product.sell_by]}`}
                     className="w-28 rounded-md bg-ink/[0.06] px-3 py-2 tabular-nums outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
                     autoFocus
@@ -362,14 +400,44 @@ function CartRow({ line, index, priced, errors, onQuantityChange, onQuantityKeyD
                 </button>
             </div>
 
-            <p className="mt-1 text-sm text-ink/60 tabular-nums">
-                {formatRupiah(priced.price)}/{PRICE_UNITS[product.sell_by]}
-                {priced.isWholesale && (
-                    <span className="ml-2 rounded-full bg-pine/10 px-2 py-0.5 text-xs font-medium text-pine">
-                        harga grosir
-                    </span>
+            <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+                <p className="text-ink/60 tabular-nums">
+                    {formatRupiah(priced.price)}/{PRICE_UNITS[product.sell_by]}
+                    {priced.isWholesale && (
+                        <span className="ml-2 rounded-full bg-pine/10 px-2 py-0.5 text-xs font-medium text-pine">
+                            harga grosir
+                        </span>
+                    )}
+                </p>
+                {canDiscount && !isDiscounting && (
+                    <button
+                        type="button"
+                        onClick={() => setIsDiscounting(true)}
+                        aria-label={`Beri diskon ${product.name}`}
+                        className="font-medium text-pine hover:underline"
+                    >
+                        Diskon
+                    </button>
                 )}
-            </p>
+            </div>
+            {isDiscounting && (
+                <label className="mt-2 flex items-center gap-3 text-sm">
+                    <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={priced.fullPrice}
+                        name={`items[${index}][discount]`}
+                        value={discount}
+                        onChange={(event) => onDiscountChange(event.target.value)}
+                        onKeyDown={onAmountKeyDown}
+                        aria-label={`Diskon ${product.name} dalam rupiah`}
+                        className="w-28 rounded-md bg-ink/[0.06] px-3 py-2 tabular-nums outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
+                        autoFocus
+                    />
+                    <span className="text-ink/60">rupiah diskon</span>
+                </label>
+            )}
             {errors.map(
                 (error) =>
                     error && (

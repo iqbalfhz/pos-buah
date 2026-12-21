@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::{
-    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, StockMovement, User,
+    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, StockMovement, User,
     round_total, store_now,
 };
 
@@ -19,6 +19,8 @@ const RECEIPT_TIME_FORMAT: &str = "%d-%m-%y-%H%M";
 pub struct SaleLine {
     pub product_id: u64,
     pub quantity: u32,
+    /// Taken off the whole line, in rupiah.
+    pub discount: u32,
 }
 
 /// A sale the cashier's browser priced and printed while the connection was down.
@@ -28,6 +30,8 @@ pub struct OfflineSale {
     pub sold_at: Timestamp,
     pub payment_method: PaymentMethod,
     pub paid_amount: u32,
+    /// The printed tax.
+    pub tax_percent: u32,
     pub total: u32,
     pub lines: Vec<SaleLine>,
     /// The printed price of each line.
@@ -45,6 +49,7 @@ pub struct LastReceipt {
 struct LockedLine {
     product: Product,
     quantity: u32,
+    discount: u32,
 }
 
 /// A line priced from its locked product, ready to be written.
@@ -56,7 +61,15 @@ struct PricedLine {
     unit_cost: u32,
     line_cost: i64,
     quantity: u32,
+    full_price: u32,
+    discount: u32,
     subtotal: u32,
+}
+
+/// What the customer owes, with the tax that is part of it.
+struct Bill {
+    tax: u32,
+    total: u32,
 }
 
 /// Prices every line on the server, then saves the sale, its items, and the stock they take, all or nothing.
@@ -77,18 +90,26 @@ pub async fn record(
         let lines = lock_lines(lines).await?;
         reject_inactive(&lines)?;
         let priced = price_lines(&lines, &current_prices(&lines))?;
-        let total = sale_total(&priced)?;
-        let paid_amount = paid_amount_for(payment_method, paid_amount, total)?;
+        reject_excess_discounts(&priced)?;
+        let settings = Settings::current().await?;
+        if exceeds_discount_limit(user, &settings, &priced) {
+            let limit = settings.max_discount_percent;
+            invalid!(items => format!("Diskon dari karyawan paling banyak {limit}% dari belanjaan."));
+        }
+        let bill = bill_for(&priced, settings.tax_percent)?;
+        let paid_amount = paid_amount_for(payment_method, paid_amount, bill.total)?;
 
         let sale = create!(Sale {
             uuid: uuid,
             number: next_number().await?,
             shift_id: shift.id,
             user_id: user.id,
-            total,
+            tax_percent: settings.tax_percent,
+            tax: bill.tax,
+            total: bill.total,
             payment_method,
             paid_amount,
-            change_amount: paid_amount - total,
+            change_amount: paid_amount - bill.total,
         })
         .await?;
         record_lines(&sale, &priced).await?;
@@ -167,27 +188,38 @@ async fn sale_with(uuid: Uuid) -> laravel::Result<Option<Sale>> {
 }
 
 async fn save_offline(shift: &Shift, offline: &OfflineSale, number: String) -> laravel::Result<()> {
+    let cashier = User::find_or_fail(shift.user_id).await?;
+    let settings = Settings::current().await?;
     let lines = lock_lines(&offline.lines).await?;
-    let recalculated_total = sale_total(&price_lines(&lines, &current_prices(&lines))?)?;
+    let printed = price_lines(&lines, &offline.prices)?;
+    reject_excess_discounts(&printed)?;
+    let current = price_lines(&lines, &current_prices(&lines))?;
+    let recalculated_total = bill_for(&current, settings.tax_percent)?.total;
+    // The customer already left with the fruit, so pemilik only get to look at these.
+    let needs_review = offline.total != recalculated_total
+        || exceeds_discount_limit(&cashier, &settings, &current)
+        || !shift.covers(offline.sold_at)?;
     let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
 
     let sale = create!(Sale {
         uuid: offline.uuid,
         number,
         shift_id: shift.id,
-        user_id: shift.user_id,
+        user_id: cashier.id,
+        tax_percent: offline.tax_percent,
+        tax: bill_for(&printed, offline.tax_percent)?.tax,
         total: offline.total,
         payment_method: offline.payment_method,
         paid_amount,
         change_amount: paid_amount - offline.total,
         is_offline: true,
-        needs_review: offline.total != recalculated_total || !shift.covers(offline.sold_at)?,
+        needs_review: needs_review,
         recalculated_total: recalculated_total,
         created_at: offline.sold_at.min(laravel::now().timestamp()),
     })
     .await?;
 
-    record_lines(&sale, &price_lines(&lines, &offline.prices)?).await
+    record_lines(&sale, &printed).await
 }
 
 /// This sale was saved online but the answer never reached the browser, so the customer holds the
@@ -217,6 +249,7 @@ async fn lock_lines(lines: &[SaleLine]) -> laravel::Result<Vec<LockedLine>> {
         locked.push(LockedLine {
             product: Product::query().lock_for_update().find_or_fail(line.product_id).await?,
             quantity: line.quantity,
+            discount: line.discount,
         });
     }
 
@@ -248,8 +281,13 @@ fn current_prices(lines: &[LockedLine]) -> Vec<u32> {
 fn price_lines(lines: &[LockedLine], prices: &[u32]) -> laravel::Result<Vec<PricedLine>> {
     let mut priced = Vec::with_capacity(lines.len());
 
-    for (index, (LockedLine { product, quantity }, &price)) in lines.iter().zip(prices).enumerate() {
-        let Ok(subtotal) = u32::try_from(product.subtotal(price, *quantity)) else {
+    for (index, (line, &price)) in lines.iter().zip(prices).enumerate() {
+        let LockedLine {
+            product,
+            quantity,
+            discount,
+        } = line;
+        let Ok(full_price) = u32::try_from(product.full_price(price, *quantity)) else {
             invalid!(format!("items.{index}.quantity") => TOO_LARGE);
         };
 
@@ -261,20 +299,40 @@ fn price_lines(lines: &[LockedLine], prices: &[u32]) -> laravel::Result<Vec<Pric
             unit_cost: product.avg_cost,
             line_cost: product.cost_of(*quantity),
             quantity: *quantity,
-            subtotal,
+            full_price,
+            discount: *discount,
+            subtotal: full_price.saturating_sub(*discount),
         });
     }
 
     Ok(priced)
 }
 
-fn sale_total(lines: &[PricedLine]) -> laravel::Result<u32> {
-    let sum = lines.iter().map(|line| u64::from(line.subtotal)).sum();
-    let Ok(total) = u32::try_from(round_total(sum)) else {
+fn reject_excess_discounts(lines: &[PricedLine]) -> laravel::Result<()> {
+    if let Some(index) = lines.iter().position(|line| line.discount > line.full_price) {
+        invalid!(format!("items.{index}.discount") => "Diskonnya lebih besar dari harga barangnya.");
+    }
+
+    Ok(())
+}
+
+/// The limit covers the whole sale, so one bruised fruit may still get a big discount.
+fn exceeds_discount_limit(cashier: &User, settings: &Settings, lines: &[PricedLine]) -> bool {
+    let discounts: u64 = lines.iter().map(|line| u64::from(line.discount)).sum();
+    let full_price: u64 = lines.iter().map(|line| u64::from(line.full_price)).sum();
+
+    !cashier.is_pemilik() && discounts * 100 > full_price * u64::from(settings.max_discount_percent)
+}
+
+/// Tax comes on top of the discounted prices, without its fraction of a rupiah.
+fn bill_for(lines: &[PricedLine], tax_percent: u32) -> laravel::Result<Bill> {
+    let items_total: u64 = lines.iter().map(|line| u64::from(line.subtotal)).sum();
+    let tax = items_total * u64::from(tax_percent) / 100;
+    let (Ok(tax), Ok(total)) = (u32::try_from(tax), u32::try_from(round_total(items_total + tax))) else {
         invalid!(items => TOO_LARGE);
     };
 
-    Ok(total)
+    Ok(Bill { tax, total })
 }
 
 /// QRIS and transfer pay the exact total. Cash must cover it, and the rest is change.
@@ -325,6 +383,7 @@ async fn record_line(sale: &Sale, line: &PricedLine) -> laravel::Result<()> {
         price: line.price,
         cost: line.unit_cost,
         quantity: line.quantity,
+        discount: line.discount,
         subtotal: line.subtotal,
     })
     .await?;

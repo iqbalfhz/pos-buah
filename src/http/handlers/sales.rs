@@ -40,6 +40,7 @@ pub struct NewSaleItem {
     product_id: u64,
     #[validate(required, min_value(1))]
     quantity: u32,
+    discount: Option<u32>,
 }
 
 /// Who voided a sale and why, as recorded with the stock it returned.
@@ -85,7 +86,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
         "Sales/Create",
         props! {
             products => Product::for_cashier().await?,
-            paper_width => Settings::current().await?.receipt_paper_width,
+            settings => Settings::current().await?,
             offline_pass => OfflinePass::issue(&user)?,
             offline_accounts => offline_accounts().await?,
             last_receipt => actions::sales::last_receipt(&store_now()?).await?,
@@ -108,6 +109,7 @@ pub async fn store(
         .map(|item| SaleLine {
             product_id: item.product_id,
             quantity: item.quantity,
+            discount: item.discount.unwrap_or(0),
         })
         .collect();
 
@@ -140,11 +142,11 @@ pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page
     let voiding = voiding_of(&sale).await?;
     let can_void = sale.voided_at.is_none() && user.can(SalePolicy::void, &sale).await?;
     let can_review = sale.needs_review && user.can(SalePolicy::review, ()).await?;
-    let paper_width = Settings::current().await?.receipt_paper_width;
+    let settings = Settings::current().await?;
 
     Ok(inertia::render(
         "Sales/Show",
-        props! { sale, items, items_total, cashier, voiding, can_void, can_review, paper_width },
+        props! { sale, items, items_total, cashier, voiding, can_void, can_review, settings },
     ))
 }
 

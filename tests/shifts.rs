@@ -150,6 +150,7 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
     let one_parsel = [SaleLine {
         product_id: parsel.id,
         quantity: 1,
+        discount: 0,
     }];
     actions::sales::record(
         &karyawan,

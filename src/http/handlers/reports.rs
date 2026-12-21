@@ -3,7 +3,9 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 
 use crate::models::{Product, Sale, User, store_now};
-use crate::reports::{Earnings, PaymentTotals, Period, ShiftSummary, StockNote, StoreDays, ValidSale, earnings_by_day};
+use crate::reports::{
+    Earnings, PaymentTotals, Period, ShiftSummary, StockNote, StoreDays, ValidSale, discounts, earnings_by_day,
+};
 
 #[laravel::query]
 pub struct ReportFilters {
@@ -54,6 +56,7 @@ async fn store_report(period: Period, date: Date) -> laravel::Result<Page> {
             days,
             total => Earnings::total(&earnings),
             payments => PaymentTotals::of(&sales),
+            discounts => discounts(days).await?,
             earnings,
             stock_notes,
             negative_stock,

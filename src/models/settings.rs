@@ -20,7 +20,15 @@ pub enum PaperWidth {
 pub struct Settings {
     pub id: u64,
     pub business_name: String,
+    pub address: Option<String>,
+    pub phone: Option<String>,
+    pub social_media: Option<String>,
+    pub receipt_footer: Option<String>,
     pub receipt_paper_width: PaperWidth,
+    /// Added on top of the prices. Zero while the store doesn't collect tax.
+    pub tax_percent: u32,
+    /// The most karyawan may take off a whole sale. Pemilik have no limit.
+    pub max_discount_percent: u32,
     pub updated_at: Timestamp,
 }
 

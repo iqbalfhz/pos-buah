@@ -1,5 +1,5 @@
 use app::actions;
-use app::models::{OfflinePass, Product, STORE_TIMEZONE, Sale, SaleItem, Shift, ShiftKind, User};
+use app::models::{OfflinePass, Product, STORE_TIMEZONE, Sale, SaleItem, Settings, Shift, ShiftKind, User};
 use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::TestResponse;
@@ -54,6 +54,78 @@ async fn a_sale_priced_differently_is_kept_but_flagged(app: Application) -> lara
     assert!(saved.needs_review);
     assert_eq!((saved.total, saved.recalculated_total), (24_500, Some(30_000)));
     assert_eq!(SaleItem::query().first_or_fail().await?.price, 19_500);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn offline_discounts_and_tax_are_saved_as_printed(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let mut jeruk = jeruk().await?;
+    let mut settings = Settings::current().await?;
+    update!(settings {
+        tax_percent: 11_u32,
+        max_discount_percent: 10_u32,
+    })
+    .await?;
+    // 11% of Rp22.000 is Rp2.420, and Rp24.420 rounds to Rp24.500...
+    let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+    sale["items"][0]["discount"] = json!(2_375);
+    sale["tax_percent"] = json!(11);
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert_eq!((saved.tax_percent, saved.tax, saved.total), (11, 2_420, 24_500));
+    assert!(!saved.needs_review);
+    let item = SaleItem::query().first_or_fail().await?;
+    assert_eq!((item.discount, item.subtotal), (2_375, 22_000));
+
+    // The price fell below the discount before this one arrived, but the customer is long gone...
+    let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 2).await?;
+    sale["items"][0]["discount"] = json!(2_375);
+    sale["tax_percent"] = json!(11);
+    update!(jeruk { price: 1_000_u32 }).await?;
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    let saved = Sale::query().latest(Sale::id).first_or_fail().await?;
+    assert_eq!((saved.total, saved.recalculated_total), (24_500, Some(0)));
+    assert!(saved.needs_review);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn offline_discounts_over_the_limit_are_flagged(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+    sale["items"][0]["discount"] = json!(4_375);
+    sale["total"] = json!(20_000);
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert_eq!((saved.total, saved.recalculated_total), (20_000, Some(20_000)));
+    assert!(saved.needs_review);
+
+    // A made-up price can't hide that the fruit was given away...
+    let mut settings = Settings::current().await?;
+    update!(settings {
+        max_discount_percent: 10_u32
+    })
+    .await?;
+    let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 2).await?;
+    sale["items"][0]["price"] = json!(195_000);
+    sale["items"][0]["discount"] = json!(24_375);
+    sale["total"] = json!(0);
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    let saved = Sale::query().latest(Sale::id).first_or_fail().await?;
+    assert_eq!((saved.total, saved.recalculated_total), (0, Some(0)));
+    assert!(saved.needs_review);
 
     Ok(())
 }

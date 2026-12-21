@@ -133,7 +133,7 @@ impl Product {
     }
 
     /// `price` per kg or paket times `quantity`, dropping fractions of a rupiah.
-    pub fn subtotal(&self, price: u32, quantity: u32) -> u64 {
+    pub fn full_price(&self, price: u32, quantity: u32) -> u64 {
         u64::from(price) * u64::from(quantity) / self.sell_by.units_per_price().unsigned_abs()
     }
 }

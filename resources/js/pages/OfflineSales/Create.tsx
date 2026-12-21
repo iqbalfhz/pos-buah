@@ -110,11 +110,7 @@ export default function OfflineSalesCreate() {
                         />
                     )}
                     {login && shift && !isClosing && screen && (
-                        <Cashier
-                            screen={screen}
-                            cashier={{ name: login.name, offline_pass: login.offline_pass, shift }}
-                            isAlwaysOffline
-                        />
+                        <Cashier screen={screen} cashier={{ ...login, shift }} isAlwaysOffline />
                     )}
                 </main>
             </div>

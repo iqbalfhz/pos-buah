@@ -103,7 +103,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 9. Packing (pemilik saja): isi gram tiap buah yang dipakai dan jumlah paket yang jadi.
 10. Riwayat dan pembatalan transaksi.
 11. Laporan: penjualan, laba, buah terbuang, dan shift (selisih laci, lembur). Pemilik per hari, minggu, bulan. Karyawan hanya shift-nya sendiri hari itu. Peringatan untuk stok minus, shift "belum dihitung", dan transaksi offline yang hitungannya berbeda.
-12. Pengaturan: nama usaha dan ukuran kertas struk. Pemilik saja.
+12. Pengaturan: nama usaha, alamat, telepon, media sosial, kalimat di bawah struk, ukuran kertas struk, pajak, dan batas diskon karyawan. Pemilik saja.
 
 ### Rencana versi 2
 
@@ -202,13 +202,15 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 | number | Nomor struk, unik. Online: 18-12-26-1030-0003. Offline: 18-12-26-1030-OFF-0003 |
 | shift_id | Shift saat transaksi dicatat |
 | user_id | Yang mencatat |
-| total | Jumlah subtotal, dibulatkan ke Rp500 terdekat (tepat di tengah ke bawah) |
+| tax_percent | Salinan persen pajak saat dijual. 0 berarti tanpa pajak |
+| tax | Pajak dalam rupiah, sudah termasuk di total |
+| total | Jumlah subtotal + pajak, dibulatkan ke Rp500 terdekat (tepat di tengah ke bawah) |
 | payment_method | `cash`, `qris`, atau `transfer` |
 | paid_amount | Uang diterima |
 | change_amount | Kembalian |
 | is_offline | Ya kalau dicatat saat offline |
-| needs_review | Ya kalau hitungan server berbeda dengan hitungan browser, atau jam transaksinya di luar jam shift. Jadi tidak setelah pemilik menekan "Sudah dicek" |
-| recalculated_total | Total transaksi offline menurut harga di server saat terkirim |
+| needs_review | Ya kalau hitungan server berbeda dengan hitungan browser, jam transaksinya di luar jam shift, atau diskonnya lewat batas karyawan. Jadi tidak setelah pemilik menekan "Sudah dicek" |
+| recalculated_total | Total transaksi offline menurut harga dan pajak di server saat terkirim |
 | voided_at | Kosong kalau transaksi sah |
 | created_at | Waktu transaksi |
 
@@ -228,7 +230,15 @@ Diputuskan 21 Desember 2026: karyawan hanya bisa membatalkan transaksinya sendir
 | price | Harga yang dipakai saat dijual (eceran atau grosir) |
 | cost | Salinan modal rata-rata saat dijual, untuk menghitung laba |
 | quantity | Gram atau jumlah paket |
-| subtotal | Berat: price x gram / 1000, pecahan rupiah dibuang. Paket: price x jumlah |
+| discount | Diskon dalam rupiah untuk seluruh baris. 0 kalau tanpa diskon |
+| subtotal | Berat: price x gram / 1000, pecahan rupiah dibuang. Paket: price x jumlah. Lalu dikurangi discount |
+
+Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
+- Diskon diberikan per barang dalam rupiah, dan tidak boleh melebihi harga barang itu.
+- Semua diskon dari karyawan dalam satu transaksi paling banyak sekian persen dari belanjaan sebelum diskon. Pemilik tidak dibatasi.
+- Pajak dihitung dari belanjaan setelah diskon, dan pecahan rupiahnya dibuang. Kalau 0, baris pajak tidak dicetak.
+- Diskon offline yang lewat batas tetap disimpan, karena pembeli sudah pergi, tapi ditandai untuk dicek pemilik.
+- Mencetak ulang struk lama memakai alamat dan kalimat struk yang sekarang, tapi pajak dan diskonnya tetap yang lama.
 
 ### stock_movements
 
@@ -255,7 +265,11 @@ Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 5
 |---|---|
 | id | |
 | business_name | Nama usaha, tampil di aplikasi dan struk |
+| address, phone, social_media | Dicetak di bagian atas struk. Boleh kosong |
+| receipt_footer | Kalimat di bawah struk. Bawaannya "Terima kasih", boleh kosong |
 | receipt_paper_width | Lebar kertas struk: 58 atau 80 (mm) |
+| tax_percent | Pajak yang ditambahkan di atas harga barang, 0 sampai 100. Bawaannya 0 |
+| max_discount_percent | Batas diskon karyawan, dalam persen dari belanjaan. Bawaannya 0 (tidak boleh memberi diskon) |
 | updated_at | |
 
 ## 6. Aturan
@@ -265,7 +279,7 @@ Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 5
 2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
 3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan, senilai modal saat dijual. Modal rata-rata tidak berubah.
 4. Perubahan harga tidak mengubah transaksi lama.
-5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - modal buah terjual - buah terbuang.
+5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang.
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
 7. Modal rata-rata diperbarui setiap stok masuk dan packing: (modal lama x stok lama + nilai masuk) / stok baru, dibulatkan ke rupiah terdekat. Kalau stok lama 0 atau minus, modal baru = harga yang masuk saja. Buah terbuang menurunkan stok tanpa mengubah modal rata-rata.
 8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.

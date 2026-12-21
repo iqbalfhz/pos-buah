@@ -8,30 +8,50 @@ const TOTAL_ROUNDING = 500;
 export interface CartLine {
     product: CashierProduct;
     quantity: number;
+    /** Taken off the whole line, in rupiah. */
+    discount: number;
 }
 
 export interface PricedLine {
     price: number;
     isWholesale: boolean;
+    fullPrice: number;
     subtotal: number;
 }
 
 export interface PricedCart {
     lines: PricedLine[];
+    fullPrice: number;
+    discount: number;
     itemsTotal: number;
+    tax: number;
     total: number;
 }
 
-export function priceCart(lines: CartLine[]): PricedCart {
+export function priceCart(lines: CartLine[], taxPercent: number): PricedCart {
     const quantities = quantitiesByProduct(lines);
-    const priced = lines.map(({ product, quantity }) => {
+    const priced = lines.map(({ product, quantity, discount }) => {
         const price = priceFor(product, quantities.get(product.id) ?? 0);
+        const fullPrice = lineFullPrice(product, price, quantity);
 
-        return { price, isWholesale: price !== product.price, subtotal: lineSubtotal(product, price, quantity) };
+        return {
+            price,
+            isWholesale: price !== product.price,
+            fullPrice,
+            subtotal: Math.max(0, fullPrice - discount),
+        };
     });
-    const itemsTotal = priced.reduce((sum, line) => sum + line.subtotal, 0);
+    const itemsTotal = sum(priced.map((line) => line.subtotal));
+    const tax = Math.floor((itemsTotal * taxPercent) / 100);
 
-    return { lines: priced, itemsTotal, total: roundTotal(itemsTotal) };
+    return {
+        lines: priced,
+        fullPrice: sum(priced.map((line) => line.fullPrice)),
+        discount: sum(lines.map((line) => line.discount)),
+        itemsTotal,
+        tax,
+        total: roundTotal(itemsTotal + tax),
+    };
 }
 
 /** Wholesale applies once one sale holds the minimum weight of this fruit. */
@@ -46,7 +66,7 @@ function priceFor(product: CashierProduct, quantityInSale: number): number {
 }
 
 /** Weighed fruit is priced per kg, dropping fractions of a rupiah. */
-function lineSubtotal(product: CashierProduct, price: number, quantity: number): number {
+function lineFullPrice(product: CashierProduct, price: number, quantity: number): number {
     return product.sell_by === 'berat' ? Math.floor((price * quantity) / GRAMS_PER_KG) : price * quantity;
 }
 
@@ -55,6 +75,10 @@ export function roundTotal(amount: number): number {
     const remainder = amount % TOTAL_ROUNDING;
 
     return remainder > TOTAL_ROUNDING / 2 ? amount - remainder + TOTAL_ROUNDING : amount - remainder;
+}
+
+function sum(amounts: number[]): number {
+    return amounts.reduce((total, amount) => total + amount, 0);
 }
 
 function quantitiesByProduct(lines: CartLine[]): Map<number, number> {

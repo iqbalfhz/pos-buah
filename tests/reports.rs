@@ -1,8 +1,8 @@
 use app::actions;
 use app::actions::sales::SaleLine;
-use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
+use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User};
 use app::reports::{Period, StoreDays};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
@@ -60,6 +60,40 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
         .equals("total.discarded", 7_500)
         .equals("total.profit", 194_000 - 133_750 - 7_500)
         .equals("payments", json!({ "cash": 24_500, "qris": 169_500, "transfer": 0 }));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn tax_is_no_profit_and_discounts_are_listed(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let mut settings = Settings::current().await?;
+    update!(settings { tax_percent: 10_u32 }).await?;
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+    let discounted = [SaleLine {
+        product_id: parsel.id,
+        quantity: 1,
+        discount: 5_000,
+    }];
+    let sell = || actions::sales::record(&pemilik, &shift, str::uuid(), &discounted, PaymentMethod::Qris, None);
+    sell().await?;
+    let voided = sell().await?;
+    actions::sales::void(&pemilik, &voided, "Salah buah").await?;
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.sales", 77_000)
+        .equals("total.tax", 7_000)
+        .equals("total.profit", 77_000 - 7_000 - 50_000)
+        .equals("discounts", 5_000);
 
     Ok(())
 }
@@ -242,6 +276,7 @@ async fn sell(
         .map(|(product, quantity)| SaleLine {
             product_id: product.id,
             quantity: *quantity,
+            discount: 0,
         })
         .collect();
 

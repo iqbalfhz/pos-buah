@@ -1,31 +1,31 @@
-import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatRounding, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { PaperWidth, ReceiptSale, SaleItem, SharedProps } from '@/types';
+import type { ReceiptSale, SaleItem, Settings } from '@/types';
 
 interface Props {
     sale: ReceiptSale;
     items: SaleItem[];
     itemsTotal: number;
     cashier: string;
-    paperWidth: PaperWidth;
+    settings: Settings;
     /** Printed between the header and the items, like the void mark. */
     children?: ReactNode;
 }
 
-export default function Receipt({ sale, items, itemsTotal, cashier, paperWidth, children }: Props) {
-    const { name } = usePage<SharedProps>().props;
-
+export default function Receipt({ sale, items, itemsTotal, cashier, settings, children }: Props) {
     return (
         <article
-            style={{ width: `${paperWidth}mm` }}
+            style={{ width: `${settings.receipt_paper_width}mm` }}
             className="bg-white px-[3mm] py-[4mm] text-[11px] leading-snug text-black shadow-sm ring-1 ring-ink/10 print:shadow-none print:ring-0"
         >
-            <header className="text-center">
-                <p className="font-serif text-base">{name}</p>
+            <header className="text-center break-words">
+                <p className="font-serif text-base">{settings.business_name}</p>
+                {settings.address && <p className="whitespace-pre-line">{settings.address}</p>}
+                {settings.phone && <p>Telp/WA {settings.phone}</p>}
+                {settings.social_media && <p>{settings.social_media}</p>}
                 <p className="mt-1 tabular-nums">{sale.number}</p>
                 <p>{formatStoreTime(sale.created_at)}</p>
                 <p>Kasir: {cashier}</p>
@@ -40,15 +40,17 @@ export default function Receipt({ sale, items, itemsTotal, cashier, paperWidth, 
                         <ReceiptRow
                             label={`${formatQuantity(item.sell_by, item.quantity)} × ${formatRupiah(item.price)}`}
                         >
-                            {formatRupiah(item.subtotal)}
+                            {formatRupiah(item.subtotal + item.discount)}
                         </ReceiptRow>
+                        {item.discount > 0 && <ReceiptRow label="Diskon">{formatRupiah(-item.discount)}</ReceiptRow>}
                     </li>
                 ))}
             </ul>
 
             <div className="mt-1.5">
                 <ReceiptRow label="Jumlah">{formatRupiah(itemsTotal)}</ReceiptRow>
-                <ReceiptRow label="Pembulatan">{formatRounding(sale.total - itemsTotal)}</ReceiptRow>
+                {sale.tax > 0 && <ReceiptRow label={`Pajak ${sale.tax_percent}%`}>{formatRupiah(sale.tax)}</ReceiptRow>}
+                <ReceiptRow label="Pembulatan">{formatRounding(sale.total - itemsTotal - sale.tax)}</ReceiptRow>
                 <p className="my-1 flex justify-between text-[13px] font-semibold tabular-nums">
                     <span>Total</span>
                     <span>{formatRupiah(sale.total)}</span>
@@ -57,7 +59,11 @@ export default function Receipt({ sale, items, itemsTotal, cashier, paperWidth, 
                 <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>
             </div>
 
-            <p className="mt-3 border-t border-dashed border-black/60 pt-2 text-center">Terima kasih</p>
+            {settings.receipt_footer && (
+                <p className="mt-3 border-t border-dashed border-black/60 pt-2 text-center text-balance break-words whitespace-pre-line">
+                    {settings.receipt_footer}
+                </p>
+            )}
         </article>
     );
 }

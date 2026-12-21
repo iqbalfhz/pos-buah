@@ -8,7 +8,7 @@ import { rememberReceipt } from '@/lib/offlineCashier';
 import { formatRupiah } from '@/lib/products';
 import { CASHIER_SCREEN } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { PaperWidth, Sale, SaleItem, Voiding } from '@/types';
+import type { Sale, SaleItem, Settings, Voiding } from '@/types';
 
 /** Refetched with every receipt, then kept for a whole shift in case the connection drops. */
 const CASHIER_SCREEN_CACHE: [number, string] = [0, '12h'];
@@ -21,11 +21,11 @@ interface Props {
     voiding: Voiding | null;
     can_void: boolean;
     can_review: boolean;
-    paper_width: PaperWidth;
+    settings: Settings;
 }
 
 export default function SalesShow(props: Props) {
-    const { sale, items, items_total, cashier, voiding, can_void, can_review, paper_width } = props;
+    const { sale, items, items_total, cashier, voiding, can_void, can_review, settings } = props;
     const { flash } = usePage();
     const shouldPrint = flash.print === true;
 
@@ -46,7 +46,7 @@ export default function SalesShow(props: Props) {
             {can_review && <ReviewNotice sale={sale} />}
 
             <div className="flex flex-wrap items-start gap-10">
-                <Receipt sale={sale} items={items} itemsTotal={items_total} cashier={cashier} paperWidth={paper_width}>
+                <Receipt sale={sale} items={items} itemsTotal={items_total} cashier={cashier} settings={settings}>
                     {voiding && sale.voided_at && <VoidMark voiding={voiding} voidedAt={sale.voided_at} />}
                 </Receipt>
 
@@ -90,7 +90,7 @@ function ReviewNotice({ sale }: { sale: Sale }) {
             {isPricedDifferently ? (
                 <>
                     <p className="mt-1 text-ink/70">
-                        Kasir memakai daftar harga terakhir yang tersimpan di PC. Saat transaksi terkirim, harga di
+                        Kasir memakai harga dan pajak terakhir yang tersimpan di PC. Saat transaksi terkirim, angka di
                         server sudah berbeda.
                     </p>
                     <dl className="mt-3 grid max-w-xs grid-cols-[1fr_auto] gap-y-1 tabular-nums">
@@ -102,7 +102,8 @@ function ReviewNotice({ sale }: { sale: Sale }) {
                 </>
             ) : (
                 <p className="mt-1 text-ink/70">
-                    Totalnya cocok, tapi jam transaksinya di luar jam shift. Cek apakah jam di PC kasir benar.
+                    Totalnya cocok, tapi jam transaksinya di luar jam shift atau diskonnya lewat batas karyawan. Cek jam
+                    di PC kasir dan diskon di struk ini.
                 </p>
             )}
             <Form action={`/sales/${sale.id}/reviews`} method="post" className="mt-4">

@@ -19,6 +19,8 @@ interface Props {
     days: { first: string; last: string };
     total: Earnings;
     payments: Record<PaymentMethod, number>;
+    /** Already taken off the sales. */
+    discounts: number;
     /** Keyed by store day, oldest first. */
     earnings: Record<string, Earnings>;
     stock_notes: StockNote[];
@@ -29,8 +31,8 @@ interface Props {
 }
 
 export default function ReportsStore(props: Props) {
-    const { period, date, days, total, payments, earnings, stock_notes, negative_stock, sales_to_review, shifts } =
-        props;
+    const { period, date, days, total, payments, discounts, earnings, stock_notes, negative_stock } = props;
+    const { sales_to_review, shifts } = props;
 
     return (
         <AppLayout title="Laporan">
@@ -40,7 +42,14 @@ export default function ReportsStore(props: Props) {
 
             <h2 className="mt-10 font-serif text-2xl">{formatDays(days.first, days.last)}</h2>
             <div className="mt-4 grid gap-x-16 gap-y-8 sm:grid-cols-2">
-                <EarningsLedger total={total} />
+                <div>
+                    <EarningsLedger total={total} />
+                    {discounts > 0 && (
+                        <p className="mt-3 text-sm text-ink/60">
+                            Diskon yang diberikan {formatRupiah(discounts)}, sudah dikurangi dari penjualan.
+                        </p>
+                    )}
+                </div>
                 <div>
                     <PaymentTotals payments={payments} />
                     {period === 'hari' && (
@@ -133,6 +142,7 @@ function EarningsLedger({ total }: { total: Earnings }) {
     return (
         <dl className="text-sm tabular-nums">
             <LedgerRow label={`Penjualan, ${total.transactions} transaksi`}>{formatRupiah(total.sales)}</LedgerRow>
+            {total.tax > 0 && <LedgerRow label="Pajak untuk disetor">{formatRupiah(-total.tax)}</LedgerRow>}
             <LedgerRow label="Modal buah terjual">{formatRupiah(-total.cost)}</LedgerRow>
             <LedgerRow label="Buah terbuang">{formatRupiah(-total.discarded)}</LedgerRow>
             <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-ink/30 pt-3">

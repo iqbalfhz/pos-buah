@@ -7,7 +7,9 @@ use laravel::time::civil::Date;
 use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SellBy, Shift, StockMovement, User};
+use crate::models::{
+    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, StockMovement, User,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -65,6 +67,7 @@ impl StoreDays {
 pub struct ValidSale {
     created_at: Timestamp,
     payment_method: PaymentMethod,
+    tax: u32,
     total: u32,
     /// Value of the stock it took, which is minus like the movements it sums.
     stock_value: i64,
@@ -78,7 +81,7 @@ impl ValidSale {
             .filter(Sale::voided_at.is_null())
             .filter(days.include(Sale::created_at)?)
             .when_some(cashier, |query, cashier| query.filter(Sale::user_id.eq(cashier.id)))
-            .select(["sales.created_at", "sales.payment_method", "sales.total"])
+            .select(["sales.created_at", "sales.payment_method", "sales.tax", "sales.total"])
             .add_select([StockMovement::cost.sum().alias("stock_value")])
             .group_by([Sale::id])
             .get()
@@ -110,11 +113,12 @@ impl PaymentTotals {
     }
 }
 
-/// Profit is what sales leave after the cost of the fruit sold and of the fruit thrown away.
+/// Profit is what sales leave after tax and the cost of the fruit sold and of the fruit thrown away.
 #[derive(Default, Serialize)]
 pub struct Earnings {
     transactions: u32,
     sales: i64,
+    tax: i64,
     cost: i64,
     discarded: i64,
     profit: i64,
@@ -127,6 +131,7 @@ impl Earnings {
         for day in days.values() {
             total.transactions += day.transactions;
             total.sales += day.sales;
+            total.tax += day.tax;
             total.cost += day.cost;
             total.discarded += day.discarded;
             total.profit += day.profit;
@@ -138,8 +143,9 @@ impl Earnings {
     fn add_sale(&mut self, sale: &ValidSale) {
         self.transactions += 1;
         self.sales += i64::from(sale.total);
+        self.tax += i64::from(sale.tax);
         self.cost -= sale.stock_value;
-        self.profit += i64::from(sale.total) + sale.stock_value;
+        self.profit += i64::from(sale.total) - i64::from(sale.tax) + sale.stock_value;
     }
 
     fn add_discarded(&mut self, movement: &StockMovement) {
@@ -168,6 +174,18 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
     }
 
     Ok(earnings)
+}
+
+/// Discounts on sales that weren't voided, which those sales already left out of their totals.
+pub async fn discounts(days: StoreDays) -> laravel::Result<i64> {
+    let total: Option<i64> = db::table("sale_items")
+        .join("sales", SaleItem::sale_id.eq(Sale::id))
+        .filter(Sale::voided_at.is_null())
+        .filter(days.include(Sale::created_at)?)
+        .sum(SaleItem::discount)
+        .await?;
+
+    Ok(total.unwrap_or(0))
 }
 
 fn store_date(time: Timestamp) -> laravel::Result<Date> {

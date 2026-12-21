@@ -26,6 +26,9 @@ pub struct Sale {
     pub number: String,
     pub shift_id: u64,
     pub user_id: u64,
+    pub tax_percent: u32,
+    /// Part of the total.
+    pub tax: u32,
     pub total: u32,
     pub payment_method: PaymentMethod,
     pub paid_amount: u32,
@@ -55,6 +58,9 @@ pub struct SaleItem {
     #[serde(skip)]
     pub cost: u32,
     pub quantity: u32,
+    /// Taken off the whole line, in rupiah.
+    pub discount: u32,
+    /// What's left after the discount.
     pub subtotal: u32,
 }
 
