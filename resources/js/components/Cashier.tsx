@@ -6,22 +6,12 @@ import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
-import { formatQuantity, formatRupiah, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
+import { formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
 import { CASHIER_SCREEN, formatRounding, PAYMENT_LABELS } from '@/lib/sales';
-import type {
-    CashierProduct,
-    CashierScreen,
-    CurrentShift,
-    OfflineSale,
-    OnDutyCashier,
-    PaperWidth,
-    PaymentMethod,
-} from '@/types';
+import type { CashierProduct, CashierScreen, OfflineSale, OnDutyCashier, PaperWidth, PaymentMethod } from '@/types';
 
 /** With a bad connection a request can hang for minutes, so the sale is kept on this PC instead. */
 const SAVE_TIMEOUT_MS = 10_000;
-/** The largest total the server can store. */
-const MAX_TOTAL = 2 ** 32 - 1;
 
 const PAYMENT_OPTIONS = (['cash', 'qris', 'transfer'] as const).map((value) => ({
     value,
@@ -120,7 +110,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
         const draft = {
             uuid,
             offline_pass: cashier.offline_pass,
-            shift_id: cashier.shift.id,
+            shift_uuid: cashier.shift.uuid,
             created_at: new Date().toISOString(),
             cashier: cashier.name,
             payment_method: paymentMethod,
@@ -275,12 +265,12 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
 }
 
 /** Why this sale can't be kept on the PC, or `null` when it can. */
-function offlineProblem(shift: CurrentShift, total: number): string | null {
+function offlineProblem(shift: OnDutyCashier['shift'], total: number): string | null {
     if (shift.ends_at && Date.now() >= Date.parse(shift.ends_at)) {
-        return 'Shift 1 sudah selesai jam 15.00. Sambungkan internet untuk membuka Shift 2.';
+        return 'Shift 1 sudah selesai jam 15.00. Login dengan PIN untuk membuka Shift 2.';
     }
 
-    return total > MAX_TOTAL ? 'Jumlahnya terlalu besar. Periksa lagi angkanya.' : null;
+    return total > MAX_RUPIAH ? 'Jumlahnya terlalu besar. Periksa lagi angkanya.' : null;
 }
 
 interface OfflineReceiptProps {

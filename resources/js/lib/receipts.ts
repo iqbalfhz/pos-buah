@@ -21,6 +21,10 @@ export function storeDay(time: Date): string {
     return `${year}-${month}-${day}`;
 }
 
+export function storeHour(time: Date): number {
+    return Number(storeTimeParts(time).hour);
+}
+
 export function offlineReceiptNumber(time: Date, sequence: number): string {
     const { year, month, day, hour, minute } = storeTimeParts(time);
 

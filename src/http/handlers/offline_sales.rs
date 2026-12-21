@@ -17,7 +17,7 @@ pub struct NewOfflineSale {
     #[validate(required)]
     offline_pass: String,
     #[validate(required)]
-    shift_id: u64,
+    shift_uuid: Uuid,
     #[validate(required, min_value(1))]
     sequence: u32,
     #[validate(required)]
@@ -50,16 +50,16 @@ pub async fn create() -> Page {
 
 /// Takes in one sale the cashier's browser kept while offline. The browser forgets it only after a 204.
 pub async fn store(Valid(input): Valid<NewOfflineSale>) -> laravel::Result<NoContent> {
-    let Some(cashier_id) = OfflinePass::user_id(&input.offline_pass) else {
+    let Some(cashier) = OfflinePass::cashier(&input.offline_pass).await? else {
         invalid!(offline_pass => "Kasir transaksi ini tidak dikenali.");
     };
     let shift = Shift::query()
-        .filter(Shift::id.eq(input.shift_id))
-        .filter(Shift::user_id.eq(cashier_id))
+        .filter(Shift::uuid.eq(input.shift_uuid))
+        .filter(Shift::user_id.eq(cashier.id))
         .first()
         .await?;
     let Some(shift) = shift else {
-        invalid!(shift_id => "Shift transaksi ini tidak dikenali.");
+        invalid!(shift_uuid => "Shift transaksi ini tidak dikenali.");
     };
     let (lines, prices) = input
         .items

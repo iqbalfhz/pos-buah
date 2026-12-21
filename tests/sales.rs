@@ -344,6 +344,7 @@ async fn karyawan_void_only_sales_of_their_open_shift(app: Application) -> larav
     let mut shift = Shift::find_or_fail(sale.shift_id).await?;
     actions::shifts::close(&mut shift, None).await?;
     create!(Shift {
+        uuid: str::uuid(),
         user_id: kasir.id,
         kind: ShiftKind::Shift2,
         opening_cash: 0,

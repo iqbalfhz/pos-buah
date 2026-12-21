@@ -1,17 +1,14 @@
 import { Head, usePage } from '@inertiajs/react';
-import { type FormEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Cashier from '@/components/Cashier';
+import { CloseShiftForm, OpenShiftForm } from '@/components/OfflineShiftForms';
 import OfflineStatus from '@/components/OfflineStatus';
-import PinField from '@/components/PinField';
-import RadioPills from '@/components/RadioPills';
-import SubmitButton from '@/components/SubmitButton';
+import PinLogin from '@/components/PinLogin';
+import ShiftEndNotice from '@/components/ShiftEndNotice';
 import { useKnownScreen, useKnownShift, useOfflineLogins } from '@/lib/offlineCashier';
-import { unlockWithPin } from '@/lib/pinLock';
-import { SHIFT_LABELS } from '@/lib/shifts';
-import type { OfflineLogin, SharedProps } from '@/types';
-
-type OpenLogin = Pick<OfflineLogin, 'user_id' | 'name'> & { offline_pass: string };
+import { hasShiftEnded, SHIFT_LABELS, useNow } from '@/lib/shifts';
+import type { OpenLogin, SharedProps } from '@/types';
 
 /** Opens without internet: everything here comes from this browser, not from the server. */
 export default function OfflineSalesCreate() {
@@ -19,8 +16,32 @@ export default function OfflineSalesCreate() {
     const logins = useOfflineLogins();
     const screen = useKnownScreen();
     const knownShift = useKnownShift();
+    const now = useNow();
     const [login, setLogin] = useState<OpenLogin | null>(null);
-    const shift = knownShift?.user_id === login?.user_id ? knownShift : null;
+    const [isClosing, setIsClosing] = useState(false);
+    const [notice, setNotice] = useState<string>();
+    const hasEnded = knownShift !== null && hasShiftEnded(knownShift, now);
+    const shift = knownShift?.user_id === login?.user_id && !hasEnded ? knownShift : null;
+
+    // Shift 1 ends with a logout at 15.00, just like online.
+    useEffect(() => {
+        if (hasEnded) {
+            setLogin(null);
+            setIsClosing(false);
+            setNotice('Shift 1 selesai jam 15.00. Kalau lembur, login lagi dan pilih Shift 2.');
+        }
+    }, [hasEnded]);
+
+    function logIn(opened: OpenLogin) {
+        setLogin(opened);
+        setNotice(undefined);
+    }
+
+    function logOut(reason?: string) {
+        setLogin(null);
+        setIsClosing(false);
+        setNotice(reason);
+    }
 
     return (
         <>
@@ -33,13 +54,22 @@ export default function OfflineSalesCreate() {
                         <>
                             <span className="ml-auto text-ink/70">{login.name}</span>
                             {shift && (
-                                <span className="rounded-full bg-pine/10 px-3 py-1 font-medium text-pine">
-                                    {SHIFT_LABELS[shift.kind]}
-                                </span>
+                                <>
+                                    <span className="rounded-full bg-pine/10 px-3 py-1 font-medium text-pine">
+                                        {SHIFT_LABELS[shift.kind]}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsClosing(true)}
+                                        className="font-medium text-pine hover:underline"
+                                    >
+                                        Tutup shift
+                                    </button>
+                                </>
                             )}
                             <button
                                 type="button"
-                                onClick={() => setLogin(null)}
+                                onClick={() => logOut()}
                                 className="rounded-full px-4 py-2 font-medium text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
                             >
                                 Keluar
@@ -50,104 +80,44 @@ export default function OfflineSalesCreate() {
 
                 <main className="mx-auto max-w-6xl px-6 py-10 print:p-0">
                     <div className="print:hidden">
-                        <OfflineStatus />
+                        <OfflineStatus cashierId={login?.user_id} />
+                        {shift && !isClosing && (
+                            <ShiftEndNotice shift={shift} now={now}>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsClosing(true)}
+                                    className="font-medium underline"
+                                >
+                                    Hitung laci dan tutup shift sekarang
+                                </button>
+                            </ShiftEndNotice>
+                        )}
+                        {notice && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{notice}</p>}
                     </div>
 
-                    {login === null && logins !== null && <PinLogin logins={logins} onOpen={setLogin} />}
-                    {login && screen && shift && (
+                    {login === null && logins !== null && <PinLogin logins={logins} onOpen={logIn} />}
+                    {login && !shift && <OpenShiftForm cashier={login} now={now} />}
+                    {login && shift && isClosing && (
+                        <CloseShiftForm
+                            cashier={login}
+                            shift={shift}
+                            onClosed={() =>
+                                logOut(
+                                    `${SHIFT_LABELS[shift.kind]} ditutup. Selisih laci tampil di Laporan setelah internet kembali.`,
+                                )
+                            }
+                            onCancel={() => setIsClosing(false)}
+                        />
+                    )}
+                    {login && shift && !isClosing && screen && (
                         <Cashier
                             screen={screen}
                             cashier={{ name: login.name, offline_pass: login.offline_pass, shift }}
                             isAlwaysOffline
                         />
                     )}
-                    {login && !shift && <NoShift name={login.name} />}
                 </main>
             </div>
         </>
-    );
-}
-
-interface PinLoginProps {
-    logins: OfflineLogin[];
-    onOpen: (login: OpenLogin) => void;
-}
-
-function PinLogin({ logins, onOpen }: PinLoginProps) {
-    const [userId, setUserId] = useState(logins.length === 1 ? String(logins[0].user_id) : '');
-    const [pin, setPin] = useState('');
-    const [error, setError] = useState<string>();
-    const [isChecking, setIsChecking] = useState(false);
-
-    if (logins.length === 0) {
-        return (
-            <section className="max-w-xl">
-                <h1 className="font-serif text-4xl">Kasir offline</h1>
-                <p className="mt-3 text-ink/70">
-                    Belum ada akun yang bisa login tanpa internet di perangkat ini. Saat internet kembali, login lalu
-                    aktifkan PIN di halaman Kasir.
-                </p>
-            </section>
-        );
-    }
-
-    async function open(event: FormEvent) {
-        event.preventDefault();
-
-        const login = logins.find(({ user_id }) => String(user_id) === userId);
-        if (!login) {
-            return;
-        }
-
-        setIsChecking(true);
-        const offlinePass = await unlockWithPin(login.locked_pass, pin);
-        setIsChecking(false);
-
-        if (offlinePass === null) {
-            setError('PIN salah.');
-            setPin('');
-            return;
-        }
-
-        onOpen({ user_id: login.user_id, name: login.name, offline_pass: offlinePass });
-    }
-
-    return (
-        <section className="max-w-sm">
-            <h1 className="font-serif text-4xl">Kasir offline</h1>
-            <p className="mt-3 text-ink/70">Login dengan PIN untuk berjualan tanpa internet.</p>
-
-            <form onSubmit={(event) => void open(event)} className="mt-8 flex flex-col gap-5">
-                <RadioPills
-                    legend="Nama"
-                    name="user_id"
-                    options={logins.map((login) => ({ value: String(login.user_id), label: login.name }))}
-                    value={userId}
-                    onChange={setUserId}
-                />
-                <PinField
-                    label="PIN"
-                    value={pin}
-                    onChange={(event) => setPin(event.target.value)}
-                    error={error}
-                    autoFocus
-                    required
-                />
-                <SubmitButton processing={isChecking} busyLabel="Memeriksa...">
-                    Masuk
-                </SubmitButton>
-            </form>
-        </section>
-    );
-}
-
-function NoShift({ name }: { name: string }) {
-    return (
-        <section className="max-w-xl">
-            <h1 className="font-serif text-4xl">Belum ada shift</h1>
-            <p className="mt-3 text-ink/70">
-                {name} tidak punya shift yang terbuka di PC ini. Sambungkan internet untuk membuka shift.
-            </p>
-        </section>
     );
 }

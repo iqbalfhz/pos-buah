@@ -1,6 +1,7 @@
 use laravel::Enum;
 use laravel::auth::policy;
 use laravel::model::model;
+use laravel::str::Uuid;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,8 @@ impl ShiftKind {
 #[model]
 pub struct Shift {
     pub id: u64,
+    /// Names the shift on the cashier PC, which also opens shifts the server hasn't seen yet.
+    pub uuid: Uuid,
     pub user_id: u64,
     #[column("type")]
     pub kind: ShiftKind,
@@ -51,6 +54,9 @@ pub struct Shift {
     /// Closed without `counted_cash` means "belum dihitung".
     pub closed_at: Option<Timestamp>,
     pub counted_cash: Option<u32>,
+    /// Opened or closed while the connection was down, so its times come from the cashier PC's clock.
+    #[default]
+    pub is_offline: bool,
 }
 
 impl Shift {

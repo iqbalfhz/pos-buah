@@ -1,19 +1,38 @@
 // Lets the cashier screen open without internet: who may log in with a PIN here, and what the screen shows.
-import { CASHIER, COUNTERS, OFFLINE_LOGINS, readAll, readOne, resultOf, useStored, write } from '@/lib/database';
+import {
+    CASHIER,
+    COUNTERS,
+    OFFLINE_LOGINS,
+    OFFLINE_SHIFTS,
+    readAll,
+    readOne,
+    resultOf,
+    useStored,
+    write,
+} from '@/lib/database';
 import { lockWithPin } from '@/lib/pinLock';
 import { storeDay } from '@/lib/receipts';
-import type { CashierScreen, CurrentShift, LastReceipt, OfflineAccount, OfflineLogin, Sale, User } from '@/types';
+import type {
+    CashierScreen,
+    CurrentShift,
+    KnownShift,
+    LastReceipt,
+    OfflineAccount,
+    OfflineLogin,
+    OfflineShift,
+    Sale,
+    User,
+} from '@/types';
 
 export const LAST_RECEIPT = 'last_receipt';
+export const KNOWN_SHIFT = 'shift';
 const SCREEN = 'screen';
-const SHIFT = 'shift';
-
-/** The shift this PC last saw open. */
-export type KnownShift = CurrentShift & { user_id: number };
+const ONLINE_USER = 'online_user';
 
 const readLogins = () => readAll<OfflineLogin>(OFFLINE_LOGINS);
 const readScreen = () => readOne<CashierScreen>(CASHIER, SCREEN);
-const readShift = () => readOne<KnownShift>(CASHIER, SHIFT);
+const readShift = () => readOne<KnownShift>(CASHIER, KNOWN_SHIFT);
+const readOnlineUser = () => readOne<number>(CASHIER, ONLINE_USER);
 
 export function useOfflineLogins(): OfflineLogin[] | null {
     return useStored(readLogins);
@@ -27,10 +46,16 @@ export function useKnownShift(): KnownShift | null {
     return useStored(readShift);
 }
 
+/** Whose session the server last saw on this PC. */
+export function useOnlineUser(): number | null {
+    return useStored(readOnlineUser);
+}
+
 export async function saveOfflineLogin(user: User, pin: string, offlinePass: string): Promise<void> {
     const login: OfflineLogin = {
         user_id: user.id,
         name: user.name,
+        role: user.role,
         pin_set_at: user.pin_set_at,
         locked_pass: await lockWithPin(offlinePass, pin),
     };
@@ -58,19 +83,25 @@ export async function saveCashierScreen(screen: CashierScreen): Promise<void> {
     });
 }
 
-/** Follows the logged-in user's shift, so a closed shift can't be continued offline. */
-export async function followShift(user: User, shift: CurrentShift | null): Promise<void> {
-    await write([CASHIER], async (transaction) => {
-        const store = transaction.objectStore(CASHIER);
+/** Follows the logged-in user and their shift, so a closed shift can't be continued offline. */
+export async function followOnline(user: User, shift: CurrentShift | null): Promise<void> {
+    await write([CASHIER, OFFLINE_SHIFTS], async (transaction) => {
+        const cashier = transaction.objectStore(CASHIER);
+        cashier.put(user.id, ONLINE_USER);
 
+        // Until an offline shift is sent, this PC knows better than the server.
+        const shifts = await resultOf<OfflineShift[]>(transaction.objectStore(OFFLINE_SHIFTS).getAll());
+        if (shifts.some((waiting) => waiting.rejection === null)) {
+            return;
+        }
         if (shift) {
-            store.put({ ...shift, user_id: user.id } satisfies KnownShift, SHIFT);
+            cashier.put({ ...shift, user_id: user.id } satisfies KnownShift, KNOWN_SHIFT);
             return;
         }
 
-        const known = await resultOf<KnownShift | undefined>(store.get(SHIFT));
+        const known = await resultOf<KnownShift | undefined>(cashier.get(KNOWN_SHIFT));
         if (known?.user_id === user.id) {
-            store.delete(SHIFT);
+            cashier.delete(KNOWN_SHIFT);
         }
     });
 }

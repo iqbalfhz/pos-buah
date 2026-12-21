@@ -2,19 +2,23 @@
 import { useEffect, useState } from 'react';
 
 const DATABASE = 'pos-buah';
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
+export const OFFLINE_SHIFTS = 'offline_shifts';
 export const OFFLINE_SALES = 'offline_sales';
 export const OFFLINE_LOGINS = 'offline_logins';
 export const CASHIER = 'cashier';
 export const COUNTERS = 'counters';
 
 const STORES: Record<string, IDBObjectStoreParameters> = {
+    [OFFLINE_SHIFTS]: { keyPath: 'uuid' },
     [OFFLINE_SALES]: { keyPath: 'uuid' },
     [OFFLINE_LOGINS]: { keyPath: 'user_id' },
     [CASHIER]: {},
     [COUNTERS]: {},
 };
+/** Made again by the next online visit, so a new version just drops the old shape of these. */
+const COPIES = [OFFLINE_LOGINS, CASHIER];
 
 const changes = new EventTarget();
 let database: Promise<IDBDatabase> | undefined;
@@ -73,6 +77,11 @@ function openDatabase(): Promise<IDBDatabase> {
         const request = indexedDB.open(DATABASE, DATABASE_VERSION);
 
         request.onupgradeneeded = () => {
+            for (const name of COPIES) {
+                if (request.result.objectStoreNames.contains(name)) {
+                    request.result.deleteObjectStore(name);
+                }
+            }
             for (const [name, options] of Object.entries(STORES)) {
                 if (!request.result.objectStoreNames.contains(name)) {
                     request.result.createObjectStore(name, options);

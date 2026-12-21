@@ -18,16 +18,33 @@ export type ShiftKind = 'reguler' | 'shift_1' | 'shift_2';
 
 export type Shift = {
     id: number;
+    uuid: string;
     user_id: number;
     kind: ShiftKind;
     opening_cash: number;
     opened_at: string;
     closed_at: string | null;
     counted_cash: number | null;
+    is_offline: boolean;
 };
 
-export type CurrentShift = Pick<Shift, 'id' | 'kind'> & {
+export type CurrentShift = Pick<Shift, 'id' | 'uuid' | 'kind' | 'opening_cash' | 'opened_at'> & {
     ends_at: string | null;
+};
+
+/** The shift this PC last saw open. One opened here without internet has no id yet. */
+export type KnownShift = Omit<CurrentShift, 'id'> & {
+    user_id: number;
+};
+
+/** A shift opened or closed without a connection, waiting in this browser to be sent. */
+export type OfflineShift = Pick<
+    Shift,
+    'uuid' | 'kind' | 'opening_cash' | 'opened_at' | 'closed_at' | 'counted_cash'
+> & {
+    offline_pass: string;
+    /** Why the server refused it, or `null` while it waits. */
+    rejection: string | null;
 };
 
 export type SharedProps = {
@@ -105,7 +122,7 @@ export type OfflineSale = ReceiptSale & {
     uuid: string;
     /** Proves to the server who the cashier was. */
     offline_pass: string;
-    shift_id: number;
+    shift_uuid: string;
     sequence: number;
     cashier: string;
     items: (SaleItem & { product_id: number })[];
@@ -124,7 +141,7 @@ export type CashierScreen = {
 export type OnDutyCashier = {
     name: string;
     offline_pass: string;
-    shift: CurrentShift;
+    shift: Pick<CurrentShift, 'uuid' | 'ends_at'>;
 };
 
 /** An account that may log in with a PIN on a PC that knows it. */
@@ -141,8 +158,14 @@ export type PinLocked = {
 export type OfflineLogin = {
     user_id: number;
     name: string;
+    role: Role;
     pin_set_at: string | null;
     locked_pass: PinLocked;
+};
+
+/** A login opened with the right PIN. */
+export type OpenLogin = Pick<OfflineLogin, 'user_id' | 'name' | 'role'> & {
+    offline_pass: string;
 };
 
 export type Period = 'hari' | 'minggu' | 'bulan';

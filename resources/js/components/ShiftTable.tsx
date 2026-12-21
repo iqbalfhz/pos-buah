@@ -37,7 +37,17 @@ export default function ShiftTable({ shifts }: { shifts: ShiftSummary[] }) {
 function ShiftRow({ shift }: { shift: ShiftSummary }) {
     return (
         <tr className="border-b border-ink/10 tabular-nums">
-            <td className="py-3 pr-4 font-medium">{SHIFT_LABELS[shift.kind]}</td>
+            <td className="py-3 pr-4 font-medium">
+                {SHIFT_LABELS[shift.kind]}
+                {shift.is_offline && (
+                    <span
+                        title="Jamnya dari PC kasir, karena internet sedang putus"
+                        className="ml-2 rounded-full bg-ink/10 px-2 py-0.5 text-xs font-normal text-ink/70"
+                    >
+                        offline
+                    </span>
+                )}
+            </td>
             <td className="py-3 pr-4">{shift.cashier}</td>
             <td className="py-3 pr-4">
                 <Drawer shift={shift} />

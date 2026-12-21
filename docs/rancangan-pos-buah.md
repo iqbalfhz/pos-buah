@@ -145,12 +145,14 @@ Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah aku
 | Kolom | Keterangan |
 |---|---|
 | id | |
+| uuid | Tanda unik shift. PC kasir memakainya untuk mengirim shift dan transaksi offline |
 | user_id | Kasir yang membuka shift |
 | type | `reguler`, `shift_1`, atau `shift_2` |
 | opening_cash | Uang awal di laci |
 | opened_at | |
 | closed_at | Kosong kalau shift masih berjalan |
 | counted_cash | Uang laci saat tutup. Kosong kalau "belum dihitung" |
+| is_offline | Ya kalau dibuka atau ditutup saat offline, jadi jamnya dari PC kasir |
 
 Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
 
@@ -267,7 +269,7 @@ Diputuskan 21 Desember 2026, untuk laporan (langkah 9):
 Diputuskan 21 Desember 2026, untuk mode offline (langkah 10), dikerjakan dalam tiga bagian:
 - A. Tetap bisa jual saat internet putus dan terkirim otomatis saat online (selesai).
 - B. Membuka aplikasi dan login dengan PIN tanpa internet (selesai).
-- C. Menutup dan membuka shift tanpa internet. Sampai bagian ini jadi, kasir Shift 1 yang offline berhenti di jam 15.00.
+- C. Menutup dan membuka shift tanpa internet (selesai).
 
 Aturan bagian A:
 - Transaksi disimpan di PC kasir (IndexedDB) kalau internet putus atau server tidak menjawab dalam 10 detik. PC mencoba mengirim lagi setiap 15 detik, dan langsung saat internet kembali.
@@ -283,9 +285,18 @@ Aturan bagian B:
 - PC menyimpan kartu login yang dienkripsi server dan dikunci dengan PIN. PIN dan acakannya tidak pernah disimpan di PC. Server membatasi lima percobaan PIN per menit.
 - Akun yang dinonaktifkan atau PIN-nya diganti dilupakan PC saat halaman Kasir dibuka lagi dengan internet. Selama PC masih offline, PIN lama tetap berlaku.
 - Saat internet putus atau server tidak menjawab dalam 10 detik, halaman apa pun yang dibuka di PC itu berganti menjadi layar Kasir offline.
-- Layar Kasir offline hanya untuk melanjutkan shift yang terakhir terbuka di PC itu, oleh pemilik shift-nya. Harga memakai daftar terakhir yang tersimpan.
+- Layar Kasir offline melanjutkan shift yang terakhir terbuka di PC itu, kalau yang login pemilik shift-nya. Harga memakai daftar terakhir yang tersimpan.
 - Tidak ada catatan login offline tersendiri. Nama kasir di transaksi sudah cukup.
 - Fitur ini butuh alamat HTTPS (atau localhost), karena browser hanya mengizinkan penyimpanan halaman dan enkripsi di alamat yang aman.
+
+Aturan bagian C:
+- Aturan shift offline sama dengan online: pilihan shift mengikuti jam, Reguler hanya untuk pemilik, peringatan 14.45, Shift 1 keluar otomatis jam 15.00, dan membuka shift baru menandai shift yang tertinggal "belum dihitung".
+- Hanya akun yang PIN-nya sudah aktif di PC itu yang bisa membuka shift offline.
+- Saat menutup shift, kasir tetap menghitung uang laci. Selisihnya dihitung server dan tampil di Laporan setelah terkirim.
+- Shift dikirim lebih dulu, lalu transaksinya. Pengiriman ulang tidak membuat data dobel.
+- Hitungan laci yang sudah tercatat tidak bisa diganti. Kalau server sudah menandai shift itu "belum dihitung", hitungan offline yang datang kemudian melengkapinya.
+- Shift offline diberi tanda "offline" di Laporan, karena jamnya dari PC kasir.
+- Setelah ganti kasir saat offline, kasir baru login dengan password begitu internet kembali, karena browser masih memakai login kasir sebelumnya.
 
 ## 8. Risiko
 

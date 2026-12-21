@@ -3,7 +3,7 @@ import { type ReactNode, useEffect } from 'react';
 
 import OfflineStatus from '@/components/OfflineStatus';
 import ShiftReminder from '@/components/ShiftReminder';
-import { followShift } from '@/lib/offlineCashier';
+import { followOnline } from '@/lib/offlineCashier';
 import { SHIFT_LABELS } from '@/lib/shifts';
 import type { SharedProps } from '@/types';
 
@@ -21,7 +21,7 @@ export default function AppLayout({ title, wide = false, children }: Props) {
 
     useEffect(() => {
         if (user) {
-            void followShift(user, shift);
+            void followOnline(user, shift);
         }
     }, [user, shift]);
 

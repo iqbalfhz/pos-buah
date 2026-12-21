@@ -1,6 +1,6 @@
 import { Form } from '@inertiajs/react';
 
-import Field from '@/components/Field';
+import { CountedCashField } from '@/components/ShiftFields';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
@@ -22,17 +22,7 @@ export default function ShiftsEdit({ shift }: Props) {
             <Form action={`/shifts/${shift.id}`} method="put" className="mt-8 flex max-w-md flex-col gap-5">
                 {({ errors, processing }) => (
                     <>
-                        <Field
-                            label="Uang di laci (Rp)"
-                            name="counted_cash"
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            error={errors.counted_cash}
-                            autoFocus
-                            required
-                        />
-
+                        <CountedCashField error={errors.counted_cash} />
                         <SubmitButton processing={processing}>Tutup shift</SubmitButton>
                     </>
                 )}

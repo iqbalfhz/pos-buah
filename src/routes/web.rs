@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
-    dashboard, offline_logins, offline_sales, packings, prices, products, reports, sales, sessions, settings, shifts,
-    stock_entries, stock_losses, users,
+    dashboard, offline_logins, offline_sales, offline_shifts, packings, prices, products, reports, sales, sessions,
+    settings, shifts, stock_entries, stock_losses, users,
 };
 use crate::http::middleware::{require_active_account, require_open_shift};
 
@@ -19,7 +19,8 @@ pub fn routes(route: &mut Router) {
 
     route.middleware((Authenticate, require_active_account)).group(|route| {
         route.post("/logout", sessions::destroy);
-        // Outside the shift check, so sales still arrive after their shift has ended.
+        // Outside the shift check, so shifts and sales still arrive after the shift has ended.
+        resource!(offline_shifts::{store});
         resource!(offline_sales::{store});
 
         route.middleware(require_open_shift).group(|route| {

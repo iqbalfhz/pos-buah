@@ -1,6 +1,8 @@
 import type { ProductOption, SellBy } from '@/types';
 
 export const GRAMS_PER_KG = 1000;
+/** The largest amount the server can store. */
+export const MAX_RUPIAH = 2 ** 32 - 1;
 
 const numberFormat = new Intl.NumberFormat('id-ID');
 

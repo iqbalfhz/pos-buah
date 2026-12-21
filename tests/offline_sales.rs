@@ -183,7 +183,7 @@ async fn a_sale_must_come_from_the_cashier_of_its_shift(app: Application) -> lar
     let other = User::factory().create().await?;
     let mut borrowed = sale.clone();
     borrowed["offline_pass"] = json!(OfflinePass::issue(&other)?);
-    send(&app, &kasir, &borrowed).await.assert_invalid(&["shift_id"]);
+    send(&app, &kasir, &borrowed).await.assert_invalid(&["shift_uuid"]);
 
     let mut short = sale;
     short["paid_amount"] = json!(1_000);
@@ -267,7 +267,7 @@ async fn offline_sale(
     Ok(json!({
         "uuid": str::uuid(),
         "offline_pass": OfflinePass::issue(cashier)?,
-        "shift_id": shift.id,
+        "shift_uuid": shift.uuid,
         "sequence": sequence,
         "created_at": sold_at.timestamp(),
         "payment_method": "cash",

@@ -1,6 +1,7 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
@@ -8,11 +9,15 @@ use crate::models::{Settings, Shift, ShiftKind, User};
 
 pub struct HandleInertiaRequests;
 
-/// The logged-in user's open shift, with the moment Shift 1 ends so the page can warn the cashier.
+/// The logged-in user's open shift, with the moment Shift 1 ends so the page can warn the cashier. The
+/// cashier PC keeps it to go on without internet.
 #[derive(Serialize)]
 struct CurrentShift {
     id: u64,
+    uuid: Uuid,
     kind: ShiftKind,
+    opening_cash: u32,
+    opened_at: Timestamp,
     ends_at: Option<Timestamp>,
 }
 
@@ -48,7 +53,10 @@ async fn current_shift(user: &User) -> laravel::Result<Option<CurrentShift>> {
 
     Ok(Some(CurrentShift {
         id: shift.id,
+        uuid: shift.uuid,
         kind: shift.kind,
+        opening_cash: shift.opening_cash,
+        opened_at: shift.opened_at,
         ends_at: shift.ends_at()?,
     }))
 }

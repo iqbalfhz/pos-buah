@@ -3,6 +3,7 @@ use laravel::auth::{Authenticatable, RememberToken, policy};
 use laravel::crypt;
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::str;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -56,8 +57,12 @@ impl OfflinePass {
     }
 
     /// Whom the pass was issued to, or `None` when it isn't from this server.
-    pub fn user_id(pass: &str) -> Option<u64> {
-        crypt::decrypt::<OfflinePass>(pass).ok().map(|pass| pass.user_id)
+    pub async fn cashier(pass: &str) -> laravel::Result<Option<User>> {
+        let Ok(pass) = crypt::decrypt::<OfflinePass>(pass) else {
+            return Ok(None);
+        };
+
+        User::find(pass.user_id).await
     }
 }
 
@@ -104,6 +109,7 @@ impl UserFactory {
     pub fn on_shift(self) -> Self {
         self.after_creating(|user| async move {
             create!(Shift {
+                uuid: str::uuid(),
                 user_id: user.id,
                 kind: ShiftKind::Shift2,
                 opening_cash: 0_u32,
