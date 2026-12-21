@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
-    dashboard, packings, prices, products, reports, sales, sessions, shifts, stock_entries, stock_losses,
+    dashboard, packings, prices, products, reports, sales, sessions, settings, shifts, stock_entries, stock_losses,
 };
 use crate::http::middleware::require_open_shift;
 
@@ -29,6 +29,7 @@ pub fn routes(route: &mut Router) {
             resource!(reports::{show}).single();
             resource!(products);
             resource!(prices).single();
+            resource!(settings).single();
             resource!(stock_entries);
             resource!(stock_losses);
             resource!(packings);

@@ -9,7 +9,7 @@ use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
 use crate::models::{
-    MovementKind, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Shift, StockMovement, User, store_now,
+    MovementKind, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Settings, Shift, StockMovement, User, store_now,
 };
 use crate::reports::StoreDays;
 
@@ -110,10 +110,11 @@ pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page
     let cashier = User::find_or_fail(sale.user_id).await?.name;
     let voiding = voiding_of(&sale).await?;
     let can_void = sale.voided_at.is_none() && user.can(SalePolicy::void, &sale).await?;
+    let paper_width = Settings::current().await?.receipt_paper_width;
 
     Ok(inertia::render(
         "Sales/Show",
-        props! { sale, items, items_total, cashier, voiding, can_void },
+        props! { sale, items, items_total, cashier, voiding, can_void, paper_width },
     ))
 }
 

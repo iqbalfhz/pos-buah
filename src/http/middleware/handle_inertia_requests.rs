@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Shift, ShiftKind, User};
+use crate::models::{Settings, Shift, ShiftKind, User};
 
 pub struct HandleInertiaRequests;
 
@@ -25,7 +25,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         };
 
         Ok(props! {
-            name => laravel::config().app.name.clone(),
+            name => Settings::current().await?.business_name,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             user,
             shift,

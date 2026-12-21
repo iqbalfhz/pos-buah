@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatRounding, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Sale, SaleItem, SharedProps, Voiding } from '@/types';
+import type { PaperWidth, Sale, SaleItem, SharedProps, Voiding } from '@/types';
 
 interface Props {
     sale: Sale;
@@ -14,9 +14,10 @@ interface Props {
     cashier: string;
     voiding: Voiding | null;
     can_void: boolean;
+    paper_width: PaperWidth;
 }
 
-export default function SalesShow({ sale, items, items_total, cashier, voiding, can_void }: Props) {
+export default function SalesShow({ sale, items, items_total, cashier, voiding, can_void, paper_width }: Props) {
     const { props, flash } = usePage<SharedProps>();
     const shouldPrint = flash.print === true;
 
@@ -29,8 +30,10 @@ export default function SalesShow({ sale, items, items_total, cashier, voiding, 
     return (
         <AppLayout title={`Struk ${sale.number}`}>
             <div className="flex flex-wrap items-start gap-10">
-                {/* 58 mm paper until the Pengaturan page lets the owner choose. */}
-                <article className="w-[58mm] bg-white px-[3mm] py-[4mm] text-[11px] leading-snug text-black shadow-sm ring-1 ring-ink/10 print:shadow-none print:ring-0">
+                <article
+                    style={{ width: `${paper_width}mm` }}
+                    className="bg-white px-[3mm] py-[4mm] text-[11px] leading-snug text-black shadow-sm ring-1 ring-ink/10 print:shadow-none print:ring-0"
+                >
                     <header className="text-center">
                         <p className="font-serif text-base">{props.name}</p>
                         <p className="mt-1 tabular-nums">{sale.number}</p>

@@ -1,0 +1,40 @@
+use laravel::Enum;
+use laravel::auth::policy;
+use laravel::model::model;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::models::User;
+
+/// Receipt paper sizes in mm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+pub enum PaperWidth {
+    #[serde(rename = "58")]
+    Mm58,
+    #[serde(rename = "80")]
+    Mm80,
+}
+
+/// The store's only row of settings, created by its migration.
+#[model]
+pub struct Settings {
+    pub id: u64,
+    pub business_name: String,
+    pub receipt_paper_width: PaperWidth,
+    pub updated_at: Timestamp,
+}
+
+impl Settings {
+    pub async fn current() -> laravel::Result<Settings> {
+        Settings::query().first_or_fail().await
+    }
+}
+
+pub struct SettingsPolicy;
+
+#[policy]
+impl SettingsPolicy {
+    pub fn manage(user: &User) -> bool {
+        user.is_pemilik()
+    }
+}

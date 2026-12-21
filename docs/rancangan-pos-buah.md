@@ -211,7 +211,7 @@ Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dip
 
 ### settings
 
-Hanya satu baris.
+Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 58 mm.
 
 | Kolom | Keterangan |
 |---|---|

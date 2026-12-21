@@ -108,3 +108,11 @@ export type ShiftSummary = Shift & {
     cash_difference: number | null;
     overtime_minutes: number | null;
 };
+
+/** In mm. */
+export type PaperWidth = '58' | '80';
+
+export type Settings = {
+    business_name: string;
+    receipt_paper_width: PaperWidth;
+};
