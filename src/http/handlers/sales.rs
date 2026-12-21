@@ -4,6 +4,7 @@ pub mod voids;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
@@ -11,7 +12,8 @@ use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
 use crate::models::{
-    MovementKind, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Settings, Shift, StockMovement, User, store_now,
+    MovementKind, OfflinePass, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Settings, Shift, StockMovement,
+    User, store_now,
 };
 use crate::reports::StoreDays;
 
@@ -47,6 +49,13 @@ struct Voiding {
     reason: Option<String>,
 }
 
+/// An account that may log in with a PIN on a PC that knows it.
+#[derive(Serialize)]
+struct OfflineAccount {
+    id: u64,
+    pin_set_at: Option<Timestamp>,
+}
+
 /// Pemilik browse sales by store day. Karyawan see the sales of their open shift.
 pub async fn index(
     Authenticated(user): Authenticated<User>,
@@ -68,16 +77,17 @@ pub async fn index(
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    let Some(shift) = Shift::open_for(&user).await? else {
+    if Shift::open_for(&user).await?.is_none() {
         return Ok(open_a_shift_first().into_response());
-    };
+    }
 
     Ok(inertia::render(
         "Sales/Create",
         props! {
             products => Product::for_cashier().await?,
             paper_width => Settings::current().await?.receipt_paper_width,
-            shift_pass => shift.pass()?,
+            offline_pass => OfflinePass::issue(&user)?,
+            offline_accounts => offline_accounts().await?,
             last_receipt => actions::sales::last_receipt(&store_now()?).await?,
         },
     )
@@ -136,6 +146,23 @@ pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page
         "Sales/Show",
         props! { sale, items, items_total, cashier, voiding, can_void, can_review, paper_width },
     ))
+}
+
+/// The PC forgets every offline login that isn't here, or whose PIN was replaced since.
+async fn offline_accounts() -> laravel::Result<Vec<OfflineAccount>> {
+    let users = User::query()
+        .filter(User::is_active.eq(true))
+        .filter(User::pin_hash.is_not_null())
+        .get()
+        .await?;
+
+    Ok(users
+        .into_iter()
+        .map(|user| OfflineAccount {
+            id: user.id,
+            pin_set_at: user.pin_set_at,
+        })
+        .collect())
 }
 
 async fn sales_in_open_shift(user: &User) -> laravel::Result<Vec<Sale>> {

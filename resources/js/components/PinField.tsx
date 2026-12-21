@@ -1,10 +1,16 @@
+import type { InputHTMLAttributes } from 'react';
+
 import Field from '@/components/Field';
 
+interface Props extends InputHTMLAttributes<HTMLInputElement> {
+    label: string;
+    error?: string;
+}
+
 /** The six-digit PIN a cashier logs in with while the store is offline. */
-export default function PinField({ label, error }: { label: string; error?: string }) {
+export default function PinField(props: Props) {
     return (
         <Field
-            label={label}
             name="pin"
             type="password"
             inputMode="numeric"
@@ -12,7 +18,7 @@ export default function PinField({ label, error }: { label: string; error?: stri
             maxLength={6}
             title="6 angka"
             autoComplete="off"
-            error={error}
+            {...props}
         />
     );
 }

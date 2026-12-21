@@ -93,6 +93,7 @@ pub async fn store(Valid(input): Valid<NewUser>) -> laravel::Result<Redirect> {
         username: input.username,
         role: Role::Karyawan,
         password: input.password,
+        pin_set_at: pin_hash.as_ref().map(|_| laravel::now().timestamp()),
         pin_hash,
     })
     .await?;
@@ -129,7 +130,7 @@ pub async fn update(
         update = update.password(password);
     }
     if let Some(pin) = &input.pin {
-        update = update.pin_hash(pin);
+        update = update.pin_hash(pin).pin_set_at(laravel::now());
     }
     update.await?;
 

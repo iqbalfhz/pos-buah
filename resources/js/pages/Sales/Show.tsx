@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
+import { rememberReceipt } from '@/lib/offlineCashier';
 import { formatRupiah } from '@/lib/products';
 import { CASHIER_SCREEN } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
@@ -33,6 +34,12 @@ export default function SalesShow(props: Props) {
             window.print();
         }
     }, [shouldPrint]);
+
+    useEffect(() => {
+        if (shouldPrint) {
+            void rememberReceipt(sale);
+        }
+    }, [shouldPrint, sale]);
 
     return (
         <AppLayout title={`Struk ${sale.number}`}>

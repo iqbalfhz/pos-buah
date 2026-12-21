@@ -84,7 +84,7 @@ Aplikasi kasir untuk usaha buah, sekaligus proyek pertama untuk belajar Rust.
    - Kasir harus tetap bisa berjualan saat internet bermasalah.
    - Dipilih: aplikasi di server online. Saat internet mati, browser kasir menyimpan transaksi sementara, lalu menyinkronkan ke server saat online lagi.
    - Total saat offline: lihat bagian 6 aturan 1 (disetujui).
-   - Login offline dengan PIN 6 angka. PIN disimpan teracak di PC kasir. Hanya karyawan yang pernah login online di PC itu yang bisa login offline. Saat online, server mencatat siapa yang login. Aturan shift tetap berlaku saat offline.
+   - Login offline dengan PIN 6 angka. PIN tidak disimpan di PC kasir, dipakai sebagai kunci kartu login (lihat aturan bagian B di bagian 7). Hanya karyawan yang pernah login online di PC itu yang bisa login offline. Siapa yang berjualan terlihat dari nama kasir di transaksinya. Aturan shift tetap berlaku saat offline.
    - Stok tidak cukup (online maupun offline): penjualan tetap boleh, stok boleh minus, pemilik mendapat peringatan untuk memeriksa.
    - Nomor struk: DD-MM-YY-JamMenit-Urutan harian. Online: `18-12-26-1030-0003`. Offline: `18-12-26-1030-OFF-0003`. Urutan harian satu rangkaian untuk online dan offline, dihitung di PC kasir (hanya ada satu kasir). Server menolak nomor ganda. Nomor tidak berubah setelah sinkron. Kolom is_offline tetap disimpan di database. Urutan mulai dari 0001 setiap hari dan berlanjut walaupun online/offline berganti. Saat online, PC kasir mengambil nomor urut terakhir dari server supaya tidak mengulang.
 
@@ -121,6 +121,7 @@ Diperbarui 18 Desember 2026. Disetujui. Uang disimpan sebagai bilangan bulat rup
 |---|---|
 | role | `pemilik` atau `karyawan` |
 | pin_hash | PIN 6 angka yang sudah diacak, untuk login offline |
+| pin_set_at | Kapan PIN terakhir dibuat atau diganti. PC kasir memakainya untuk tahu PIN mana yang sudah lama |
 | is_active | Akun tidak dihapus, hanya dinonaktifkan |
 
 Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah akun, ganti password dan PIN, nonaktifkan). Akun nonaktif tidak bisa login, dan kalau sedang login langsung dikeluarkan. Password baru mengakhiri semua sesi akun itu. Pemilik mengubah akunnya sendiri di halaman yang sama, tapi tidak bisa mengubah akun pemilik lain. Akun pemilik dibuat lewat perintah `user:create`.
@@ -265,17 +266,26 @@ Diputuskan 21 Desember 2026, untuk laporan (langkah 9):
 
 Diputuskan 21 Desember 2026, untuk mode offline (langkah 10), dikerjakan dalam tiga bagian:
 - A. Tetap bisa jual saat internet putus dan terkirim otomatis saat online (selesai).
-- B. Membuka aplikasi dan login dengan PIN tanpa internet.
+- B. Membuka aplikasi dan login dengan PIN tanpa internet (selesai).
 - C. Menutup dan membuka shift tanpa internet. Sampai bagian ini jadi, kasir Shift 1 yang offline berhenti di jam 15.00.
 
 Aturan bagian A:
 - Transaksi disimpan di PC kasir (IndexedDB) kalau internet putus atau server tidak menjawab dalam 10 detik. PC mencoba mengirim lagi setiap 15 detik, dan langsung saat internet kembali.
 - Selama masih ada transaksi yang belum terkirim, transaksi berikutnya ikut antre, supaya urutan nomor struk benar.
 - Kalau server ternyata sudah menyimpan transaksinya tapi jawabannya hilang, transaksi itu tidak dobel. Nomornya mengikuti struk offline yang sudah dicetak.
-- Transaksi tercatat atas nama kasir yang menjualnya, walaupun yang sedang login saat terkirim orang lain. Buktinya tanda shift yang dienkripsi server.
+- Transaksi tercatat atas nama kasir yang menjualnya, walaupun yang sedang login saat terkirim orang lain. Buktinya kartu login kasir itu, yang dienkripsi server.
 - Transaksi offline hanya bisa dibatalkan setelah terkirim, lewat Riwayat.
 - Transaksi yang perlu dicek tampil di Laporan pemilik sampai pemilik menekan "Sudah dicek" di struknya. Transaksi yang sudah dibatalkan tidak ditampilkan.
 - Stok dan modal dihitung saat transaksi sampai di server.
+
+Aturan bagian B:
+- Setelah login online, kasir mengetik PIN sekali di halaman Kasir untuk mengaktifkan login offline di PC itu. PIN diketik lagi hanya kalau PIN-nya diganti.
+- PC menyimpan kartu login yang dienkripsi server dan dikunci dengan PIN. PIN dan acakannya tidak pernah disimpan di PC. Server membatasi lima percobaan PIN per menit.
+- Akun yang dinonaktifkan atau PIN-nya diganti dilupakan PC saat halaman Kasir dibuka lagi dengan internet. Selama PC masih offline, PIN lama tetap berlaku.
+- Saat internet putus atau server tidak menjawab dalam 10 detik, halaman apa pun yang dibuka di PC itu berganti menjadi layar Kasir offline.
+- Layar Kasir offline hanya untuk melanjutkan shift yang terakhir terbuka di PC itu, oleh pemilik shift-nya. Harga memakai daftar terakhir yang tersimpan.
+- Tidak ada catatan login offline tersendiri. Nama kasir di transaksi sudah cukup.
+- Fitur ini butuh alamat HTTPS (atau localhost), karena browser hanya mengizinkan penyimpanan halaman dan enkripsi di alamat yang aman.
 
 ## 8. Risiko
 

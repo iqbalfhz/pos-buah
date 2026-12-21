@@ -1,4 +1,5 @@
 pub mod dashboard;
+pub mod offline_logins;
 pub mod offline_sales;
 pub mod packings;
 pub mod prices;

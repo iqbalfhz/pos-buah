@@ -1,14 +1,8 @@
 // Sales made without a connection, kept in this browser until the server has them.
-import { useEffect, useState } from 'react';
-
+import { COUNTERS, OFFLINE_SALES, readAll, resultOf, useStored, write } from '@/lib/database';
+import { LAST_RECEIPT } from '@/lib/offlineCashier';
 import { nextSequence, offlineReceiptNumber, storeDay } from '@/lib/receipts';
 import type { LastReceipt, OfflineSale } from '@/types';
-
-const DATABASE = 'pos-buah';
-const DATABASE_VERSION = 1;
-const SALES = 'offline_sales';
-const COUNTERS = 'counters';
-const LAST_RECEIPT = 'last_receipt';
 
 const SEND_LOCK = 'send-offline-sales';
 const SEND_TIMEOUT_MS = 10_000;
@@ -24,21 +18,8 @@ export interface SendResult {
     problem: Problem | null;
 }
 
-const changes = new EventTarget();
-
 export function useOfflineSales(): OfflineSale[] {
-    const [sales, setSales] = useState<OfflineSale[]>([]);
-
-    useEffect(() => {
-        const load = () => void allSales().then(setSales);
-
-        load();
-        changes.addEventListener('change', load);
-
-        return () => changes.removeEventListener('change', load);
-    }, []);
-
-    return sales;
+    return useStored(allSales) ?? [];
 }
 
 /** Gives the sale its receipt number and writes it to disk, both or neither. */
@@ -46,21 +27,20 @@ export async function saveOfflineSale(
     draft: Omit<OfflineSale, 'number' | 'sequence' | 'rejection'>,
     serverReceipt: LastReceipt,
 ): Promise<OfflineSale> {
-    // "strict" waits for the disk, so a power cut right after the receipt doesn't lose the sale.
-    const transaction = (await openDatabase()).transaction([SALES, COUNTERS], 'readwrite', { durability: 'strict' });
-    const counters = transaction.objectStore(COUNTERS);
-    const browserReceipt = await resultOf<LastReceipt | undefined>(counters.get(LAST_RECEIPT));
+    return await write([OFFLINE_SALES, COUNTERS], async (transaction) => {
+        const counters = transaction.objectStore(COUNTERS);
+        const browserReceipt = await resultOf<LastReceipt | undefined>(counters.get(LAST_RECEIPT));
 
-    const soldAt = new Date(draft.created_at);
-    const day = storeDay(soldAt);
-    const sequence = nextSequence(day, browserReceipt ? [serverReceipt, browserReceipt] : [serverReceipt]);
-    const sale = { ...draft, sequence, number: offlineReceiptNumber(soldAt, sequence), rejection: null };
+        const soldAt = new Date(draft.created_at);
+        const day = storeDay(soldAt);
+        const sequence = nextSequence(day, browserReceipt ? [serverReceipt, browserReceipt] : [serverReceipt]);
+        const sale = { ...draft, sequence, number: offlineReceiptNumber(soldAt, sequence), rejection: null };
 
-    transaction.objectStore(SALES).add(sale);
-    counters.put({ day, sequence } satisfies LastReceipt, LAST_RECEIPT);
-    await finished(transaction);
+        transaction.objectStore(OFFLINE_SALES).add(sale);
+        counters.put({ day, sequence } satisfies LastReceipt, LAST_RECEIPT);
 
-    return sale;
+        return sale;
+    });
 }
 
 /** Sends the kept sales in order. Returns `null` when another tab is already sending them. */
@@ -126,48 +106,11 @@ function xsrfToken(): string {
 }
 
 async function allSales(): Promise<OfflineSale[]> {
-    const sales = (await openDatabase()).transaction(SALES).objectStore(SALES);
-    const kept = await resultOf<OfflineSale[]>(sales.getAll());
+    const kept = await readAll<OfflineSale>(OFFLINE_SALES);
 
     return kept.sort((first, second) => first.created_at.localeCompare(second.created_at));
 }
 
 async function changeSales(change: (sales: IDBObjectStore) => void): Promise<void> {
-    const transaction = (await openDatabase()).transaction(SALES, 'readwrite');
-
-    change(transaction.objectStore(SALES));
-    await finished(transaction);
-}
-
-let database: Promise<IDBDatabase> | undefined;
-
-function openDatabase(): Promise<IDBDatabase> {
-    if (!database) {
-        const request = indexedDB.open(DATABASE, DATABASE_VERSION);
-
-        request.onupgradeneeded = () => {
-            request.result.createObjectStore(SALES, { keyPath: 'uuid' });
-            request.result.createObjectStore(COUNTERS);
-        };
-        database = resultOf(request);
-    }
-
-    return database;
-}
-
-function resultOf<Result>(request: IDBRequest<Result>): Promise<Result> {
-    return new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'));
-    });
-}
-
-function finished(transaction: IDBTransaction): Promise<void> {
-    return new Promise((resolve, reject) => {
-        transaction.oncomplete = () => {
-            changes.dispatchEvent(new Event('change'));
-            resolve();
-        };
-        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
-    });
+    await write([OFFLINE_SALES], (transaction) => change(transaction.objectStore(OFFLINE_SALES)));
 }

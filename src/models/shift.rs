@@ -1,6 +1,5 @@
 use laravel::Enum;
 use laravel::auth::policy;
-use laravel::crypt;
 use laravel::model::model;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
@@ -41,12 +40,6 @@ impl ShiftKind {
     }
 }
 
-/// Encrypted into a shift's pass.
-#[derive(Serialize, Deserialize)]
-struct ShiftPass {
-    shift_id: u64,
-}
-
 #[model]
 pub struct Shift {
     pub id: u64,
@@ -67,21 +60,6 @@ impl Shift {
             .filter(Shift::closed_at.is_null())
             .first()
             .await
-    }
-
-    /// Lets the browser prove which shift made an offline sale, because someone else may be logged
-    /// in by the time the sale is sent.
-    pub fn pass(&self) -> laravel::Result<String> {
-        crypt::encrypt(ShiftPass { shift_id: self.id })
-    }
-
-    /// `None` when the server never issued the pass.
-    pub async fn from_pass(pass: &str) -> laravel::Result<Option<Shift>> {
-        let Ok(pass) = crypt::decrypt::<ShiftPass>(pass) else {
-            return Ok(None);
-        };
-
-        Shift::find(pass.shift_id).await
     }
 
     /// Shift 1 ends at 15.00 on the day it opened. Other shifts end when the cashier closes them.

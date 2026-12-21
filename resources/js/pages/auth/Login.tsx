@@ -1,7 +1,9 @@
 import { Form, Head } from '@inertiajs/react';
 
 import Field from '@/components/Field';
+import OfflineStatus from '@/components/OfflineStatus';
 import SubmitButton from '@/components/SubmitButton';
+import { CASHIER_SCREEN } from '@/lib/sales';
 
 interface Props {
     name: string;
@@ -15,6 +17,7 @@ export default function Login({ name, status }: Props) {
 
             <main className="flex min-h-screen items-center bg-paper px-6 text-ink">
                 <div className="mx-auto w-full max-w-sm">
+                    <OfflineStatus />
                     <p className="text-sm tracking-wide text-ink/60 uppercase">Kasir</p>
                     <h1 className="mt-1 font-serif text-4xl leading-tight">{name}</h1>
                     {status && <p className="mt-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
@@ -23,6 +26,7 @@ export default function Login({ name, status }: Props) {
                         action="/login"
                         method="post"
                         resetOnError={['password']}
+                        invalidateCacheTags={CASHIER_SCREEN}
                         className="mt-10 flex flex-col gap-5"
                     >
                         {({ errors, processing }) => (

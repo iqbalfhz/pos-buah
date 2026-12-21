@@ -6,6 +6,8 @@ export type User = {
     username: string;
     role: Role;
     is_active: boolean;
+    /** When the PIN was last set, or `null` without a PIN. */
+    pin_set_at: string | null;
 };
 
 export type Account = User & {
@@ -101,12 +103,46 @@ export type ReceiptSale = Pick<
 /** A sale made without a connection, waiting in this browser to be sent. */
 export type OfflineSale = ReceiptSale & {
     uuid: string;
-    shift_pass: string;
+    /** Proves to the server who the cashier was. */
+    offline_pass: string;
+    shift_id: number;
     sequence: number;
     cashier: string;
     items: (SaleItem & { product_id: number })[];
     /** Why the server refused it, or `null` while it waits. */
     rejection: string | null;
+};
+
+/** What the cashier screen needs besides the cashier. */
+export type CashierScreen = {
+    products: CashierProduct[];
+    paper_width: PaperWidth;
+    last_receipt: LastReceipt;
+};
+
+/** Whoever is selling, and in which shift. */
+export type OnDutyCashier = {
+    name: string;
+    offline_pass: string;
+    shift: CurrentShift;
+};
+
+/** An account that may log in with a PIN on a PC that knows it. */
+export type OfflineAccount = Pick<User, 'id' | 'pin_set_at'>;
+
+/** A text only the right PIN can unlock. */
+export type PinLocked = {
+    salt: Uint8Array<ArrayBuffer>;
+    iv: Uint8Array<ArrayBuffer>;
+    bytes: ArrayBuffer;
+};
+
+/** Lets one account log in on this PC without internet. */
+export type OfflineLogin = {
+    user_id: number;
+    name: string;
+    pin_set_at: string | null;
+    locked_pass: PinLocked;
 };
 
 export type Period = 'hari' | 'minggu' | 'bulan';

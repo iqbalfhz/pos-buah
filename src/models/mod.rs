@@ -10,4 +10,4 @@ pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
 pub use shift::{STORE_TIMEZONE, Shift, ShiftKind, ShiftPolicy, store_now};
 pub use stock_movement::{MovementKind, StockMovement};
-pub use user::{Role, User, UserFactory, UserPolicy};
+pub use user::{OfflinePass, Role, User, UserFactory, UserPolicy};

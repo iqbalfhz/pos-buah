@@ -1,4 +1,5 @@
 use laravel::http::NoContent;
+use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -6,7 +7,7 @@ use laravel::validation::invalid;
 
 use crate::actions;
 use crate::actions::sales::{OfflineSale, SaleLine};
-use crate::models::{PaymentMethod, Product, Shift};
+use crate::models::{OfflinePass, PaymentMethod, Product, Shift};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -14,7 +15,9 @@ pub struct NewOfflineSale {
     #[validate(required)]
     uuid: Uuid,
     #[validate(required)]
-    shift_pass: String,
+    offline_pass: String,
+    #[validate(required)]
+    shift_id: u64,
     #[validate(required, min_value(1))]
     sequence: u32,
     #[validate(required)]
@@ -39,10 +42,24 @@ pub struct NewOfflineSaleItem {
     quantity: u32,
 }
 
+/// The cashier screen that opens without internet. The service worker keeps a copy for everyone, so it
+/// holds no data. The browser fills it in after the PIN.
+pub async fn create() -> Page {
+    inertia::render("OfflineSales/Create", props! {})
+}
+
 /// Takes in one sale the cashier's browser kept while offline. The browser forgets it only after a 204.
 pub async fn store(Valid(input): Valid<NewOfflineSale>) -> laravel::Result<NoContent> {
-    let Some(shift) = Shift::from_pass(&input.shift_pass).await? else {
-        invalid!(shift_pass => "Shift transaksi ini tidak dikenali.");
+    let Some(cashier_id) = OfflinePass::user_id(&input.offline_pass) else {
+        invalid!(offline_pass => "Kasir transaksi ini tidak dikenali.");
+    };
+    let shift = Shift::query()
+        .filter(Shift::id.eq(input.shift_id))
+        .filter(Shift::user_id.eq(cashier_id))
+        .first()
+        .await?;
+    let Some(shift) = shift else {
+        invalid!(shift_id => "Shift transaksi ini tidak dikenali.");
     };
     let (lines, prices) = input
         .items

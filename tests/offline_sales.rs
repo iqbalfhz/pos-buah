@@ -1,5 +1,5 @@
 use app::actions;
-use app::models::{Product, STORE_TIMEZONE, Sale, SaleItem, Shift, ShiftKind, User};
+use app::models::{OfflinePass, Product, STORE_TIMEZONE, Sale, SaleItem, Shift, ShiftKind, User};
 use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::TestResponse;
@@ -166,7 +166,7 @@ async fn sales_arrive_after_their_shift_ended(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
-async fn only_passes_from_the_server_are_accepted(app: Application) -> laravel::Result<()> {
+async fn a_sale_must_come_from_the_cashier_of_its_shift(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().on_shift().create().await?;
     let jeruk = jeruk().await?;
     let sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
@@ -177,8 +177,13 @@ async fn only_passes_from_the_server_are_accepted(app: Application) -> laravel::
         .assert_unauthorized();
 
     let mut forged = sale.clone();
-    forged["shift_pass"] = json!("1");
-    send(&app, &kasir, &forged).await.assert_invalid(&["shift_pass"]);
+    forged["offline_pass"] = json!("1");
+    send(&app, &kasir, &forged).await.assert_invalid(&["offline_pass"]);
+
+    let other = User::factory().create().await?;
+    let mut borrowed = sale.clone();
+    borrowed["offline_pass"] = json!(OfflinePass::issue(&other)?);
+    send(&app, &kasir, &borrowed).await.assert_invalid(&["shift_id"]);
 
     let mut short = sale;
     short["paid_amount"] = json!(1_000);
@@ -232,6 +237,18 @@ async fn pemilik_clear_flagged_sales(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::test]
+async fn the_offline_screen_opens_for_everyone_without_data(app: Application) -> laravel::Result<()> {
+    app.get("/offline-sales/create")
+        .await
+        .assert_inertia()
+        .component("OfflineSales/Create")
+        .equals("user", Value::Null)
+        .missing("products");
+
+    Ok(())
+}
+
 async fn send(app: &Application, user: &User, sale: &Value) -> TestResponse {
     app.post("/offline-sales").acting_as(user).json(sale.clone()).await
 }
@@ -249,7 +266,8 @@ async fn offline_sale(
 
     Ok(json!({
         "uuid": str::uuid(),
-        "shift_pass": shift.pass()?,
+        "offline_pass": OfflinePass::issue(cashier)?,
+        "shift_id": shift.id,
         "sequence": sequence,
         "created_at": sold_at.timestamp(),
         "payment_method": "cash",

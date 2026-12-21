@@ -5,6 +5,7 @@ import Field from '@/components/Field';
 import RadioPills from '@/components/RadioPills';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
+import { CASHIER_SCREEN } from '@/lib/sales';
 import { SHIFT_LABELS } from '@/lib/shifts';
 import type { ShiftKind } from '@/types';
 
@@ -24,7 +25,12 @@ export default function ShiftsCreate({ kinds }: Props) {
                 Shift 2.
             </p>
 
-            <Form action="/shifts" method="post" className="mt-8 flex max-w-md flex-col gap-5">
+            <Form
+                action="/shifts"
+                method="post"
+                invalidateCacheTags={CASHIER_SCREEN}
+                className="mt-8 flex max-w-md flex-col gap-5"
+            >
                 {({ errors, processing }) => (
                     <>
                         <RadioPills

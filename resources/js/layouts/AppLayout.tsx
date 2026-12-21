@@ -1,8 +1,9 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 
 import OfflineStatus from '@/components/OfflineStatus';
 import ShiftReminder from '@/components/ShiftReminder';
+import { followShift } from '@/lib/offlineCashier';
 import { SHIFT_LABELS } from '@/lib/shifts';
 import type { SharedProps } from '@/types';
 
@@ -17,6 +18,12 @@ export default function AppLayout({ title, wide = false, children }: Props) {
     const { props, url } = usePage<SharedProps>();
     const { name, status, user, shift } = props;
     const isCashierScreen = url.startsWith('/sales/create');
+
+    useEffect(() => {
+        if (user) {
+            void followShift(user, shift);
+        }
+    }, [user, shift]);
 
     return (
         <>

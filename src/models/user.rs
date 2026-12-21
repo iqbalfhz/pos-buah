@@ -1,5 +1,6 @@
 use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken, policy};
+use laravel::crypt;
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
@@ -26,6 +27,8 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub pin_hash: Option<PasswordHash>,
+    /// Tells the cashier PC that the PIN it knows was replaced.
+    pub pin_set_at: Option<Timestamp>,
     #[default]
     pub is_active: bool,
     #[serde(skip)]
@@ -37,6 +40,24 @@ pub struct User {
 impl User {
     pub fn is_pemilik(&self) -> bool {
         self.role == Role::Pemilik
+    }
+}
+
+/// Proves who made an offline sale, because someone else may be logged in by the time it's sent. The
+/// browser only ever holds it encrypted.
+#[derive(Serialize, Deserialize)]
+pub struct OfflinePass {
+    user_id: u64,
+}
+
+impl OfflinePass {
+    pub fn issue(user: &User) -> laravel::Result<String> {
+        crypt::encrypt(OfflinePass { user_id: user.id })
+    }
+
+    /// Whom the pass was issued to, or `None` when it isn't from this server.
+    pub fn user_id(pass: &str) -> Option<u64> {
+        crypt::decrypt::<OfflinePass>(pass).ok().map(|pass| pass.user_id)
     }
 }
 
@@ -73,6 +94,10 @@ impl UserFactory {
 
     pub fn inactive(self) -> Self {
         self.state(|user, _| user.is_active(false))
+    }
+
+    pub fn with_pin(self, pin: &'static str) -> Self {
+        self.state(move |user, _| user.pin_hash(pin).pin_set_at(laravel::now()))
     }
 
     /// Opens a Shift 2 for the user, because it never ends on its own, whatever the time.
