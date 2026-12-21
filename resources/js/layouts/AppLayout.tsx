@@ -18,6 +18,7 @@ export default function AppLayout({ title, wide = false, children }: Props) {
     const { props, url } = usePage<SharedProps>();
     const { name, status, user, shift } = props;
     const isCashierScreen = url.startsWith('/sales/create');
+    const isPayroll = url.includes('/payrolls');
 
     useEffect(() => {
         if (user) {
@@ -30,7 +31,7 @@ export default function AppLayout({ title, wide = false, children }: Props) {
             <Head title={title} />
 
             <div className="min-h-screen bg-paper text-ink print:bg-white">
-                <header className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-ink/10 px-6 py-4 print:hidden">
+                <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-ink/10 px-6 py-4 print:hidden">
                     <span className="font-serif text-xl">{name}</span>
 
                     <nav className="flex flex-wrap gap-1 text-sm">
@@ -63,8 +64,11 @@ export default function AppLayout({ title, wide = false, children }: Props) {
                                 <NavLink href="/prices/edit" isCurrent={url.startsWith('/prices')}>
                                     Harga
                                 </NavLink>
-                                <NavLink href="/users" isCurrent={url.startsWith('/users')}>
+                                <NavLink href="/users" isCurrent={url.startsWith('/users') && !isPayroll}>
                                     Karyawan
+                                </NavLink>
+                                <NavLink href="/payrolls" isCurrent={isPayroll}>
+                                    Gaji
                                 </NavLink>
                                 <NavLink href="/settings/edit" isCurrent={url.startsWith('/settings')}>
                                     Pengaturan
@@ -121,7 +125,7 @@ function NavLink({ href, isCurrent, children }: NavLinkProps) {
     const colors = isCurrent ? 'bg-ink text-paper' : 'text-ink/70 hover:bg-ink/[0.06] hover:text-ink';
 
     return (
-        <Link href={href} className={`rounded-full px-3 py-1.5 transition-colors ${colors}`}>
+        <Link href={href} className={`rounded-full px-2.5 py-1.5 transition-colors ${colors}`}>
             {children}
         </Link>
     );

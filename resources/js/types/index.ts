@@ -26,6 +26,8 @@ export type Shift = {
     closed_at: string | null;
     counted_cash: number | null;
     is_offline: boolean;
+    /** The payment that covered it, or `null` while unpaid. */
+    payroll_id: number | null;
 };
 
 export type CurrentShift = Pick<Shift, 'id' | 'uuid' | 'kind' | 'opening_cash' | 'opened_at'> & {
@@ -196,6 +198,30 @@ export type ShiftSummary = Shift & {
     is_uncounted: boolean;
     cash_difference: number | null;
     overtime_minutes: number | null;
+};
+
+export type Payroll = {
+    id: number;
+    karyawan: string;
+    first_day: string;
+    last_day: string;
+    shift_count: number;
+    shift_wage: number;
+    overtime_minutes: number;
+    /** For each hour. */
+    overtime_wage: number;
+    bonus: number;
+    deduction: number;
+    note: string | null;
+    total: number;
+    created_at: string;
+};
+
+/** What a karyawan has earned since the last payment. */
+export type UnpaidKaryawan = Pick<Payroll, 'shift_count' | 'shift_wage' | 'overtime_minutes' | 'overtime_wage'> & {
+    id: number;
+    name: string;
+    wages: number;
 };
 
 /** In mm. */

@@ -1,3 +1,5 @@
+pub mod payrolls;
+
 use laravel::auth::Auth;
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
@@ -29,9 +31,11 @@ pub struct NewUser {
     password: Password,
     #[validate(digits(6).message("PIN harus 6 angka."))]
     pin: Option<Password>,
+    shift_wage: Option<u32>,
+    overtime_wage: Option<u32>,
 }
 
-/// A blank password or PIN keeps the old one.
+/// A blank password, PIN, or wage keeps the old one.
 #[laravel::input]
 #[validate(authorize(UserPolicy::update, route))]
 pub struct EditUser {
@@ -51,6 +55,8 @@ pub struct EditUser {
     current_password: Option<Password>,
     #[validate(digits(6).message("PIN harus 6 angka."))]
     pin: Option<Password>,
+    shift_wage: Option<u32>,
+    overtime_wage: Option<u32>,
     #[serde(default)]
     is_active: bool,
 }
@@ -99,6 +105,8 @@ pub async fn store(Valid(input): Valid<NewUser>) -> laravel::Result<Redirect> {
         password: input.password,
         pin_set_at: pin_hash.as_ref().map(|_| laravel::now().timestamp()),
         pin_hash,
+        shift_wage: input.shift_wage.unwrap_or(0),
+        overtime_wage: input.overtime_wage.unwrap_or(0),
     })
     .await?;
 
@@ -108,9 +116,15 @@ pub async fn store(Valid(input): Valid<NewUser>) -> laravel::Result<Redirect> {
 pub async fn edit(user: Authenticated<User>, account: User) -> laravel::Result<Page> {
     user.authorize(UserPolicy::update, &account).await?;
 
-    let is_own = account.id == user.id;
-
-    Ok(inertia::render("Users/Edit", props! { account, is_own }))
+    Ok(inertia::render(
+        "Users/Edit",
+        props! {
+            is_own => account.id == user.id,
+            shift_wage => account.shift_wage,
+            overtime_wage => account.overtime_wage,
+            account,
+        },
+    ))
 }
 
 pub async fn update(
@@ -135,6 +149,12 @@ pub async fn update(
     }
     if let Some(pin) = &input.pin {
         update = update.pin_hash(pin).pin_set_at(laravel::now());
+    }
+    if let Some(shift_wage) = input.shift_wage {
+        update = update.shift_wage(shift_wage);
+    }
+    if let Some(overtime_wage) = input.overtime_wage {
+        update = update.overtime_wage(overtime_wage);
     }
     update.await?;
 

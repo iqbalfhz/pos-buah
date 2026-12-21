@@ -3,15 +3,18 @@ import { Form } from '@inertiajs/react';
 import Field from '@/components/Field';
 import PinField from '@/components/PinField';
 import SubmitButton from '@/components/SubmitButton';
+import WageFields from '@/components/WageFields';
 import AppLayout from '@/layouts/AppLayout';
 import type { User } from '@/types';
 
 interface Props {
     account: User;
     is_own: boolean;
+    shift_wage: number;
+    overtime_wage: number;
 }
 
-export default function UsersEdit({ account, is_own }: Props) {
+export default function UsersEdit({ account, is_own, shift_wage, overtime_wage }: Props) {
     return (
         <AppLayout title={`Ubah akun ${account.name}`}>
             <h1 className="font-serif text-4xl">{is_own ? 'Akun Anda' : `Akun ${account.name}`}</h1>
@@ -35,6 +38,15 @@ export default function UsersEdit({ account, is_own }: Props) {
                             autoComplete="off"
                             required
                         />
+                        {!is_own && (
+                            <>
+                                <WageFields shiftWage={shift_wage} overtimeWage={overtime_wage} errors={errors} />
+                                <p className="text-sm text-ink/60">
+                                    Upah baru berlaku untuk semua shift yang belum dibayar. Bayar dulu gajinya kalau
+                                    shift lama memakai upah lama.
+                                </p>
+                            </>
+                        )}
 
                         <p className="mt-3 text-sm text-ink/60">
                             Kosongkan password dan PIN kalau tidak diganti.

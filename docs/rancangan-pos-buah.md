@@ -40,7 +40,7 @@ Aplikasi kasir untuk usaha buah, sekaligus proyek pertama untuk belajar Rust.
    - Laporan harian karyawan: hanya transaksi di shift-nya sendiri hari itu.
    - Jam 22.00: Shift 2 dan Reguler tidak logout otomatis dan tidak dipaksa tutup, karena mungkin masih ramai. Kasir menutup shift sendiri setelah transaksi terakhir.
    - Transaksi lewat 22.00 dihitung lembur. Laporan shift menampilkan jam tutup shift dan lama lembur (disetujui).
-   - Pemilik ingin ada perhitungan gaji karyawan di halaman admin. Dikerjakan di versi 2, setelah kasir jalan. Aturan hitungnya dibahas nanti.
+   - Pemilik ingin ada perhitungan gaji karyawan di halaman admin. Selesai di versi 2, aturannya di tabel `payrolls` pada bagian 5.
 3. ~~Bagaimana cara jualnya: per kg, per buah, per paket, atau campuran?~~ Terjawab:
    - Dua cara jual: ditimbang (berat dalam gram) untuk buah eceran, dan per paket untuk buah yang sudah dipacking. Tidak ada jual per buah.
    - Harga buah timbang ditulis per kg. Berat disimpan dalam gram. Subtotal = harga per kg x gram / 1000, lalu dibulatkan (aturan pembulatan: pertanyaan 7).
@@ -107,7 +107,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 
 ### Rencana versi 2
 
-1. Perhitungan gaji karyawan di halaman admin, memakai data shift dan lembur. Aturan gaji dibahas nanti.
+1. Perhitungan gaji karyawan di halaman admin, memakai data shift dan lembur. Selesai 21 Desember 2026.
 2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturan dibahas nanti.
 3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API).
 
@@ -123,6 +123,8 @@ Diperbarui 18 Desember 2026. Disetujui. Uang disimpan sebagai bilangan bulat rup
 | pin_hash | PIN 6 angka yang sudah diacak, untuk login offline |
 | pin_set_at | Kapan PIN terakhir dibuat atau diganti. PC kasir memakainya untuk tahu PIN mana yang sudah lama |
 | is_active | Akun tidak dihapus, hanya dinonaktifkan |
+| shift_wage | Upah per shift. 0 berarti belum diisi |
+| overtime_wage | Upah lembur per jam |
 
 Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah akun, ganti password dan PIN, nonaktifkan). Akun nonaktif tidak bisa login, dan kalau sedang login langsung dikeluarkan. Password baru mengakhiri semua sesi akun itu. Pemilik mengubah akunnya sendiri di halaman yang sama, tapi tidak bisa mengubah akun pemilik lain. Akun pemilik dibuat lewat perintah `user:create`.
 
@@ -153,6 +155,7 @@ Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah aku
 | closed_at | Kosong kalau shift masih berjalan |
 | counted_cash | Uang laci saat tutup. Kosong kalau "belum dihitung" |
 | is_offline | Ya kalau dibuka atau ditutup saat offline, jadi jamnya dari PC kasir |
+| payroll_id | Pembayaran gaji yang mencakup shift ini. Kosong kalau belum dibayar |
 
 Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
 
@@ -162,6 +165,33 @@ Diputuskan 20 Desember 2026:
 - Semua jam shift memakai WIB (Asia/Jakarta).
 - Karyawan wajib membuka shift setelah login. Pemilik hanya membuka shift saat menjadi kasir.
 - Hanya satu shift boleh terbuka, karena lacinya satu. Kasir yang login lagi melanjutkan shift-nya sendiri. Membuka shift baru menutup shift yang tertinggal sebagai "belum dihitung".
+
+### payrolls
+
+Satu baris untuk setiap gaji yang dibayar. Angkanya disalin saat dibayar dan tidak berubah lagi.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| user_id | Karyawan yang dibayar |
+| first_day, last_day | Tanggal shift pertama dan terakhir yang dibayar |
+| shift_count | Jumlah shift |
+| shift_wage | Salinan upah per shift |
+| overtime_minutes | Jumlah menit lembur |
+| overtime_wage | Salinan upah lembur per jam |
+| bonus, deduction | Tambahan dan potongan dari pemilik |
+| note | Alasan bonus atau potongan. Wajib kalau salah satunya diisi |
+| total | Uang yang dibayar |
+| created_at | Kapan dibayar |
+
+Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
+- Gaji = jumlah shift x upah per shift + lembur + bonus - potongan. Lembur dihitung per menit dari upah per jam, dan pecahan rupiah dibuang.
+- Shift 1 dan Shift 2 di hari yang sama dibayar dua shift. Shift yang sama, kalau ditutup lalu dibuka lagi di hari itu, tetap dibayar satu.
+- Yang dibayar adalah semua shift selesai yang belum dibayar sampai tanggal yang dipilih. Shift offline yang terlambat terkirim ikut di gaji berikutnya.
+- Upah yang diganti berlaku untuk semua shift yang belum dibayar.
+- Gaji yang sudah dibayar tidak bisa diubah. Kekeliruan diperbaiki lewat bonus atau potongan di gaji berikutnya.
+- Hanya pemilik yang bisa melihat upah dan gaji. Pemilik sendiri tidak digaji.
+- Laba di Laporan belum dikurangi gaji.
 
 ### sales
 

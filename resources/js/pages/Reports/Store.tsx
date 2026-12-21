@@ -1,7 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
-import type { ReactNode } from 'react';
 
 import Field from '@/components/Field';
+import LedgerRow from '@/components/LedgerRow';
 import PaymentTotals from '@/components/PaymentTotals';
 import ShiftTable from '@/components/ShiftTable';
 import SubmitButton from '@/components/SubmitButton';
@@ -142,15 +142,6 @@ function EarningsLedger({ total }: { total: Earnings }) {
                 </dd>
             </div>
         </dl>
-    );
-}
-
-function LedgerRow({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="flex justify-between gap-4 py-1.5">
-            <dt className="text-ink/60">{label}</dt>
-            <dd>{children}</dd>
-        </div>
     );
 }
 

@@ -3,6 +3,7 @@ import { Form } from '@inertiajs/react';
 import Field from '@/components/Field';
 import PinField from '@/components/PinField';
 import SubmitButton from '@/components/SubmitButton';
+import WageFields from '@/components/WageFields';
 import AppLayout from '@/layouts/AppLayout';
 
 export default function UsersCreate() {
@@ -32,6 +33,7 @@ export default function UsersCreate() {
                             required
                         />
                         <PinField label="PIN 6 angka untuk login offline (boleh menyusul)" error={errors.pin} />
+                        <WageFields errors={errors} />
 
                         <SubmitButton processing={processing}>Buat akun</SubmitButton>
                     </>

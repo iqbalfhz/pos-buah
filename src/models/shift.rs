@@ -2,6 +2,7 @@ use laravel::Enum;
 use laravel::auth::policy;
 use laravel::model::model;
 use laravel::str::Uuid;
+use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +15,7 @@ const CLOSING_HOUR: i8 = 22;
 /// How far the cashier PC's clock may be off before an offline sale's time looks wrong.
 const CLOCK_DRIFT_MINUTES: i64 = 5;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum ShiftKind {
     Reguler,
@@ -57,6 +58,8 @@ pub struct Shift {
     /// Opened or closed while the connection was down, so its times come from the cashier PC's clock.
     #[default]
     pub is_offline: bool,
+    /// The payment that covered this shift.
+    pub payroll_id: Option<u64>,
 }
 
 impl Shift {
@@ -128,10 +131,13 @@ impl Shift {
         Ok(Some(overtime_start.diff_in_minutes(&closed_at).max(0)))
     }
 
-    fn opening_day_at(&self, hour: i8) -> laravel::Result<Timestamp> {
-        let opened_on = self.opened_at.in_tz(STORE_TIMEZONE)?.date();
+    /// The store day (WIB) it belongs to, even when it closes after midnight.
+    pub fn opened_on(&self) -> laravel::Result<Date> {
+        Ok(self.opened_at.in_tz(STORE_TIMEZONE)?.date())
+    }
 
-        Ok(opened_on.at(hour, 0, 0, 0).in_tz(STORE_TIMEZONE)?.timestamp())
+    fn opening_day_at(&self, hour: i8) -> laravel::Result<Timestamp> {
+        Ok(self.opened_on()?.at(hour, 0, 0, 0).in_tz(STORE_TIMEZONE)?.timestamp())
     }
 }
 

@@ -32,6 +32,14 @@ pub struct User {
     pub pin_set_at: Option<Timestamp>,
     #[default]
     pub is_active: bool,
+    /// Zero until pemilik fill it in. Kept out of the pages karyawan open, like the one below.
+    #[default]
+    #[serde(skip)]
+    pub shift_wage: u32,
+    /// For each hour.
+    #[default]
+    #[serde(skip)]
+    pub overtime_wage: u32,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
     pub created_at: Timestamp,

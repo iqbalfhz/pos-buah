@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
-    dashboard, offline_logins, offline_sales, offline_shifts, packings, prices, products, reports, sales, sessions,
-    settings, shifts, stock_entries, stock_losses, users,
+    dashboard, offline_logins, offline_sales, offline_shifts, packings, payrolls, prices, products, reports, sales,
+    sessions, settings, shifts, stock_entries, stock_losses, users,
 };
 use crate::http::middleware::{require_active_account, require_open_shift};
 
@@ -45,6 +45,8 @@ pub fn routes(route: &mut Router) {
             resource!(products);
             resource!(prices).single();
             resource!(users::{index, create, store, edit, update});
+            resource!(users::payrolls::{create, store});
+            resource!(payrolls::{index});
             resource!(settings).single();
             resource!(stock_entries);
             resource!(stock_losses);

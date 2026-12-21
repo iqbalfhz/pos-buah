@@ -1,0 +1,80 @@
+use std::collections::HashMap;
+
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::actions::payrolls::UnpaidWork;
+use crate::models::{Payroll, PayrollPolicy, Role, User, store_now};
+
+#[derive(Serialize)]
+struct UnpaidKaryawan {
+    id: u64,
+    name: String,
+    shift_wage: u32,
+    shift_count: u32,
+    overtime_minutes: u32,
+    overtime_wage: u32,
+    wages: i64,
+}
+
+#[derive(Serialize)]
+struct Payment {
+    #[serde(flatten)]
+    payroll: Payroll,
+    karyawan: String,
+}
+
+pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(PayrollPolicy::view_any, ()).await?;
+
+    let karyawan = User::query()
+        .filter(User::role.eq(Role::Karyawan))
+        .order_by(User::name)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "Payrolls/Index",
+        props! {
+            unpaid => unpaid(&karyawan).await?,
+            payments => payments(&karyawan).await?,
+        },
+    ))
+}
+
+async fn unpaid(karyawan: &[User]) -> laravel::Result<Vec<UnpaidKaryawan>> {
+    let today = store_now()?.date();
+    let mut unpaid = Vec::new();
+
+    for user in karyawan {
+        let work = UnpaidWork::until(user, today).await?;
+        if work.shifts.is_empty() {
+            continue;
+        }
+        unpaid.push(UnpaidKaryawan {
+            id: user.id,
+            name: user.name.clone(),
+            shift_wage: user.shift_wage,
+            shift_count: work.shift_count,
+            overtime_minutes: work.overtime_minutes,
+            overtime_wage: user.overtime_wage,
+            wages: work.wages(user),
+        });
+    }
+
+    Ok(unpaid)
+}
+
+async fn payments(karyawan: &[User]) -> laravel::Result<Vec<Payment>> {
+    let names: HashMap<u64, &str> = karyawan.iter().map(|user| (user.id, user.name.as_str())).collect();
+    let payrolls = Payroll::query().order_by(Payroll::id.desc()).get().await?;
+
+    Ok(payrolls
+        .into_iter()
+        .map(|payroll| Payment {
+            karyawan: names[&payroll.user_id].to_owned(),
+            payroll,
+        })
+        .collect())
+}

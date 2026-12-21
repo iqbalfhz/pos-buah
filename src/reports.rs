@@ -228,6 +228,11 @@ impl ShiftSummary {
             .order_by(Shift::opened_at)
             .get()
             .await?;
+
+        ShiftSummary::of(shifts).await
+    }
+
+    pub async fn of(shifts: Vec<Shift>) -> laravel::Result<Vec<ShiftSummary>> {
         let users = User::query().get().await?;
         let names: HashMap<u64, &str> = users.iter().map(|user| (user.id, user.name.as_str())).collect();
         let mut summaries = Vec::with_capacity(shifts.len());
