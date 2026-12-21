@@ -1,7 +1,7 @@
 use laravel::Enum;
 use laravel::auth::policy;
 use laravel::model::model;
-use laravel::time::{Timestamp, ZonedDateTime};
+use laravel::time::{Dates, Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{PaymentMethod, Sale, User};
@@ -9,6 +9,7 @@ use crate::models::{PaymentMethod, Sale, User};
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
 const SHIFT_CHANGE_HOUR: i8 = 15;
+const CLOSING_HOUR: i8 = 22;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -65,10 +66,7 @@ impl Shift {
             return Ok(None);
         }
 
-        let opened_on = self.opened_at.in_tz(STORE_TIMEZONE)?.date();
-        let change = opened_on.at(SHIFT_CHANGE_HOUR, 0, 0, 0).in_tz(STORE_TIMEZONE)?;
-
-        Ok(Some(change.timestamp()))
+        Ok(Some(self.opening_day_at(SHIFT_CHANGE_HOUR)?))
     }
 
     pub fn has_ended(&self) -> laravel::Result<bool> {
@@ -92,6 +90,28 @@ impl Shift {
     /// Minus means cash is missing from the drawer. `None` while uncounted.
     pub fn cash_difference(&self, expected_cash: i64) -> Option<i64> {
         self.counted_cash.map(|counted| i64::from(counted) - expected_cash)
+    }
+
+    /// Ended with nobody counting the drawer, including a Shift 1 left open past 15.00.
+    pub fn is_uncounted(&self) -> laravel::Result<bool> {
+        Ok(self.counted_cash.is_none() && (self.closed_at.is_some() || self.has_ended()?))
+    }
+
+    /// Whole minutes worked past 22.00. `None` for running and uncounted shifts, because an
+    /// uncounted shift closes whenever the next one opens.
+    pub fn overtime_minutes(&self) -> laravel::Result<Option<i64>> {
+        let (Some(closed_at), Some(_)) = (self.closed_at, self.counted_cash) else {
+            return Ok(None);
+        };
+        let overtime_start = self.opening_day_at(CLOSING_HOUR)?.max(self.opened_at);
+
+        Ok(Some(overtime_start.diff_in_minutes(&closed_at).max(0)))
+    }
+
+    fn opening_day_at(&self, hour: i8) -> laravel::Result<Timestamp> {
+        let opened_on = self.opened_at.in_tz(STORE_TIMEZONE)?.date();
+
+        Ok(opened_on.at(hour, 0, 0, 0).in_tz(STORE_TIMEZONE)?.timestamp())
     }
 }
 

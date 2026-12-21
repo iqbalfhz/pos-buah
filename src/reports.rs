@@ -1,0 +1,247 @@
+use std::collections::{BTreeMap, HashMap};
+
+use laravel::db::{self, Condition};
+use laravel::model::Column;
+use laravel::prelude::*;
+use laravel::time::civil::Date;
+use laravel::time::{Timestamp, ToSpan};
+use serde::{Deserialize, Serialize};
+
+use crate::models::{MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SellBy, Shift, StockMovement, User};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Period {
+    #[default]
+    Hari,
+    Minggu,
+    Bulan,
+}
+
+/// Store days (WIB) from `first` to `last`, both included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct StoreDays {
+    pub first: Date,
+    pub last: Date,
+}
+
+impl StoreDays {
+    pub fn single(date: Date) -> StoreDays {
+        StoreDays {
+            first: date,
+            last: date,
+        }
+    }
+
+    /// The day, week, or month that holds `date`. Weeks run from Monday to Sunday.
+    pub fn around(date: Date, period: Period) -> laravel::Result<StoreDays> {
+        match period {
+            Period::Hari => Ok(StoreDays::single(date)),
+            Period::Minggu => {
+                let monday = date.checked_sub(date.weekday().to_monday_zero_offset().days())?;
+
+                Ok(StoreDays {
+                    first: monday,
+                    last: monday.checked_add(6.days())?,
+                })
+            }
+            Period::Bulan => Ok(StoreDays {
+                first: date.first_of_month(),
+                last: date.last_of_month(),
+            }),
+        }
+    }
+
+    pub fn include<M>(&self, time: Column<M, Timestamp>) -> laravel::Result<Condition> {
+        let start = self.first.in_tz(STORE_TIMEZONE)?.timestamp();
+        let end = self.last.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
+
+        Ok(time.ge(start) & time.lt(end))
+    }
+}
+
+/// A sale that wasn't voided.
+#[derive(db::FromRow)]
+pub struct ValidSale {
+    created_at: Timestamp,
+    payment_method: PaymentMethod,
+    total: u32,
+    /// Value of the stock it took, which is minus like the movements it sums.
+    stock_value: i64,
+}
+
+impl ValidSale {
+    pub async fn during(days: StoreDays, cashier: Option<&User>) -> laravel::Result<Vec<ValidSale>> {
+        db::table("sales")
+            .join("stock_movements", StockMovement::sale_id.eq(Sale::id))
+            .filter(StockMovement::kind.eq(MovementKind::Terjual))
+            .filter(Sale::voided_at.is_null())
+            .filter(days.include(Sale::created_at)?)
+            .when_some(cashier, |query, cashier| query.filter(Sale::user_id.eq(cashier.id)))
+            .select(["sales.created_at", "sales.payment_method", "sales.total"])
+            .add_select([StockMovement::cost.sum().alias("stock_value")])
+            .group_by([Sale::id])
+            .get()
+            .await
+    }
+}
+
+#[derive(Default, Serialize)]
+pub struct PaymentTotals {
+    cash: i64,
+    qris: i64,
+    transfer: i64,
+}
+
+impl PaymentTotals {
+    pub fn of(sales: &[ValidSale]) -> PaymentTotals {
+        let mut totals = PaymentTotals::default();
+
+        for sale in sales {
+            let total = match sale.payment_method {
+                PaymentMethod::Cash => &mut totals.cash,
+                PaymentMethod::Qris => &mut totals.qris,
+                PaymentMethod::Transfer => &mut totals.transfer,
+            };
+            *total += i64::from(sale.total);
+        }
+
+        totals
+    }
+}
+
+/// Profit is what sales leave after the cost of the fruit sold and of the fruit thrown away.
+#[derive(Default, Serialize)]
+pub struct Earnings {
+    transactions: u32,
+    sales: i64,
+    cost: i64,
+    discarded: i64,
+    profit: i64,
+}
+
+impl Earnings {
+    pub fn total(days: &BTreeMap<Date, Earnings>) -> Earnings {
+        let mut total = Earnings::default();
+
+        for day in days.values() {
+            total.transactions += day.transactions;
+            total.sales += day.sales;
+            total.cost += day.cost;
+            total.discarded += day.discarded;
+            total.profit += day.profit;
+        }
+
+        total
+    }
+
+    fn add_sale(&mut self, sale: &ValidSale) {
+        self.transactions += 1;
+        self.sales += i64::from(sale.total);
+        self.cost -= sale.stock_value;
+        self.profit += i64::from(sale.total) + sale.stock_value;
+    }
+
+    fn add_discarded(&mut self, movement: &StockMovement) {
+        self.discarded -= movement.cost;
+        self.profit += movement.cost;
+    }
+}
+
+/// Earnings of each store day that sold or threw away fruit.
+pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::Result<BTreeMap<Date, Earnings>> {
+    let discarded = StockMovement::query()
+        .filter(StockMovement::kind.eq(MovementKind::Terbuang))
+        .filter(days.include(StockMovement::created_at)?)
+        .get()
+        .await?;
+    let mut earnings: BTreeMap<Date, Earnings> = BTreeMap::new();
+
+    for sale in sales {
+        earnings.entry(store_date(sale.created_at)?).or_default().add_sale(sale);
+    }
+    for movement in &discarded {
+        earnings
+            .entry(store_date(movement.created_at)?)
+            .or_default()
+            .add_discarded(movement);
+    }
+
+    Ok(earnings)
+}
+
+fn store_date(time: Timestamp) -> laravel::Result<Date> {
+    Ok(time.in_tz(STORE_TIMEZONE)?.date())
+}
+
+/// A stock change someone typed in: stock in, fruit thrown away, or packing.
+#[derive(db::FromRow, Serialize)]
+pub struct StockNote {
+    id: u64,
+    #[db(rename = "type")]
+    kind: MovementKind,
+    quantity: i64,
+    cost: i64,
+    supplier_name: Option<String>,
+    note: Option<String>,
+    created_at: Timestamp,
+    product_name: String,
+    sell_by: SellBy,
+    user_name: String,
+}
+
+impl StockNote {
+    pub async fn during(days: StoreDays) -> laravel::Result<Vec<StockNote>> {
+        db::table("stock_movements")
+            .join("products", Product::id.eq(StockMovement::product_id))
+            .join("users", User::id.eq(StockMovement::user_id))
+            .filter(StockMovement::kind.is_in([MovementKind::Masuk, MovementKind::Terbuang, MovementKind::Packing]))
+            .filter(days.include(StockMovement::created_at)?)
+            .select([
+                "stock_movements.*",
+                "products.name as product_name",
+                "products.sell_by",
+                "users.name as user_name",
+            ])
+            .order_by(StockMovement::id)
+            .get()
+            .await
+    }
+}
+
+#[derive(Serialize)]
+pub struct ShiftSummary {
+    #[serde(flatten)]
+    shift: Shift,
+    cashier: String,
+    is_uncounted: bool,
+    cash_difference: Option<i64>,
+    overtime_minutes: Option<i64>,
+}
+
+impl ShiftSummary {
+    /// Shifts opened on these days.
+    pub async fn during(days: StoreDays, cashier: Option<&User>) -> laravel::Result<Vec<ShiftSummary>> {
+        let shifts = Shift::query()
+            .filter(days.include(Shift::opened_at)?)
+            .when_some(cashier, |query, cashier| query.filter(Shift::user_id.eq(cashier.id)))
+            .order_by(Shift::opened_at)
+            .get()
+            .await?;
+        let users = User::query().get().await?;
+        let names: HashMap<u64, &str> = users.iter().map(|user| (user.id, user.name.as_str())).collect();
+        let mut summaries = Vec::with_capacity(shifts.len());
+
+        for shift in shifts {
+            summaries.push(ShiftSummary {
+                cashier: names[&shift.user_id].to_owned(),
+                is_uncounted: shift.is_uncounted()?,
+                cash_difference: shift.cash_difference(shift.expected_cash().await?),
+                overtime_minutes: shift.overtime_minutes()?,
+                shift,
+            });
+        }
+
+        Ok(summaries)
+    }
+}

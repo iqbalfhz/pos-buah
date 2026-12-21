@@ -2,6 +2,7 @@ pub mod dashboard;
 pub mod packings;
 pub mod prices;
 pub mod products;
+pub mod reports;
 pub mod sales;
 pub mod sessions;
 pub mod shifts;

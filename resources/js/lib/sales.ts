@@ -9,9 +9,5 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 
 /** The Rp500 rounding as a signed amount, like +Rp103 or −Rp200. */
 export function formatRounding(amount: number): string {
-    if (amount === 0) {
-        return formatRupiah(0);
-    }
-
-    return `${amount > 0 ? '+' : '−'}${formatRupiah(Math.abs(amount))}`;
+    return amount > 0 ? `+${formatRupiah(amount)}` : formatRupiah(amount);
 }

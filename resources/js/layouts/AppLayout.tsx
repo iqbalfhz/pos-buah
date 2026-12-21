@@ -25,7 +25,7 @@ export default function AppLayout({ title, wide = false, children }: Props) {
                 <header className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-ink/10 px-6 py-4 print:hidden">
                     <span className="font-serif text-xl">{name}</span>
 
-                    <nav className="flex gap-1 text-sm">
+                    <nav className="flex flex-wrap gap-1 text-sm">
                         <NavLink href="/" isCurrent={url === '/'}>
                             Beranda
                         </NavLink>
@@ -34,6 +34,9 @@ export default function AppLayout({ title, wide = false, children }: Props) {
                         </NavLink>
                         <NavLink href="/sales" isCurrent={url.startsWith('/sales') && !isCashierScreen}>
                             Riwayat
+                        </NavLink>
+                        <NavLink href="/reports" isCurrent={url.startsWith('/reports')}>
+                            Laporan
                         </NavLink>
                         <NavLink href="/stock-entries/create" isCurrent={url.startsWith('/stock-entries')}>
                             Stok masuk

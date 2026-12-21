@@ -9,9 +9,9 @@ use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
 use crate::models::{
-    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SalePolicy, Shift, StockMovement, User,
-    store_now,
+    MovementKind, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Shift, StockMovement, User, store_now,
 };
+use crate::reports::StoreDays;
 
 #[laravel::query]
 pub struct SaleFilters {
@@ -130,12 +130,8 @@ async fn sales_in_open_shift(user: &User) -> laravel::Result<Vec<Sale>> {
 }
 
 async fn sales_on(date: Date) -> laravel::Result<Vec<Sale>> {
-    let start = date.in_tz(STORE_TIMEZONE)?.timestamp();
-    let end = date.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
-
     Sale::query()
-        .filter(Sale::created_at.ge(start))
-        .filter(Sale::created_at.lt(end))
+        .filter(StoreDays::single(date).include(Sale::created_at)?)
         .latest(Sale::id)
         .get()
         .await

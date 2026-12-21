@@ -78,3 +78,33 @@ export type SaleItem = {
     quantity: number;
     subtotal: number;
 };
+
+export type Period = 'hari' | 'minggu' | 'bulan';
+
+export type Earnings = {
+    transactions: number;
+    sales: number;
+    cost: number;
+    discarded: number;
+    profit: number;
+};
+
+export type StockNote = {
+    id: number;
+    kind: 'masuk' | 'terbuang' | 'packing';
+    quantity: number;
+    cost: number;
+    supplier_name: string | null;
+    note: string | null;
+    created_at: string;
+    product_name: string;
+    sell_by: SellBy;
+    user_name: string;
+};
+
+export type ShiftSummary = Shift & {
+    cashier: string;
+    is_uncounted: boolean;
+    cash_difference: number | null;
+    overtime_minutes: number | null;
+};

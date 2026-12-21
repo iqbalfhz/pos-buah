@@ -1,0 +1,255 @@
+use app::actions;
+use app::actions::sales::SaleLine;
+use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
+use app::reports::{Period, StoreDays};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::time::{ZonedDateTime, civil};
+
+#[test]
+fn weeks_run_from_monday_to_sunday() -> laravel::Result<()> {
+    let days = |first, last| StoreDays { first, last };
+    let sunday = civil::date(2026, 12, 27);
+
+    assert_eq!(StoreDays::around(sunday, Period::Hari)?, days(sunday, sunday));
+    assert_eq!(
+        StoreDays::around(sunday, Period::Minggu)?,
+        days(civil::date(2026, 12, 21), sunday)
+    );
+    assert_eq!(
+        StoreDays::around(civil::date(2027, 2, 14), Period::Bulan)?,
+        days(civil::date(2027, 2, 1), civil::date(2027, 2, 28))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().create().await?;
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
+    let jeruk = jeruk().await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        stock: 10,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+
+    // Rp24.375 rounds to Rp24.500, and 1,25 kg cost Rp18.750...
+    sell(&kasir, &shift, PaymentMethod::Cash, &[(&jeruk, 1_250)]).await?;
+    sell(&kasir, &shift, PaymentMethod::Qris, &[(&jeruk, 1_000), (&parsel, 2)]).await?;
+    let voided = sell(&kasir, &shift, PaymentMethod::Transfer, &[(&parsel, 1)]).await?;
+    actions::sales::void(&kasir, &voided, "Salah buah").await?;
+    actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
+    // A later price or cost change leaves past profit alone...
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, "Pak Budi").await?;
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Reports/Store")
+        .equals("period", "hari")
+        .equals("total.transactions", 2)
+        .equals("total.sales", 24_500 + 169_500)
+        .equals("total.cost", 18_750 + 115_000)
+        .equals("total.discarded", 7_500)
+        .equals("total.profit", 194_000 - 133_750 - 7_500)
+        .equals("payments", json!({ "cash": 24_500, "qris": 169_500, "transfer": 0 }));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn weeks_and_months_add_up_their_days(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+    app.travel_to(store_time(20, 9, 0));
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+
+    for time in [
+        store_time(20, 23, 59),
+        store_time(21, 0, 30),
+        store_time(22, 12, 0),
+        store_time(22, 13, 0),
+    ] {
+        app.travel_to(time);
+        sell(&pemilik, &shift, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+    }
+
+    app.get("/reports?period=minggu&date=2026-12-24")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("days", json!({ "first": "2026-12-21", "last": "2026-12-27" }))
+        .has_count("earnings", 2)
+        .equals("earnings.2026-12-21.sales", 75_000)
+        .equals("earnings.2026-12-22.sales", 150_000)
+        .equals("total.sales", 225_000)
+        .equals("total.profit", 75_000);
+
+    app.get("/reports?period=bulan&date=2026-12-24")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("earnings", 3)
+        .equals("total.sales", 300_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn daily_reports_list_typed_stock_notes(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().create().await?;
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
+    let jeruk = jeruk().await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    sell(&kasir, &shift, PaymentMethod::Qris, &[(&jeruk, 1_000)]).await?;
+    actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("stock_notes", 2)
+        .equals("stock_notes.0.kind", "masuk")
+        .equals("stock_notes.0.product_name", jeruk.name.as_str())
+        .equals("stock_notes.0.supplier_name", "Pak Budi")
+        .equals("stock_notes.0.user_name", kasir.name.as_str())
+        .equals("stock_notes.1.kind", "terbuang")
+        .equals("stock_notes.1.note", "busuk");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reports_warn_about_negative_stock_and_uncounted_shifts(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().create().await?;
+    let minus = create!(Product::factory() { stock: -500 }).await?;
+    create!(Product::factory() { stock: 500 }).await?;
+    app.travel_to(store_time(21, 8, 0));
+    actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("negative_stock", 1)
+        .equals("negative_stock.0.id", minus.id)
+        .equals("shifts.0.is_uncounted", false);
+
+    // Nobody touched the app after 15.00, so Shift 1 is still open but already over...
+    app.travel_to(store_time(21, 15, 0));
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("shifts.0.is_uncounted", true)
+        .equals("shifts.0.cashier", kasir.name.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn overtime_starts_at_ten(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+
+    for (closed_at, counted_cash, overtime) in [
+        (store_time(21, 21, 50), Some(0), Some(0)),
+        (store_time(21, 23, 15), Some(0), Some(75)),
+        // Past midnight still counts from the opening day's 22.00...
+        (store_time(22, 0, 30), Some(0), Some(150)),
+        // An uncounted shift closes when the next one opens, which says nothing about overtime...
+        (store_time(22, 8, 0), None, None),
+    ] {
+        app.travel_to(store_time(21, 15, 0));
+        let mut shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 0).await?;
+        app.travel_to(closed_at);
+        actions::shifts::close(&mut shift, counted_cash).await?;
+
+        assert_eq!(shift.overtime_minutes()?, overtime);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+    app.travel_to(store_time(20, 16, 0));
+    let yesterday = actions::shifts::open(&kasir, ShiftKind::Shift2, 0).await?;
+    sell(&kasir, &yesterday, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    app.travel_to(store_time(21, 8, 0));
+    let morning = actions::shifts::open(&other, ShiftKind::Shift1, 0).await?;
+    sell(&other, &morning, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    app.travel_to(store_time(21, 16, 0));
+    let afternoon = actions::shifts::open(&kasir, ShiftKind::Shift2, 0).await?;
+    sell(&kasir, &afternoon, PaymentMethod::Cash, &[(&parsel, 2)]).await?;
+
+    // Picking a longer period changes nothing, and cost and profit never arrive...
+    app.get("/reports?period=bulan&date=2026-12-20")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .component("Reports/Cashier")
+        .equals("transactions", 1)
+        .equals("payments.cash", 150_000)
+        .has_count("shifts", 1)
+        .equals("shifts.0.id", afternoon.id)
+        .missing("total")
+        .missing("earnings")
+        .missing("stock_notes")
+        .missing("negative_stock");
+
+    Ok(())
+}
+
+async fn jeruk() -> laravel::Result<Product> {
+    create!(Product::factory() {
+        price: 19_500_u32,
+        stock: 10_000,
+        avg_cost: 15_000_u32,
+    })
+    .await
+}
+
+async fn sell(
+    cashier: &User,
+    shift: &Shift,
+    payment_method: PaymentMethod,
+    items: &[(&Product, u32)],
+) -> laravel::Result<Sale> {
+    const PLENTY_OF_CASH: u32 = 1_000_000;
+    let lines: Vec<SaleLine> = items
+        .iter()
+        .map(|(product, quantity)| SaleLine {
+            product_id: product.id,
+            quantity: *quantity,
+        })
+        .collect();
+
+    actions::sales::record(cashier, shift, &lines, payment_method, Some(PLENTY_OF_CASH)).await
+}
+
+fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {
+    civil::date(2026, 12, day)
+        .at(hour, minute, 0, 0)
+        .in_tz(STORE_TIMEZONE)
+        .expect("the store's timezone should exist")
+}

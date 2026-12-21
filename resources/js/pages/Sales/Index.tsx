@@ -37,22 +37,23 @@ export default function SalesIndex({ sales, date }: Props) {
             {sales.length === 0 ? (
                 <p className="mt-10 text-ink/60">Belum ada transaksi.</p>
             ) : (
-                <table className="mt-8 w-full text-left text-sm">
-                    <thead className="border-b border-ink/15 text-ink/60">
-                        <tr>
-                            <th className="py-2 pr-4 font-medium">Nomor struk</th>
-                            <th className="py-2 pr-4 font-medium">Waktu</th>
-                            <th className="py-2 pr-4 font-medium">Bayar</th>
-                            <th className="py-2 pr-4 text-right font-medium">Total</th>
-                            <th className="py-2" />
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {sales.map((sale) => (
-                            <SaleRow key={sale.id} sale={sale} />
-                        ))}
-                    </tbody>
-                </table>
+                <div className="mt-8 overflow-x-auto">
+                    <table className="w-full text-left text-sm whitespace-nowrap">
+                        <thead className="border-b border-ink/15 text-ink/60">
+                            <tr>
+                                <th className="py-2 pr-4 font-medium">Nomor struk</th>
+                                <th className="py-2 pr-4 text-right font-medium">Total</th>
+                                <th className="py-2 pr-4 font-medium">Bayar</th>
+                                <th className="py-2 font-medium">Waktu</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {sales.map((sale) => (
+                                <SaleRow key={sale.id} sale={sale} />
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </AppLayout>
     );
@@ -64,19 +65,16 @@ function SaleRow({ sale }: { sale: Sale }) {
     return (
         <tr className={`border-b border-ink/10 tabular-nums ${isVoided ? 'text-ink/45' : ''}`}>
             <td className="py-3 pr-4">
-                <span className="font-medium">{sale.number}</span>
+                <Link href={`/sales/${sale.id}`} className="font-medium text-pine hover:underline">
+                    {sale.number}
+                </Link>
                 {isVoided && (
                     <span className="ml-2 rounded-full bg-brick/10 px-2 py-0.5 text-xs text-brick">Dibatalkan</span>
                 )}
             </td>
-            <td className="py-3 pr-4">{formatStoreTime(sale.created_at)}</td>
-            <td className="py-3 pr-4">{PAYMENT_LABELS[sale.payment_method]}</td>
             <td className={`py-3 pr-4 text-right ${isVoided ? 'line-through' : ''}`}>{formatRupiah(sale.total)}</td>
-            <td className="py-3 text-right">
-                <Link href={`/sales/${sale.id}`} className="font-medium text-pine hover:underline">
-                    Struk
-                </Link>
-            </td>
+            <td className="py-3 pr-4">{PAYMENT_LABELS[sale.payment_method]}</td>
+            <td className="py-3">{formatStoreTime(sale.created_at)}</td>
         </tr>
     );
 }

@@ -24,7 +24,9 @@ export function quantityUnit(product: ProductOption | undefined): string {
 }
 
 export function formatRupiah(amount: number): string {
-    return `Rp${numberFormat.format(amount)}`;
+    const sign = amount < 0 ? '−' : '';
+
+    return `${sign}Rp${numberFormat.format(Math.abs(amount))}`;
 }
 
 export function formatKg(gram: number): string {

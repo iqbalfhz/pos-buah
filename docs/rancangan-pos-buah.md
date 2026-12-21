@@ -150,6 +150,8 @@ Diperbarui 18 Desember 2026. Disetujui. Uang disimpan sebagai bilangan bulat rup
 
 Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
 
+Diputuskan 21 Desember 2026: lembur dihitung dari 22.00 sampai shift ditutup. Kasir Shift 1 yang lanjut ke Shift 2 tidak dihitung lembur. Shift yang belum dihitung tidak punya lama lembur, karena jam tutupnya mengikuti shift berikutnya.
+
 Diputuskan 20 Desember 2026:
 - Semua jam shift memakai WIB (Asia/Jakarta).
 - Karyawan wajib membuka shift setelah login. Pemilik hanya membuka shift saat menjadi kasir.
@@ -225,7 +227,7 @@ Hanya satu baris.
 2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
 3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan, senilai modal saat dijual. Modal rata-rata tidak berubah.
 4. Perubahan harga tidak mengubah transaksi lama.
-5. Transaksi yang dibatalkan tidak dihitung di laporan.
+5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - modal buah terjual - buah terbuang.
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
 7. Modal rata-rata diperbarui setiap stok masuk dan packing: (modal lama x stok lama + nilai masuk) / stok baru, dibulatkan ke rupiah terdekat. Kalau stok lama 0 atau minus, modal baru = harga yang masuk saja. Buah terbuang menurunkan stok tanpa mengubah modal rata-rata.
 8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.
@@ -249,6 +251,12 @@ Diperbarui 18 Desember 2026. Disetujui.
 | 11. Keamanan dan backup | Semua celah ditutup, backup berhasil dipulihkan |
 
 Diputuskan 20 Desember 2026: halaman Pengaturan (nama usaha dan lebar struk) dibuat sebagai langkah kecil setelah langkah 9. Sampai saat itu, struk memakai nama dari `APP_NAME` dan kertas 58 mm.
+
+Diputuskan 21 Desember 2026, untuk laporan (langkah 9):
+- Karyawan hanya melihat penjualannya sendiri hari ini, tanpa modal dan laba.
+- Pemilik memilih hari, minggu (Senin sampai Minggu), atau bulan kalender. Minggu dan bulan menampilkan ringkasan dan tabel per hari.
+- Laporan hari menampilkan catatan stok (masuk, terbuang, packing).
+- Peringatan transaksi offline yang hitungannya berbeda dibuat bersama langkah 10.
 
 ## 8. Risiko
 
