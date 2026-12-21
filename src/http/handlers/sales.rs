@@ -1,10 +1,22 @@
+pub mod voids;
+
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::time::civil::Date;
+use serde::Serialize;
 
 use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
-use crate::models::{PaymentMethod, Product, Sale, SaleItem, SalePolicy, Shift, User};
+use crate::models::{
+    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SalePolicy, Shift, StockMovement, User,
+    store_now,
+};
+
+#[laravel::query]
+pub struct SaleFilters {
+    date: Option<Date>,
+}
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -22,6 +34,33 @@ pub struct NewSaleItem {
     product_id: u64,
     #[validate(required, min_value(1))]
     quantity: u32,
+}
+
+/// Who voided a sale and why, as recorded with the stock it returned.
+#[derive(Serialize)]
+struct Voiding {
+    by: String,
+    reason: Option<String>,
+}
+
+/// Pemilik browse sales by store day. Karyawan see the sales of their open shift.
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Query(filters): Query<SaleFilters>,
+) -> laravel::Result<Page> {
+    if !user.is_pemilik() {
+        let sales = sales_in_open_shift(&user).await?;
+
+        return Ok(inertia::render("Sales/Index", props! { sales, date => None::<Date> }));
+    }
+
+    let date = match filters.date {
+        Some(date) => date,
+        None => store_now()?.date(),
+    };
+    let sales = sales_on(date).await?;
+
+    Ok(inertia::render("Sales/Index", props! { sales, date }))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -69,11 +108,53 @@ pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page
         .await?;
     let items_total: u64 = items.iter().map(|item| u64::from(item.subtotal)).sum();
     let cashier = User::find_or_fail(sale.user_id).await?.name;
+    let voiding = voiding_of(&sale).await?;
+    let can_void = sale.voided_at.is_none() && user.can(SalePolicy::void, &sale).await?;
 
     Ok(inertia::render(
         "Sales/Show",
-        props! { sale, items, items_total, cashier },
+        props! { sale, items, items_total, cashier, voiding, can_void },
     ))
+}
+
+async fn sales_in_open_shift(user: &User) -> laravel::Result<Vec<Sale>> {
+    let Some(shift) = Shift::open_for(user).await? else {
+        return Ok(Vec::new());
+    };
+
+    Sale::query()
+        .filter(Sale::shift_id.eq(shift.id))
+        .latest(Sale::id)
+        .get()
+        .await
+}
+
+async fn sales_on(date: Date) -> laravel::Result<Vec<Sale>> {
+    let start = date.in_tz(STORE_TIMEZONE)?.timestamp();
+    let end = date.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
+
+    Sale::query()
+        .filter(Sale::created_at.ge(start))
+        .filter(Sale::created_at.lt(end))
+        .latest(Sale::id)
+        .get()
+        .await
+}
+
+async fn voiding_of(sale: &Sale) -> laravel::Result<Option<Voiding>> {
+    let returned = StockMovement::query()
+        .filter(StockMovement::sale_id.eq(sale.id))
+        .filter(StockMovement::kind.eq(MovementKind::Batal))
+        .first()
+        .await?;
+    let Some(returned) = returned else {
+        return Ok(None);
+    };
+
+    Ok(Some(Voiding {
+        by: User::find_or_fail(returned.user_id).await?.name,
+        reason: returned.note,
+    }))
 }
 
 fn open_a_shift_first() -> Redirect {

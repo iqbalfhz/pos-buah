@@ -15,6 +15,7 @@ interface Props {
 export default function AppLayout({ title, wide = false, children }: Props) {
     const { props, url } = usePage<SharedProps>();
     const { name, status, user, shift } = props;
+    const isCashierScreen = url.startsWith('/sales/create');
 
     return (
         <>
@@ -28,8 +29,11 @@ export default function AppLayout({ title, wide = false, children }: Props) {
                         <NavLink href="/" isCurrent={url === '/'}>
                             Beranda
                         </NavLink>
-                        <NavLink href="/sales/create" isCurrent={url.startsWith('/sales')}>
+                        <NavLink href="/sales/create" isCurrent={isCashierScreen}>
                             Kasir
+                        </NavLink>
+                        <NavLink href="/sales" isCurrent={url.startsWith('/sales') && !isCashierScreen}>
+                            Riwayat
                         </NavLink>
                         <NavLink href="/stock-entries/create" isCurrent={url.startsWith('/stock-entries')}>
                             Stok masuk

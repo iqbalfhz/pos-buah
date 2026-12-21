@@ -10,6 +10,7 @@ pub enum MovementKind {
     Terbuang,
     Packing,
     Terjual,
+    Batal,
 }
 
 /// One change to a product's stock. `quantity` and `cost` share a sign: plus adds stock and its

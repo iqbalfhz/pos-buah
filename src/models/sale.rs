@@ -4,7 +4,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{SellBy, User};
+use crate::models::{SellBy, Shift, User};
 
 const TOTAL_ROUNDING: u64 = 500;
 
@@ -44,7 +44,9 @@ pub struct SaleItem {
     pub product_name: String,
     pub sell_by: SellBy,
     pub price: u32,
-    /// The product's average cost per kg or paket at the time of sale.
+    /// The product's average cost per kg or paket at the time of sale. Karyawan open receipts, so
+    /// it never reaches the browser.
+    #[serde(skip)]
     pub cost: u32,
     pub quantity: u32,
     pub subtotal: u32,
@@ -56,6 +58,17 @@ pub struct SalePolicy;
 impl SalePolicy {
     pub fn view(user: &User, sale: &Sale) -> bool {
         user.id == sale.user_id || user.is_pemilik()
+    }
+
+    /// Karyawan void sales only while that shift is still open, so its drawer count stays right.
+    pub async fn void(user: &User, sale: &Sale) -> laravel::Result<bool> {
+        if user.is_pemilik() {
+            return Ok(true);
+        }
+
+        let open_shift = Shift::open_for(user).await?;
+
+        Ok(open_shift.is_some_and(|shift| shift.id == sale.shift_id))
     }
 }
 

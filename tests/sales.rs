@@ -1,5 +1,9 @@
-use app::models::{MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, StockMovement, User, round_total};
+use app::actions;
+use app::models::{
+    MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, ShiftKind, StockMovement, User, round_total,
+};
 use laravel::model::create;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 use serde_json::Value;
@@ -243,6 +247,7 @@ async fn receipts_are_for_their_cashier_and_pemilik(app: Application) -> laravel
         .equals("sale.number", sale.number.as_str())
         .equals("cashier", kasir.name.as_str())
         .has_count("items", 1)
+        .missing("items.0.cost")
         .equals("items_total", 24_375)
         .equals("sale.total", 24_500);
 
@@ -253,6 +258,209 @@ async fn receipts_are_for_their_cashier_and_pemilik(app: Application) -> laravel
     app.get(&receipt).acting_as(&other).await.assert_forbidden();
 
     Ok(())
+}
+
+#[laravel::test]
+async fn voiding_a_sale_returns_its_stock_once(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = create!(Product::factory() {
+        stock: 10_000,
+        avg_cost: 20_000_u32,
+    })
+    .await?;
+    let parsel = create!(Product::factory().paket() {
+        stock: 1,
+        avg_cost: 40_000_u32,
+    })
+    .await?;
+    let sale = sell(&app, &kasir, qris(&[(&jeruk, 1_500), (&parsel, 3), (&jeruk, 500)])).await?;
+
+    void(&app, &kasir, &sale, "Salah buah")
+        .await
+        .assert_redirect_to(format!("/sales/{}", sale.id));
+    void(&app, &kasir, &sale, "Salah lagi")
+        .await
+        .assert_invalid(&["reason"]);
+
+    assert!(Sale::find_or_fail(sale.id).await?.voided_at.is_some());
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 10_000);
+    assert_eq!(Product::find_or_fail(parsel.id).await?.stock, 1);
+
+    let returned: Vec<StockMovement> = movements()
+        .await?
+        .into_iter()
+        .filter(|movement| movement.kind == MovementKind::Batal)
+        .collect();
+    let changes: Vec<(i64, i64)> = returned
+        .iter()
+        .map(|movement| (movement.quantity, movement.cost))
+        .collect();
+    assert_eq!(changes, [(1_500, 30_000), (3, 120_000), (500, 10_000)]);
+    assert!(returned.iter().all(|movement| movement.sale_id == Some(sale.id)));
+    assert!(
+        returned
+            .iter()
+            .all(|movement| movement.note.as_deref() == Some("Salah buah"))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn voiding_needs_a_reason(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let sale = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
+
+    void(&app, &kasir, &sale, "  ").await.assert_invalid(&["reason"]);
+
+    assert!(Sale::find_or_fail(sale.id).await?.voided_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn karyawan_void_only_sales_of_their_open_shift(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let sale = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
+    let confirmation = format!("/sales/{}/voids/create", sale.id);
+
+    app.get(&confirmation)
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .component("Sales/Voids/Create")
+        .equals("sale.id", sale.id);
+
+    let other = User::factory().on_shift().create().await?;
+    app.get(&confirmation).acting_as(&other).await.assert_forbidden();
+    void(&app, &other, &sale, "Salah buah").await.assert_forbidden();
+
+    let mut shift = Shift::find_or_fail(sale.shift_id).await?;
+    actions::shifts::close(&mut shift, None).await?;
+    create!(Shift {
+        user_id: kasir.id,
+        kind: ShiftKind::Shift2,
+        opening_cash: 0,
+        opened_at: laravel::now(),
+    })
+    .await?;
+    app.get(format!("/sales/{}", sale.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("can_void", false);
+    void(&app, &kasir, &sale, "Salah buah").await.assert_forbidden();
+
+    let pemilik = User::factory().pemilik().create().await?;
+    void(&app, &pemilik, &sale, "Salah buah")
+        .await
+        .assert_redirect_to(format!("/sales/{}", sale.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn voided_cash_leaves_the_drawer(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = create!(Product::factory().paket() { price: 75_000_u32 }).await?;
+    let sale = sell(
+        &app,
+        &kasir,
+        json!({
+            "payment_method": "cash",
+            "paid_amount": 100_000,
+            "items": [{ "product_id": parsel.id, "quantity": 1 }],
+        }),
+    )
+    .await?;
+    let shift = Shift::find_or_fail(sale.shift_id).await?;
+    let cash_with_sale = shift.expected_cash().await?;
+
+    void(&app, &kasir, &sale, "Salah buah").await;
+
+    assert_eq!(shift.expected_cash().await?, cash_with_sale - 75_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn voided_receipts_say_who_and_why(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let sale = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
+    let receipt = format!("/sales/{}", sale.id);
+
+    app.get(&receipt)
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("voiding", Value::Null)
+        .equals("can_void", true);
+
+    void(&app, &pemilik, &sale, "Salah buah").await;
+
+    app.get(&receipt)
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("voiding.by", pemilik.name.as_str())
+        .equals("voiding.reason", "Salah buah")
+        .equals("can_void", false);
+    app.get(format!("{receipt}/voids/create"))
+        .acting_as(&kasir)
+        .await
+        .assert_redirect_to(&receipt);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn history_shows_a_shift_to_karyawan_and_a_day_to_pemilik(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let other = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+
+    app.travel_to(store_time(20, 23, 59));
+    let last_night = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
+    app.travel_to(store_time(21, 0, 30));
+    let today = sell(&app, &other, qris(&[(&parsel, 1)])).await?;
+
+    // Karyawan can't pick a day...
+    app.get("/sales?date=2026-12-21")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .component("Sales/Index")
+        .has_count("sales", 1)
+        .equals("sales.0.id", last_night.id);
+
+    app.get("/sales")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("date", "2026-12-21")
+        .has_count("sales", 1)
+        .equals("sales.0.id", today.id);
+
+    app.get("/sales?date=2026-12-20")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("sales", 1)
+        .equals("sales.0.id", last_night.id);
+
+    Ok(())
+}
+
+async fn void(app: &Application, user: &User, sale: &Sale, reason: &str) -> TestResponse {
+    app.post(format!("/sales/{}/voids", sale.id))
+        .acting_as(user)
+        .json(json!({ "reason": reason }))
+        .await
 }
 
 async fn sell(app: &Application, cashier: &User, sale: Value) -> laravel::Result<Sale> {

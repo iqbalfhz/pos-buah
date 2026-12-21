@@ -174,6 +174,8 @@ Diputuskan 20 Desember 2026:
 
 Diputuskan 20 Desember 2026: saat online, nomor struk dibuat server (urutan harian per hari WIB, transaksi batal tetap dihitung). Saat offline (langkah 10), PC kasir melanjutkan dari nomor terakhir server.
 
+Diputuskan 21 Desember 2026: karyawan hanya bisa membatalkan transaksinya sendiri selama shift-nya masih terbuka. Pemilik bisa membatalkan semua transaksi, dan selisih laci shift yang sudah ditutup ikut berubah. Alasan pembatalan wajib diisi, lalu tampil di struk bersama nama yang membatalkan dan waktunya.
+
 ### sale_items
 
 | Kolom | Keterangan |
@@ -200,7 +202,7 @@ Diputuskan 20 Desember 2026: saat online, nomor struk dibuat server (urutan hari
 | quantity | Gram atau jumlah, plus atau minus |
 | cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah |
 | supplier_name | Nama pemasok. Hanya untuk `masuk` |
-| note | Contoh: busuk, rusak, susut |
+| note | `terbuang`: busuk, rusak, atau susut. `batal`: alasan pembatalan |
 | created_at | |
 
 Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi.
@@ -221,7 +223,7 @@ Hanya satu baris.
 1. Harga dan total dihitung di server. Angka dari browser tidak dipercaya.
    Pengecualian saat offline: browser menghitung total memakai daftar harga terakhir yang tersimpan (termasuk grosir dan pembulatan). Saat online lagi, server menghitung ulang. Kalau berbeda, transaksi tetap disimpan apa adanya, tapi ditandai untuk dicek pemilik.
 2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
-3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan.
+3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan, senilai modal saat dijual. Modal rata-rata tidak berubah.
 4. Perubahan harga tidak mengubah transaksi lama.
 5. Transaksi yang dibatalkan tidak dihitung di laporan.
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.

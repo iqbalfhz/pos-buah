@@ -60,7 +60,14 @@ export type Sale = {
     payment_method: PaymentMethod;
     paid_amount: number;
     change_amount: number;
+    voided_at: string | null;
     created_at: string;
+};
+
+/** Who voided a sale and why. */
+export type Voiding = {
+    by: string;
+    reason: string;
 };
 
 export type SaleItem = {

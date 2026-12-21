@@ -62,6 +62,32 @@ pub async fn record(
     .await
 }
 
+/// Puts back the stock a sale took, at the value it left with. A sale can only be voided once.
+pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut sale = Sale::query().lock_for_update().find_or_fail(sale.id).await?;
+        if sale.voided_at.is_some() {
+            invalid!(reason => "Transaksi ini sudah dibatalkan.");
+        }
+        update!(sale {
+            voided_at: laravel::now()
+        })
+        .await?;
+
+        let sold = StockMovement::query()
+            .filter(StockMovement::sale_id.eq(sale.id))
+            .order_by(StockMovement::id)
+            .get()
+            .await?;
+        for movement in &sold {
+            return_stock(user, movement, reason).await?;
+        }
+
+        Ok(())
+    })
+    .await
+}
+
 async fn price_lines(lines: &[SaleLine]) -> laravel::Result<Vec<PricedLine>> {
     let quantities = quantities_by_product(lines);
     let mut priced = Vec::with_capacity(lines.len());
@@ -160,6 +186,24 @@ async fn record_line(user: &User, sale: &Sale, line: &PricedLine) -> laravel::Re
 
     let product = Product::query().filter(Product::id.eq(line.product_id));
     update!(product { stock -= i64::from(line.quantity) }).await?;
+
+    Ok(())
+}
+
+async fn return_stock(user: &User, sold: &StockMovement, reason: &str) -> laravel::Result<()> {
+    create!(StockMovement {
+        product_id: sold.product_id,
+        user_id: user.id,
+        sale_id: sold.sale_id,
+        kind: MovementKind::Batal,
+        quantity: -sold.quantity,
+        cost: -sold.cost,
+        note: reason,
+    })
+    .await?;
+
+    let product = Product::query().filter(Product::id.eq(sold.product_id));
+    update!(product { stock -= sold.quantity }).await?;
 
     Ok(())
 }

@@ -5,16 +5,18 @@ import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatRounding, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Sale, SaleItem, SharedProps } from '@/types';
+import type { Sale, SaleItem, SharedProps, Voiding } from '@/types';
 
 interface Props {
     sale: Sale;
     items: SaleItem[];
     items_total: number;
     cashier: string;
+    voiding: Voiding | null;
+    can_void: boolean;
 }
 
-export default function SalesShow({ sale, items, items_total, cashier }: Props) {
+export default function SalesShow({ sale, items, items_total, cashier, voiding, can_void }: Props) {
     const { props, flash } = usePage<SharedProps>();
     const shouldPrint = flash.print === true;
 
@@ -35,6 +37,8 @@ export default function SalesShow({ sale, items, items_total, cashier }: Props) 
                         <p>{formatStoreTime(sale.created_at)}</p>
                         <p>Kasir: {cashier}</p>
                     </header>
+
+                    {voiding && sale.voided_at && <VoidMark voiding={voiding} voidedAt={sale.voided_at} />}
 
                     <ul className="mt-2 border-y border-dashed border-black/60 py-1.5">
                         {items.map((item) => (
@@ -79,9 +83,29 @@ export default function SalesShow({ sale, items, items_total, cashier }: Props) 
                     >
                         Cetak ulang
                     </button>
+                    {can_void && (
+                        <Link
+                            href={`/sales/${sale.id}/voids/create`}
+                            className="rounded-full px-6 py-3 font-medium text-brick hover:bg-brick/10"
+                        >
+                            Batalkan transaksi
+                        </Link>
+                    )}
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+function VoidMark({ voiding, voidedAt }: { voiding: Voiding; voidedAt: string }) {
+    return (
+        <div className="mt-2 border border-black p-1.5 text-center">
+            <p className="text-[13px] font-semibold">DIBATALKAN</p>
+            <p>
+                {formatStoreTime(voidedAt)} oleh {voiding.by}
+            </p>
+            <p className="break-words">Alasan: {voiding.reason}</p>
+        </div>
     );
 }
 
