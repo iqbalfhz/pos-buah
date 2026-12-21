@@ -1,16 +1,35 @@
-import { Form } from '@inertiajs/react';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { Form, router, usePage } from '@inertiajs/react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import RadioPills from '@/components/RadioPills';
+import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
+import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
 import { formatQuantity, formatRupiah, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
-import { formatRounding, PAYMENT_LABELS } from '@/lib/sales';
-import type { CashierProduct, PaymentMethod } from '@/types';
+import { CASHIER_SCREEN, formatRounding, PAYMENT_LABELS } from '@/lib/sales';
+import type {
+    CashierProduct,
+    CurrentShift,
+    LastReceipt,
+    OfflineSale,
+    PaperWidth,
+    PaymentMethod,
+    SharedProps,
+} from '@/types';
+
+/** With a bad connection a request can hang for minutes, so the sale is kept on this PC instead. */
+const SAVE_TIMEOUT_MS = 10_000;
+/** The largest total the server can store. */
+const MAX_TOTAL = 2 ** 32 - 1;
 
 interface Props {
     products: CashierProduct[];
+    paper_width: PaperWidth;
+    /** Proves to the server which shift made an offline sale. */
+    shift_pass: string;
+    last_receipt: LastReceipt;
 }
 
 interface Line {
@@ -24,7 +43,39 @@ const PAYMENT_OPTIONS = (['cash', 'qris', 'transfer'] as const).map((value) => (
     label: PAYMENT_LABELS[value],
 }));
 
-export default function SalesCreate({ products }: Props) {
+export default function SalesCreate(props: Props) {
+    const [offlineSale, setOfflineSale] = useState<OfflineSale | null>(null);
+
+    // "Transaksi baru" opens a copy kept since the last receipt, so ask for the prices of right now.
+    useEffect(() => {
+        router.reload({ only: ['products', 'last_receipt'], onNetworkError: () => false });
+    }, []);
+
+    return (
+        <AppLayout title="Kasir" wide>
+            {offlineSale ? (
+                <OfflineReceipt
+                    sale={offlineSale}
+                    paperWidth={props.paper_width}
+                    onNewSale={() => setOfflineSale(null)}
+                />
+            ) : (
+                <Cashier {...props} onSoldOffline={setOfflineSale} />
+            )}
+        </AppLayout>
+    );
+}
+
+interface CashierProps extends Props {
+    onSoldOffline: (sale: OfflineSale) => void;
+}
+
+function Cashier({ products, shift_pass, last_receipt, onSoldOffline }: CashierProps) {
+    const { user, shift } = usePage<SharedProps>().props;
+    const isSending = useOfflineSales().some((sale) => sale.rejection === null);
+    const [uuid] = useState(() => crypto.randomUUID());
+    const [offlineError, setOfflineError] = useState<string>();
+    const saveTimer = useRef<number>(undefined);
     const [search, setSearch] = useState('');
     const [lines, setLines] = useState<Line[]>([]);
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -63,114 +114,222 @@ export default function SalesCreate({ products }: Props) {
         }
     }
 
+    /** Keeps the sale on this PC. If the server did save it but its answer got lost, the uuid stops a double sale. */
+    async function sellOffline() {
+        const problem = offlineProblem(shift, cart.total);
+        if (problem !== null) {
+            setOfflineError(problem);
+            return;
+        }
+
+        const paid = paymentMethod === 'cash' ? Number(paidAmount) : cart.total;
+        const draft = {
+            uuid,
+            shift_pass,
+            created_at: new Date().toISOString(),
+            cashier: user?.name ?? '',
+            payment_method: paymentMethod,
+            paid_amount: paid,
+            change_amount: paid - cart.total,
+            total: cart.total,
+            items: lines.map(({ key, product, quantity }, index) => ({
+                id: key,
+                product_id: product.id,
+                product_name: product.name,
+                sell_by: product.sell_by,
+                price: cart.lines[index].price,
+                quantity: Number(quantity),
+                subtotal: cart.lines[index].subtotal,
+            })),
+        };
+
+        try {
+            onSoldOffline(await saveOfflineSale(draft, last_receipt));
+        } catch {
+            setOfflineError('Transaksi belum tersimpan, karena penyimpanan di PC ini bermasalah. Coba lagi.');
+        }
+    }
+
     return (
-        <AppLayout title="Kasir" wide>
-            <div className="grid items-start gap-10 lg:grid-cols-[1fr_28rem]">
-                <section>
-                    <h1 className="font-serif text-4xl">Kasir</h1>
-                    <input
-                        ref={searchInput}
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        onKeyDown={addFirstMatch}
-                        placeholder="Cari buah atau paket, Enter untuk menambah"
-                        aria-label="Cari produk"
-                        className="mt-6 w-full rounded-md bg-ink/[0.06] px-4 py-3 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
-                        autoFocus
-                    />
+        <div className="grid items-start gap-10 lg:grid-cols-[1fr_28rem]">
+            <section>
+                <h1 className="font-serif text-4xl">Kasir</h1>
+                <input
+                    ref={searchInput}
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    onKeyDown={addFirstMatch}
+                    placeholder="Cari buah atau paket, Enter untuk menambah"
+                    aria-label="Cari produk"
+                    className="mt-6 w-full rounded-md bg-ink/[0.06] px-4 py-3 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
+                    autoFocus
+                />
 
-                    {matches.length === 0 ? (
-                        <p className="mt-6 text-ink/60">Tidak ada produk aktif bernama "{search.trim()}".</p>
-                    ) : (
-                        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                            {matches.map((product) => (
-                                <li key={product.id}>
-                                    <button
-                                        type="button"
-                                        onClick={() => addLine(product)}
-                                        className="w-full rounded-md border border-ink/10 px-3 py-3 text-left transition-colors hover:border-pine/40 hover:bg-pine/5"
-                                    >
-                                        <span className="block font-medium">{product.name}</span>
-                                        <span className="text-sm text-ink/60 tabular-nums">
-                                            {formatRupiah(product.price)}/{PRICE_UNITS[product.sell_by]}
-                                        </span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
+                {matches.length === 0 ? (
+                    <p className="mt-6 text-ink/60">Tidak ada produk aktif bernama "{search.trim()}".</p>
+                ) : (
+                    <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {matches.map((product) => (
+                            <li key={product.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => addLine(product)}
+                                    className="w-full rounded-md border border-ink/10 px-3 py-3 text-left transition-colors hover:border-pine/40 hover:bg-pine/5"
+                                >
+                                    <span className="block font-medium">{product.name}</span>
+                                    <span className="text-sm text-ink/60 tabular-nums">
+                                        {formatRupiah(product.price)}/{PRICE_UNITS[product.sell_by]}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
 
-                <Form
-                    action="/sales"
-                    method="post"
-                    className="rounded-lg bg-white/60 p-6 ring-1 ring-ink/10 lg:sticky lg:top-6"
-                >
-                    {({ errors, processing }) => (
-                        <>
-                            <h2 className="font-serif text-2xl">Belanjaan</h2>
-                            {errors.items && <p className="mt-2 text-sm text-brick">{errors.items}</p>}
+            <Form
+                action="/sales"
+                method="post"
+                className="rounded-lg bg-white/60 p-6 ring-1 ring-ink/10 lg:sticky lg:top-6"
+                invalidateCacheTags={CASHIER_SCREEN}
+                onBefore={() => {
+                    // Sales already waiting go first, so receipt numbers stay in order.
+                    if (isSending) {
+                        void sellOffline();
+                    }
 
-                            {lines.length === 0 ? (
-                                <p className="mt-4 text-sm text-ink/60">Pilih buah atau paket di sebelah kiri.</p>
-                            ) : (
-                                <ul className="mt-2">
-                                    {lines.map((line, index) => (
-                                        <CartRow
-                                            key={line.key}
-                                            line={line}
-                                            index={index}
-                                            priced={cart.lines[index]}
-                                            errors={[
-                                                errors[`items.${index}.product_id`],
-                                                errors[`items.${index}.quantity`],
-                                            ]}
-                                            onQuantityChange={(quantity) => setQuantity(line.key, quantity)}
-                                            onQuantityKeyDown={returnToSearch}
-                                            onRemove={() => removeLine(line.key)}
-                                        />
-                                    ))}
-                                </ul>
+                    return !isSending;
+                }}
+                onCancelToken={({ cancel }) => {
+                    saveTimer.current = window.setTimeout(cancel, SAVE_TIMEOUT_MS);
+                }}
+                onFinish={() => window.clearTimeout(saveTimer.current)}
+                onCancel={() => void sellOffline()}
+                onNetworkError={() => {
+                    void sellOffline();
+
+                    return false;
+                }}
+            >
+                {({ errors, processing }) => (
+                    <>
+                        <input type="hidden" name="uuid" value={uuid} />
+                        <h2 className="font-serif text-2xl">Belanjaan</h2>
+                        {errors.items && <p className="mt-2 text-sm text-brick">{errors.items}</p>}
+
+                        {lines.length === 0 ? (
+                            <p className="mt-4 text-sm text-ink/60">Pilih buah atau paket di sebelah kiri.</p>
+                        ) : (
+                            <ul className="mt-2">
+                                {lines.map((line, index) => (
+                                    <CartRow
+                                        key={line.key}
+                                        line={line}
+                                        index={index}
+                                        priced={cart.lines[index]}
+                                        errors={[
+                                            errors[`items.${index}.product_id`],
+                                            errors[`items.${index}.quantity`],
+                                        ]}
+                                        onQuantityChange={(quantity) => setQuantity(line.key, quantity)}
+                                        onQuantityKeyDown={returnToSearch}
+                                        onRemove={() => removeLine(line.key)}
+                                    />
+                                ))}
+                            </ul>
+                        )}
+
+                        <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-1 text-sm tabular-nums">
+                            <dt className="text-ink/60">Jumlah</dt>
+                            <dd className="text-right">{formatRupiah(cart.itemsTotal)}</dd>
+                            <dt className="text-ink/60">Pembulatan</dt>
+                            <dd className="text-right">{formatRounding(cart.total - cart.itemsTotal)}</dd>
+                            <dt className="self-end pt-2 font-medium">Total</dt>
+                            <dd className="pt-2 text-right font-serif text-4xl">{formatRupiah(cart.total)}</dd>
+                        </dl>
+
+                        <div className="mt-6 flex flex-col gap-4">
+                            <RadioPills
+                                legend="Bayar dengan"
+                                name="payment_method"
+                                options={PAYMENT_OPTIONS}
+                                value={paymentMethod}
+                                onChange={setPaymentMethod}
+                                error={errors.payment_method}
+                            />
+
+                            {paymentMethod === 'cash' && (
+                                <CashPayment
+                                    total={cart.total}
+                                    paidAmount={paidAmount}
+                                    onChange={setPaidAmount}
+                                    error={errors.paid_amount}
+                                />
                             )}
 
-                            <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-1 text-sm tabular-nums">
-                                <dt className="text-ink/60">Jumlah</dt>
-                                <dd className="text-right">{formatRupiah(cart.itemsTotal)}</dd>
-                                <dt className="text-ink/60">Pembulatan</dt>
-                                <dd className="text-right">{formatRounding(cart.total - cart.itemsTotal)}</dd>
-                                <dt className="self-end pt-2 font-medium">Total</dt>
-                                <dd className="pt-2 text-right font-serif text-4xl">{formatRupiah(cart.total)}</dd>
-                            </dl>
+                            {offlineError && <p className="text-sm text-brick">{offlineError}</p>}
+                            <SubmitButton processing={processing} disabled={lines.length === 0}>
+                                Simpan dan cetak struk
+                            </SubmitButton>
+                        </div>
+                    </>
+                )}
+            </Form>
+        </div>
+    );
+}
 
-                            <div className="mt-6 flex flex-col gap-4">
-                                <RadioPills
-                                    legend="Bayar dengan"
-                                    name="payment_method"
-                                    options={PAYMENT_OPTIONS}
-                                    value={paymentMethod}
-                                    onChange={setPaymentMethod}
-                                    error={errors.payment_method}
-                                />
+/** Why this sale can't be kept on the PC, or `null` when it can. */
+function offlineProblem(shift: CurrentShift | null, total: number): string | null {
+    if (shift?.ends_at && Date.now() >= Date.parse(shift.ends_at)) {
+        return 'Shift 1 sudah selesai jam 15.00. Sambungkan internet untuk membuka Shift 2.';
+    }
 
-                                {paymentMethod === 'cash' && (
-                                    <CashPayment
-                                        total={cart.total}
-                                        paidAmount={paidAmount}
-                                        onChange={setPaidAmount}
-                                        error={errors.paid_amount}
-                                    />
-                                )}
+    return total > MAX_TOTAL ? 'Jumlahnya terlalu besar. Periksa lagi angkanya.' : null;
+}
 
-                                <SubmitButton processing={processing} disabled={lines.length === 0}>
-                                    Simpan dan cetak struk
-                                </SubmitButton>
-                            </div>
-                        </>
-                    )}
-                </Form>
+interface OfflineReceiptProps {
+    sale: OfflineSale;
+    paperWidth: PaperWidth;
+    onNewSale: () => void;
+}
+
+function OfflineReceipt({ sale, paperWidth, onNewSale }: OfflineReceiptProps) {
+    useEffect(() => window.print(), []);
+
+    return (
+        <div className="flex flex-wrap items-start gap-10">
+            <Receipt
+                sale={sale}
+                items={sale.items}
+                itemsTotal={sale.items.reduce((sum, item) => sum + item.subtotal, 0)}
+                cashier={sale.cashier}
+                paperWidth={paperWidth}
+            />
+
+            <div className="flex flex-col items-start gap-3 print:hidden">
+                <button
+                    type="button"
+                    onClick={onNewSale}
+                    className="rounded-full bg-pine px-6 py-3 font-medium text-paper transition-colors hover:bg-pine/90"
+                    autoFocus
+                >
+                    Transaksi baru
+                </button>
+                <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="rounded-full px-6 py-3 font-medium text-pine hover:bg-pine/10"
+                >
+                    Cetak ulang
+                </button>
+                <p className="max-w-xs text-sm text-ink/60">
+                    Transaksi ini tersimpan di PC. Kalau perlu dibatalkan, tunggu sampai terkirim, lalu buka dari
+                    Riwayat.
+                </p>
             </div>
-        </AppLayout>
+        </div>
     );
 }
 
@@ -259,7 +418,7 @@ function CashPayment({ total, paidAmount, onChange, error }: CashPaymentProps) {
                     id="paid_amount"
                     type="number"
                     inputMode="numeric"
-                    min={0}
+                    min={total}
                     name="paid_amount"
                     value={paidAmount}
                     onChange={(event) => onChange(event.target.value)}

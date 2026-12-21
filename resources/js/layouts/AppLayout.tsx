@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import OfflineStatus from '@/components/OfflineStatus';
 import ShiftReminder from '@/components/ShiftReminder';
 import { SHIFT_LABELS } from '@/lib/shifts';
 import type { SharedProps } from '@/types';
@@ -92,6 +93,7 @@ export default function AppLayout({ title, wide = false, children }: Props) {
 
                 <main className={`mx-auto px-6 py-10 print:p-0 ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>
                     <div className="print:hidden">
+                        <OfflineStatus />
                         {shift && <ShiftReminder shift={shift} />}
                         {status && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
                     </div>

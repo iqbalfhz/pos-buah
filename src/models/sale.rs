@@ -1,6 +1,7 @@
 use laravel::Enum;
 use laravel::auth::policy;
 use laravel::model::model;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,9 @@ pub enum PaymentMethod {
 #[model]
 pub struct Sale {
     pub id: u64,
+    /// Made by the cashier's browser, so a sale that arrives twice is saved once. Older sales have none.
+    #[serde(skip)]
+    pub uuid: Option<Uuid>,
     pub number: String,
     pub shift_id: u64,
     pub user_id: u64,
@@ -30,6 +34,8 @@ pub struct Sale {
     pub is_offline: bool,
     #[default]
     pub needs_review: bool,
+    /// What the server's own prices made of an offline sale's total.
+    pub recalculated_total: Option<u32>,
     pub voided_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -69,6 +75,10 @@ impl SalePolicy {
         let open_shift = Shift::open_for(user).await?;
 
         Ok(open_shift.is_some_and(|shift| shift.id == sale.shift_id))
+    }
+
+    pub fn review(user: &User) -> bool {
+        user.is_pemilik()
     }
 }
 

@@ -1,0 +1,275 @@
+use app::actions;
+use app::models::{Product, STORE_TIMEZONE, Sale, SaleItem, Shift, ShiftKind, User};
+use laravel::model::{create, update};
+use laravel::str;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use laravel::time::{ZonedDateTime, civil};
+use serde_json::Value;
+
+#[laravel::test]
+async fn an_offline_sale_is_saved_as_printed(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(10, 0));
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let sale = offline_sale(&kasir, &jeruk, store_time(10, 30), 4).await?;
+
+    // Someone else is logged in by the time the connection is back...
+    app.travel_to(store_time(11, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    send(&app, &pemilik, &sale).await.assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert_eq!(saved.number, "21-12-26-1030-OFF-0004");
+    assert_eq!(saved.user_id, kasir.id);
+    assert_eq!(saved.created_at, store_time(10, 30).timestamp());
+    assert_eq!(
+        (saved.total, saved.paid_amount, saved.change_amount),
+        (24_500, 50_000, 25_500)
+    );
+    assert!(saved.is_offline);
+    assert!(!saved.needs_review);
+
+    let item = SaleItem::query().first_or_fail().await?;
+    assert_eq!((item.price, item.quantity, item.subtotal), (19_500, 1_250, 24_375));
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 8_750);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_sale_priced_differently_is_kept_but_flagged(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let mut jeruk = jeruk().await?;
+    let sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+    update!(jeruk {
+        price: 24_000_u32,
+        is_active: false,
+    })
+    .await?;
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert!(saved.needs_review);
+    assert_eq!((saved.total, saved.recalculated_total), (24_500, Some(30_000)));
+    assert_eq!(SaleItem::query().first_or_fail().await?.price, 19_500);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sending_the_same_sale_twice_saves_it_once(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+
+    send(&app, &kasir, &sale).await.assert_no_content();
+    send(&app, &kasir, &sale).await.assert_no_content();
+
+    assert_eq!(Sale::query().count().await?, 1);
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 8_750);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_sale_saved_online_without_an_answer_takes_the_printed_receipt(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(10, 30));
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let offline = offline_sale(&kasir, &jeruk, store_time(10, 30), 1).await?;
+    let online = json!({
+        "uuid": offline["uuid"],
+        "payment_method": "cash",
+        "paid_amount": 50_000,
+        "items": [{ "product_id": jeruk.id, "quantity": 1_250 }],
+    });
+
+    app.post("/sales").acting_as(&kasir).json(online.clone()).await;
+    let receipt = format!("/sales/{}", Sale::query().first_or_fail().await?.id);
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(online)
+        .await
+        .assert_redirect_to(&receipt);
+    send(&app, &kasir, &offline).await.assert_no_content();
+
+    assert_eq!(Sale::query().count().await?, 1);
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 8_750);
+    let saved = Sale::query().first_or_fail().await?;
+    assert_eq!(saved.number, "21-12-26-1030-OFF-0001");
+    assert!(saved.is_offline);
+    assert!(!saved.needs_review);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn online_and_offline_receipts_share_one_daily_sequence(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(10, 0));
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+
+    app.get("/sales/create")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("last_receipt.day", "2026-12-21")
+        .equals("last_receipt.sequence", 0);
+
+    for sequence in [1, 2] {
+        let sale = offline_sale(&kasir, &jeruk, store_time(10, 0), sequence).await?;
+        send(&app, &kasir, &sale).await.assert_no_content();
+    }
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(json!({
+            "uuid": str::uuid(),
+            "payment_method": "qris",
+            "items": [{ "product_id": jeruk.id, "quantity": 500 }],
+        }))
+        .await;
+    assert_eq!(
+        Sale::query().latest(Sale::id).first_or_fail().await?.number,
+        "21-12-26-1000-0003"
+    );
+
+    // Another sale can't take a number that's already on a receipt...
+    let duplicate = offline_sale(&kasir, &jeruk, store_time(10, 0), 2).await?;
+    send(&app, &kasir, &duplicate).await.assert_invalid(&["sequence"]);
+    assert_eq!(Sale::query().count().await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sales_arrive_after_their_shift_ended(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(9, 0));
+    let kasir = User::factory().create().await?;
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
+    let jeruk = jeruk().await?;
+    let on_time = offline_sale(&kasir, &jeruk, store_time(14, 50), 1).await?;
+    let too_late = offline_sale(&kasir, &jeruk, store_time(15, 30), 2).await?;
+
+    // Shift 1 is over, but sending its sales doesn't log anyone out...
+    app.travel_to(store_time(15, 40));
+    send(&app, &kasir, &on_time).await.assert_no_content();
+    send(&app, &kasir, &too_late).await.assert_no_content();
+
+    let sales = Sale::query().order_by(Sale::id).get().await?;
+    assert!(sales.iter().all(|sale| sale.shift_id == shift.id));
+    let flags: Vec<bool> = sales.iter().map(|sale| sale.needs_review).collect();
+    assert_eq!(flags, [false, true]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_passes_from_the_server_are_accepted(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+
+    app.post("/offline-sales")
+        .json(sale.clone())
+        .await
+        .assert_unauthorized();
+
+    let mut forged = sale.clone();
+    forged["shift_pass"] = json!("1");
+    send(&app, &kasir, &forged).await.assert_invalid(&["shift_pass"]);
+
+    let mut short = sale;
+    short["paid_amount"] = json!(1_000);
+    send(&app, &kasir, &short).await.assert_invalid(&["paid_amount"]);
+
+    assert_eq!(Sale::query().count().await?, 0);
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 10_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_clear_flagged_sales(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let mut jeruk = jeruk().await?;
+    let sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+    update!(jeruk { price: 24_000_u32 }).await?;
+    send(&app, &kasir, &sale).await;
+    let sale = Sale::query().first_or_fail().await?;
+    let receipt = format!("/sales/{}", sale.id);
+    let review = format!("{receipt}/reviews");
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("sales_to_review", 1)
+        .equals("sales_to_review.0.id", sale.id);
+    app.get(&receipt)
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("can_review", false)
+        .missing("sale.uuid");
+    app.post(&review).acting_as(&kasir).await.assert_forbidden();
+    app.get(&receipt)
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("can_review", true);
+
+    app.post(&review).acting_as(&pemilik).await.assert_redirect_to(&receipt);
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("sales_to_review", 0);
+
+    Ok(())
+}
+
+async fn send(app: &Application, user: &User, sale: &Value) -> TestResponse {
+    app.post("/offline-sales").acting_as(user).json(sale.clone()).await
+}
+
+/// 1,25 kg of jeruk paid in cash, as the browser keeps it.
+async fn offline_sale(
+    cashier: &User,
+    jeruk: &Product,
+    sold_at: ZonedDateTime,
+    sequence: u32,
+) -> laravel::Result<Value> {
+    let shift = Shift::open_for(cashier)
+        .await?
+        .expect("the cashier should have an open shift");
+
+    Ok(json!({
+        "uuid": str::uuid(),
+        "shift_pass": shift.pass()?,
+        "sequence": sequence,
+        "created_at": sold_at.timestamp(),
+        "payment_method": "cash",
+        "paid_amount": 50_000,
+        "total": 24_500,
+        "items": [{ "product_id": jeruk.id, "price": 19_500, "quantity": 1_250 }],
+    }))
+}
+
+async fn jeruk() -> laravel::Result<Product> {
+    create!(Product::factory() {
+        price: 19_500_u32,
+        stock: 10_000,
+    })
+    .await
+}
+
+fn store_time(hour: i8, minute: i8) -> ZonedDateTime {
+    civil::date(2026, 12, 21)
+        .at(hour, minute, 0, 0)
+        .in_tz(STORE_TIMEZONE)
+        .expect("the store's timezone should exist")
+}

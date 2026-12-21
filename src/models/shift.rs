@@ -1,7 +1,8 @@
 use laravel::Enum;
 use laravel::auth::policy;
+use laravel::crypt;
 use laravel::model::model;
-use laravel::time::{Dates, Timestamp, ZonedDateTime};
+use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{PaymentMethod, Sale, User};
@@ -10,6 +11,8 @@ use crate::models::{PaymentMethod, Sale, User};
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
 const SHIFT_CHANGE_HOUR: i8 = 15;
 const CLOSING_HOUR: i8 = 22;
+/// How far the cashier PC's clock may be off before an offline sale's time looks wrong.
+const CLOCK_DRIFT_MINUTES: i64 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -38,6 +41,12 @@ impl ShiftKind {
     }
 }
 
+/// Encrypted into a shift's pass.
+#[derive(Serialize, Deserialize)]
+struct ShiftPass {
+    shift_id: u64,
+}
+
 #[model]
 pub struct Shift {
     pub id: u64,
@@ -60,6 +69,21 @@ impl Shift {
             .await
     }
 
+    /// Lets the browser prove which shift made an offline sale, because someone else may be logged
+    /// in by the time the sale is sent.
+    pub fn pass(&self) -> laravel::Result<String> {
+        crypt::encrypt(ShiftPass { shift_id: self.id })
+    }
+
+    /// `None` when the server never issued the pass.
+    pub async fn from_pass(pass: &str) -> laravel::Result<Option<Shift>> {
+        let Ok(pass) = crypt::decrypt::<ShiftPass>(pass) else {
+            return Ok(None);
+        };
+
+        Shift::find(pass.shift_id).await
+    }
+
     /// Shift 1 ends at 15.00 on the day it opened. Other shifts end when the cashier closes them.
     pub fn ends_at(&self) -> laravel::Result<Option<Timestamp>> {
         if self.kind != ShiftKind::Shift1 {
@@ -73,6 +97,18 @@ impl Shift {
         let now = laravel::now().timestamp();
 
         Ok(self.ends_at()?.is_some_and(|ends_at| now >= ends_at))
+    }
+
+    /// Whether a sale at `time` fits this shift, give or take the PC clock's drift.
+    pub fn covers(&self, time: Timestamp) -> laravel::Result<bool> {
+        let drift = CLOCK_DRIFT_MINUTES.minutes();
+        let now = laravel::now().timestamp();
+        let end = [self.ends_at()?, self.closed_at]
+            .into_iter()
+            .flatten()
+            .fold(now, Timestamp::min);
+
+        Ok(time >= self.opened_at.checked_sub(drift)? && time <= end.checked_add(drift)?)
     }
 
     /// Opening cash plus the shift's cash sales that weren't voided.

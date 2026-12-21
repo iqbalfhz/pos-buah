@@ -1,6 +1,6 @@
 import type { ShiftKind } from '@/types';
 
-const STORE_TIME_ZONE = 'Asia/Jakarta';
+export const STORE_TIME_ZONE = 'Asia/Jakarta';
 
 const storeTimeFormat = new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'medium',

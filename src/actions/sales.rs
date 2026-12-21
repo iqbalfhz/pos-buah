@@ -2,11 +2,15 @@ use std::collections::HashMap;
 
 use laravel::db;
 use laravel::model::{create, update};
-use laravel::time::Dates;
+use laravel::str::Uuid;
+use laravel::time::civil::Date;
+use laravel::time::{Dates, Timestamp, ZonedDateTime};
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::models::{
-    MovementKind, PaymentMethod, Product, Sale, SaleItem, SellBy, Shift, StockMovement, User, round_total, store_now,
+    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, StockMovement, User,
+    round_total, store_now,
 };
 
 const TOO_LARGE: &str = "Jumlahnya terlalu besar. Periksa lagi angkanya.";
@@ -15,6 +19,32 @@ const RECEIPT_TIME_FORMAT: &str = "%d-%m-%y-%H%M";
 pub struct SaleLine {
     pub product_id: u64,
     pub quantity: u32,
+}
+
+/// A sale the cashier's browser priced and printed while the connection was down.
+pub struct OfflineSale {
+    pub uuid: Uuid,
+    pub sequence: u32,
+    pub sold_at: Timestamp,
+    pub payment_method: PaymentMethod,
+    pub paid_amount: u32,
+    pub total: u32,
+    pub lines: Vec<SaleLine>,
+    /// The printed price of each line.
+    pub prices: Vec<u32>,
+}
+
+/// The store day's last receipt, which the cashier's browser counts on from when offline.
+#[derive(Serialize)]
+pub struct LastReceipt {
+    day: Date,
+    sequence: u64,
+}
+
+/// A line whose product stays locked until the sale is saved.
+struct LockedLine {
+    product: Product,
+    quantity: u32,
 }
 
 /// A line priced from its locked product, ready to be written.
@@ -30,19 +60,28 @@ struct PricedLine {
 }
 
 /// Prices every line on the server, then saves the sale, its items, and the stock they take, all or nothing.
+/// A `uuid` that was saved before returns that sale.
 pub async fn record(
     user: &User,
     shift: &Shift,
+    uuid: Uuid,
     lines: &[SaleLine],
     payment_method: PaymentMethod,
     paid_amount: Option<u32>,
 ) -> laravel::Result<Sale> {
     db::transaction(async |_| {
-        let priced = price_lines(lines).await?;
+        if let Some(sale) = sale_with(uuid).await? {
+            return Ok(sale);
+        }
+
+        let lines = lock_lines(lines).await?;
+        reject_inactive(&lines)?;
+        let priced = price_lines(&lines, &current_prices(&lines))?;
         let total = sale_total(&priced)?;
         let paid_amount = paid_amount_for(payment_method, paid_amount, total)?;
 
         let sale = create!(Sale {
+            uuid: uuid,
             number: next_number().await?,
             shift_id: shift.id,
             user_id: user.id,
@@ -52,14 +91,46 @@ pub async fn record(
             change_amount: paid_amount - total,
         })
         .await?;
-
-        for line in &priced {
-            record_line(user, &sale, line).await?;
-        }
+        record_lines(&sale, &priced).await?;
 
         Ok(sale)
     })
     .await
+}
+
+/// Saves an offline sale as it was printed, and flags it when the server's own numbers disagree.
+/// Sending the same sale again changes nothing.
+pub async fn record_offline(shift: &Shift, offline: &OfflineSale) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let saved = sale_with(offline.uuid).await?;
+        if saved.as_ref().is_some_and(|sale| sale.is_offline) {
+            return Ok(());
+        }
+
+        let number = offline_number(offline)?;
+        if Sale::query().filter(Sale::number.eq(&number)).exists().await? {
+            invalid!(sequence => "Nomor struk ini sudah dipakai transaksi lain.");
+        }
+
+        match saved {
+            Some(sale) => take_offline_receipt(sale, offline, number).await,
+            None => save_offline(shift, offline, number).await,
+        }
+    })
+    .await
+}
+
+/// The last receipt sequence of `now`'s store day. Voided sales keep their numbers, so they count.
+pub async fn last_receipt(now: &ZonedDateTime) -> laravel::Result<LastReceipt> {
+    let sequence = Sale::query()
+        .filter(Sale::created_at.ge(now.start_of_day()?.timestamp()))
+        .count()
+        .await?;
+
+    Ok(LastReceipt {
+        day: now.date(),
+        sequence,
+    })
 }
 
 /// Puts back the stock a sale took, at the value it left with. A sale can only be voided once.
@@ -88,45 +159,110 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
     .await
 }
 
-async fn price_lines(lines: &[SaleLine]) -> laravel::Result<Vec<PricedLine>> {
-    let quantities = quantities_by_product(lines);
+async fn sale_with(uuid: Uuid) -> laravel::Result<Option<Sale>> {
+    Sale::query().filter(Sale::uuid.eq(uuid)).first().await
+}
+
+async fn save_offline(shift: &Shift, offline: &OfflineSale, number: String) -> laravel::Result<()> {
+    let lines = lock_lines(&offline.lines).await?;
+    let recalculated_total = sale_total(&price_lines(&lines, &current_prices(&lines))?)?;
+    let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
+
+    let sale = create!(Sale {
+        uuid: offline.uuid,
+        number,
+        shift_id: shift.id,
+        user_id: shift.user_id,
+        total: offline.total,
+        payment_method: offline.payment_method,
+        paid_amount,
+        change_amount: paid_amount - offline.total,
+        is_offline: true,
+        needs_review: offline.total != recalculated_total || !shift.covers(offline.sold_at)?,
+        recalculated_total: recalculated_total,
+        created_at: offline.sold_at,
+    })
+    .await?;
+
+    record_lines(&sale, &price_lines(&lines, &offline.prices)?).await
+}
+
+/// This sale was saved online but the answer never reached the browser, so the customer holds the
+/// offline receipt. Its number and total replace the ones nobody saw.
+async fn take_offline_receipt(mut sale: Sale, offline: &OfflineSale, number: String) -> laravel::Result<()> {
+    let recalculated_total = sale.total;
+    let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
+
+    update!(sale {
+        number,
+        total: offline.total,
+        paid_amount,
+        change_amount: paid_amount - offline.total,
+        is_offline: true,
+        needs_review: offline.total != recalculated_total,
+        recalculated_total: recalculated_total,
+    })
+    .await?;
+
+    Ok(())
+}
+
+async fn lock_lines(lines: &[SaleLine]) -> laravel::Result<Vec<LockedLine>> {
+    let mut locked = Vec::with_capacity(lines.len());
+
+    for line in lines {
+        locked.push(LockedLine {
+            product: Product::query().lock_for_update().find_or_fail(line.product_id).await?,
+            quantity: line.quantity,
+        });
+    }
+
+    Ok(locked)
+}
+
+fn reject_inactive(lines: &[LockedLine]) -> laravel::Result<()> {
+    if let Some(index) = lines.iter().position(|line| !line.product.is_active) {
+        invalid!(format!("items.{index}.product_id") => "Produk ini sudah nonaktif.");
+    }
+
+    Ok(())
+}
+
+/// Each line's price today. Wholesale depends on the product's total quantity across the lines.
+fn current_prices(lines: &[LockedLine]) -> Vec<u32> {
+    let mut quantities: HashMap<u64, i64> = HashMap::new();
+
+    for line in lines {
+        *quantities.entry(line.product.id).or_insert(0) += i64::from(line.quantity);
+    }
+
+    lines
+        .iter()
+        .map(|line| line.product.price_for(quantities[&line.product.id]))
+        .collect()
+}
+
+fn price_lines(lines: &[LockedLine], prices: &[u32]) -> laravel::Result<Vec<PricedLine>> {
     let mut priced = Vec::with_capacity(lines.len());
 
-    for (index, line) in lines.iter().enumerate() {
-        let product = Product::query().lock_for_update().find_or_fail(line.product_id).await?;
-        if !product.is_active {
-            invalid!(format!("items.{index}.product_id") => "Produk ini sudah nonaktif.");
-        }
-
-        let price = product.price_for(quantities[&product.id]);
-        let Ok(subtotal) = u32::try_from(product.subtotal(price, line.quantity)) else {
+    for (index, (LockedLine { product, quantity }, &price)) in lines.iter().zip(prices).enumerate() {
+        let Ok(subtotal) = u32::try_from(product.subtotal(price, *quantity)) else {
             invalid!(format!("items.{index}.quantity") => TOO_LARGE);
         };
 
         priced.push(PricedLine {
             product_id: product.id,
+            product_name: product.name.clone(),
             sell_by: product.sell_by,
             price,
             unit_cost: product.avg_cost,
-            line_cost: product.cost_of(line.quantity),
-            quantity: line.quantity,
+            line_cost: product.cost_of(*quantity),
+            quantity: *quantity,
             subtotal,
-            product_name: product.name,
         });
     }
 
     Ok(priced)
-}
-
-/// Total quantity of each product across the sale's lines, which decides wholesale prices.
-fn quantities_by_product(lines: &[SaleLine]) -> HashMap<u64, i64> {
-    let mut quantities = HashMap::new();
-
-    for line in lines {
-        *quantities.entry(line.product_id).or_insert(0) += i64::from(line.quantity);
-    }
-
-    quantities
 }
 
 fn sale_total(lines: &[PricedLine]) -> laravel::Result<u32> {
@@ -150,18 +286,34 @@ fn paid_amount_for(method: PaymentMethod, paid_amount: Option<u32>, total: u32) 
     }
 }
 
-/// The day's next receipt number, like 20-12-26-1030-0003. Voided sales keep their numbers, so they count.
+/// The day's next receipt number, like 20-12-26-1030-0003.
 async fn next_number() -> laravel::Result<String> {
     let now = store_now()?;
-    let sold_today = Sale::query()
-        .filter(Sale::created_at.ge(now.start_of_day()?.timestamp()))
-        .count()
-        .await?;
+    let last = last_receipt(&now).await?;
 
-    Ok(format!("{}-{:04}", now.format(RECEIPT_TIME_FORMAT), sold_today + 1))
+    Ok(format!("{}-{:04}", now.format(RECEIPT_TIME_FORMAT), last.sequence + 1))
 }
 
-async fn record_line(user: &User, sale: &Sale, line: &PricedLine) -> laravel::Result<()> {
+/// The number the browser printed, like 20-12-26-1030-OFF-0004.
+fn offline_number(offline: &OfflineSale) -> laravel::Result<String> {
+    let sold_at = offline.sold_at.in_tz(STORE_TIMEZONE)?;
+
+    Ok(format!(
+        "{}-OFF-{:04}",
+        sold_at.format(RECEIPT_TIME_FORMAT),
+        offline.sequence
+    ))
+}
+
+async fn record_lines(sale: &Sale, lines: &[PricedLine]) -> laravel::Result<()> {
+    for line in lines {
+        record_line(sale, line).await?;
+    }
+
+    Ok(())
+}
+
+async fn record_line(sale: &Sale, line: &PricedLine) -> laravel::Result<()> {
     create!(SaleItem {
         sale_id: sale.id,
         product_id: line.product_id,
@@ -176,7 +328,7 @@ async fn record_line(user: &User, sale: &Sale, line: &PricedLine) -> laravel::Re
 
     create!(StockMovement {
         product_id: line.product_id,
-        user_id: user.id,
+        user_id: sale.user_id,
         sale_id: sale.id,
         kind: MovementKind::Terjual,
         quantity: -i64::from(line.quantity),

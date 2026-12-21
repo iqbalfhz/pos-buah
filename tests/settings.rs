@@ -1,4 +1,5 @@
 use app::models::{Product, User};
+use laravel::str;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -23,6 +24,7 @@ async fn pemilik_change_the_name_and_paper_width(app: Application) -> laravel::R
         .post("/sales")
         .acting_as(&pemilik)
         .json(json!({
+            "uuid": str::uuid(),
             "payment_method": "qris",
             "items": [{ "product_id": parsel.id, "quantity": 1 }],
         }))

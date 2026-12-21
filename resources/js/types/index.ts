@@ -65,6 +65,8 @@ export type Sale = {
     payment_method: PaymentMethod;
     paid_amount: number;
     change_amount: number;
+    /** What the server's own prices made of an offline sale's total. */
+    recalculated_total: number | null;
     voided_at: string | null;
     created_at: string;
 };
@@ -82,6 +84,29 @@ export type SaleItem = {
     price: number;
     quantity: number;
     subtotal: number;
+};
+
+/** The store day's last receipt, like { day: "2026-12-21", sequence: 3 }. */
+export type LastReceipt = {
+    day: string;
+    sequence: number;
+};
+
+/** What a receipt prints of a sale. */
+export type ReceiptSale = Pick<
+    Sale,
+    'number' | 'total' | 'payment_method' | 'paid_amount' | 'change_amount' | 'created_at'
+>;
+
+/** A sale made without a connection, waiting in this browser to be sent. */
+export type OfflineSale = ReceiptSale & {
+    uuid: string;
+    shift_pass: string;
+    sequence: number;
+    cashier: string;
+    items: (SaleItem & { product_id: number })[];
+    /** Why the server refused it, or `null` while it waits. */
+    rejection: string | null;
 };
 
 export type Period = 'hari' | 'minggu' | 'bulan';

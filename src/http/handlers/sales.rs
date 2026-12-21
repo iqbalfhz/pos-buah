@@ -1,7 +1,9 @@
+pub mod reviews;
 pub mod voids;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
@@ -21,6 +23,8 @@ pub struct SaleFilters {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewSale {
+    #[validate(required)]
+    uuid: Uuid,
     #[validate(required)]
     payment_method: PaymentMethod,
     paid_amount: Option<u32>,
@@ -64,13 +68,20 @@ pub async fn index(
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    if Shift::open_for(&user).await?.is_none() {
+    let Some(shift) = Shift::open_for(&user).await? else {
         return Ok(open_a_shift_first().into_response());
-    }
+    };
 
-    let products = Product::for_cashier().await?;
-
-    Ok(inertia::render("Sales/Create", props! { products }).into_response())
+    Ok(inertia::render(
+        "Sales/Create",
+        props! {
+            products => Product::for_cashier().await?,
+            paper_width => Settings::current().await?.receipt_paper_width,
+            shift_pass => shift.pass()?,
+            last_receipt => actions::sales::last_receipt(&store_now()?).await?,
+        },
+    )
+    .into_response())
 }
 
 pub async fn store(
@@ -90,7 +101,15 @@ pub async fn store(
         })
         .collect();
 
-    let sale = actions::sales::record(&user, &shift, &lines, input.payment_method, input.paid_amount).await?;
+    let sale = actions::sales::record(
+        &user,
+        &shift,
+        input.uuid,
+        &lines,
+        input.payment_method,
+        input.paid_amount,
+    )
+    .await?;
 
     // Only a fresh sale opens the print dialog; reopening a receipt later doesn't.
     inertia::flash("print", true)?;
@@ -110,11 +129,12 @@ pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page
     let cashier = User::find_or_fail(sale.user_id).await?.name;
     let voiding = voiding_of(&sale).await?;
     let can_void = sale.voided_at.is_none() && user.can(SalePolicy::void, &sale).await?;
+    let can_review = sale.needs_review && user.can(SalePolicy::review, ()).await?;
     let paper_width = Settings::current().await?.receipt_paper_width;
 
     Ok(inertia::render(
         "Sales/Show",
-        props! { sale, items, items_total, cashier, voiding, can_void, paper_width },
+        props! { sale, items, items_total, cashier, voiding, can_void, can_review, paper_width },
     ))
 }
 

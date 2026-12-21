@@ -2,6 +2,7 @@ use app::actions;
 use app::actions::sales::SaleLine;
 use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Shift, ShiftKind, User};
 use laravel::model::create;
+use laravel::str;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 
@@ -150,8 +151,16 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         product_id: parsel.id,
         quantity: 1,
     }];
-    actions::sales::record(&karyawan, &shift, &one_parsel, PaymentMethod::Cash, Some(50_000)).await?;
-    actions::sales::record(&karyawan, &shift, &one_parsel, PaymentMethod::Qris, None).await?;
+    actions::sales::record(
+        &karyawan,
+        &shift,
+        str::uuid(),
+        &one_parsel,
+        PaymentMethod::Cash,
+        Some(50_000),
+    )
+    .await?;
+    actions::sales::record(&karyawan, &shift, str::uuid(), &one_parsel, PaymentMethod::Qris, None).await?;
 
     app.travel_to(store_time(14, 50));
     app.get(format!("{shift_url}/edit"))

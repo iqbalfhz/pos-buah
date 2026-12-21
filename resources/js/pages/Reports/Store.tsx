@@ -9,7 +9,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, formatDays, PERIOD_LABELS, STOCK_NOTE_LABELS } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Earnings, PaymentMethod, Period, Product, ShiftSummary, StockNote } from '@/types';
+import type { Earnings, PaymentMethod, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
 
 const PERIODS: Period[] = ['hari', 'minggu', 'bulan'];
 
@@ -23,17 +23,20 @@ interface Props {
     earnings: Record<string, Earnings>;
     stock_notes: StockNote[];
     negative_stock: Product[];
+    /** Offline sales whose numbers don't match the server's, whatever their date. */
+    sales_to_review: Sale[];
     shifts: ShiftSummary[];
 }
 
 export default function ReportsStore(props: Props) {
-    const { period, date, days, total, payments, earnings, stock_notes, negative_stock, shifts } = props;
+    const { period, date, days, total, payments, earnings, stock_notes, negative_stock, sales_to_review, shifts } =
+        props;
 
     return (
         <AppLayout title="Laporan">
             <h1 className="font-serif text-4xl">Laporan</h1>
             <PeriodPicker period={period} date={date} />
-            <Warnings negativeStock={negative_stock} shifts={shifts} />
+            <Warnings negativeStock={negative_stock} salesToReview={sales_to_review} shifts={shifts} />
 
             <h2 className="mt-10 font-serif text-2xl">{formatDays(days.first, days.last)}</h2>
             <div className="mt-4 grid gap-x-16 gap-y-8 sm:grid-cols-2">
@@ -92,10 +95,16 @@ function PeriodPicker({ period, date }: { period: Period; date: string }) {
     );
 }
 
-function Warnings({ negativeStock, shifts }: { negativeStock: Product[]; shifts: ShiftSummary[] }) {
+interface WarningsProps {
+    negativeStock: Product[];
+    salesToReview: Sale[];
+    shifts: ShiftSummary[];
+}
+
+function Warnings({ negativeStock, salesToReview, shifts }: WarningsProps) {
     const uncounted = shifts.filter((shift) => shift.is_uncounted).length;
 
-    if (negativeStock.length === 0 && uncounted === 0) {
+    if (negativeStock.length === 0 && salesToReview.length === 0 && uncounted === 0) {
         return null;
     }
 
@@ -104,6 +113,15 @@ function Warnings({ negativeStock, shifts }: { negativeStock: Product[]; shifts:
             {negativeStock.map((product) => (
                 <li key={product.id}>
                     Stok {product.name} minus {formatQuantity(product.sell_by, -product.stock)}. Cek catatan stoknya.
+                </li>
+            ))}
+            {salesToReview.map((sale) => (
+                <li key={sale.id}>
+                    Transaksi offline{' '}
+                    <Link href={`/sales/${sale.id}`} className="font-medium underline">
+                        {sale.number}
+                    </Link>{' '}
+                    perlu dicek.
                 </li>
             ))}
             {uncounted > 0 && <li>{uncounted} shift ditutup tanpa menghitung uang laci.</li>}

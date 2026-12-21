@@ -3,6 +3,7 @@ use app::models::{
     MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, ShiftKind, StockMovement, User, round_total,
 };
 use laravel::model::create;
+use laravel::str;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
@@ -31,6 +32,7 @@ async fn weighed_fruit_is_priced_by_the_gram(app: Application) -> laravel::Resul
         &app,
         &kasir,
         json!({
+            "uuid": str::uuid(),
             "payment_method": "cash",
             "paid_amount": 60_000,
             "items": [
@@ -127,6 +129,7 @@ async fn a_failed_sale_saves_nothing(app: Application) -> laravel::Result<()> {
     app.post("/sales")
         .acting_as(&kasir)
         .json(json!({
+            "uuid": str::uuid(),
             "payment_method": "cash",
             "paid_amount": 1,
             "items": [{ "product_id": jeruk.id, "quantity": 1_000 }],
@@ -157,6 +160,7 @@ async fn qris_and_transfer_pay_the_exact_total(app: Application) -> laravel::Res
         &app,
         &kasir,
         json!({
+            "uuid": str::uuid(),
             "payment_method": "transfer",
             "paid_amount": 100_000,
             "items": [{ "product_id": parsel.id, "quantity": 1 }],
@@ -369,6 +373,7 @@ async fn voided_cash_leaves_the_drawer(app: Application) -> laravel::Result<()> 
         &app,
         &kasir,
         json!({
+            "uuid": str::uuid(),
             "payment_method": "cash",
             "paid_amount": 100_000,
             "items": [{ "product_id": parsel.id, "quantity": 1 }],
@@ -478,7 +483,7 @@ fn qris(lines: &[(&Product, u32)]) -> Value {
         .map(|(product, quantity)| json!({ "product_id": product.id, "quantity": quantity }))
         .collect();
 
-    json!({ "payment_method": "qris", "items": items })
+    json!({ "uuid": str::uuid(), "payment_method": "qris", "items": items })
 }
 
 async fn items_of(sale: &Sale) -> laravel::Result<Vec<SaleItem>> {

@@ -3,6 +3,7 @@ use app::actions::sales::SaleLine;
 use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
 use app::reports::{Period, StoreDays};
 use laravel::model::create;
+use laravel::str;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 
@@ -244,7 +245,15 @@ async fn sell(
         })
         .collect();
 
-    actions::sales::record(cashier, shift, &lines, payment_method, Some(PLENTY_OF_CASH)).await
+    actions::sales::record(
+        cashier,
+        shift,
+        str::uuid(),
+        &lines,
+        payment_method,
+        Some(PLENTY_OF_CASH),
+    )
+    .await
 }
 
 fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {

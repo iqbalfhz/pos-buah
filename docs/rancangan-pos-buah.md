@@ -165,6 +165,7 @@ Diputuskan 20 Desember 2026:
 | Kolom | Keterangan |
 |---|---|
 | id | |
+| uuid | Tanda unik dari browser kasir. Transaksi yang terkirim dua kali hanya disimpan sekali. Kosong untuk transaksi sebelum mode offline |
 | number | Nomor struk, unik. Online: 18-12-26-1030-0003. Offline: 18-12-26-1030-OFF-0003 |
 | shift_id | Shift saat transaksi dicatat |
 | user_id | Yang mencatat |
@@ -173,7 +174,8 @@ Diputuskan 20 Desember 2026:
 | paid_amount | Uang diterima |
 | change_amount | Kembalian |
 | is_offline | Ya kalau dicatat saat offline |
-| needs_review | Ya kalau hitungan server berbeda dengan hitungan browser |
+| needs_review | Ya kalau hitungan server berbeda dengan hitungan browser, atau jam transaksinya di luar jam shift. Jadi tidak setelah pemilik menekan "Sudah dicek" |
+| recalculated_total | Total transaksi offline menurut harga di server saat terkirim |
 | voided_at | Kosong kalau transaksi sah |
 | created_at | Waktu transaksi |
 
@@ -260,6 +262,20 @@ Diputuskan 21 Desember 2026, untuk laporan (langkah 9):
 - Pemilik memilih hari, minggu (Senin sampai Minggu), atau bulan kalender. Minggu dan bulan menampilkan ringkasan dan tabel per hari.
 - Laporan hari menampilkan catatan stok (masuk, terbuang, packing).
 - Peringatan transaksi offline yang hitungannya berbeda dibuat bersama langkah 10.
+
+Diputuskan 21 Desember 2026, untuk mode offline (langkah 10), dikerjakan dalam tiga bagian:
+- A. Tetap bisa jual saat internet putus dan terkirim otomatis saat online (selesai).
+- B. Membuka aplikasi dan login dengan PIN tanpa internet.
+- C. Menutup dan membuka shift tanpa internet. Sampai bagian ini jadi, kasir Shift 1 yang offline berhenti di jam 15.00.
+
+Aturan bagian A:
+- Transaksi disimpan di PC kasir (IndexedDB) kalau internet putus atau server tidak menjawab dalam 10 detik. PC mencoba mengirim lagi setiap 15 detik, dan langsung saat internet kembali.
+- Selama masih ada transaksi yang belum terkirim, transaksi berikutnya ikut antre, supaya urutan nomor struk benar.
+- Kalau server ternyata sudah menyimpan transaksinya tapi jawabannya hilang, transaksi itu tidak dobel. Nomornya mengikuti struk offline yang sudah dicetak.
+- Transaksi tercatat atas nama kasir yang menjualnya, walaupun yang sedang login saat terkirim orang lain. Buktinya tanda shift yang dienkripsi server.
+- Transaksi offline hanya bisa dibatalkan setelah terkirim, lewat Riwayat.
+- Transaksi yang perlu dicek tampil di Laporan pemilik sampai pemilik menekan "Sudah dicek" di struknya. Transaksi yang sudah dibatalkan tidak ditampilkan.
+- Stok dan modal dihitung saat transaksi sampai di server.
 
 ## 8. Risiko
 

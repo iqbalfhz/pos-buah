@@ -11,3 +11,6 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 export function formatRounding(amount: number): string {
     return amount > 0 ? `+${formatRupiah(amount)}` : formatRupiah(amount);
 }
+
+/** Tags the cashier screen kept for "Transaksi baru", so each new sale throws away the old copy. */
+export const CASHIER_SCREEN = 'cashier-screen';
