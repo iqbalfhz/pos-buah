@@ -70,7 +70,7 @@ jobs:
 
             - uses: actions/setup-node@v7
               with:
-                  node-version: 24
+                  node-version: 26
                   cache: npm
 
             - name: Install dependencies
@@ -84,9 +84,55 @@ jobs:
 
             - name: Test
               run: npm test -- run
+              env:
+                  # The tests start Vite, which the Laravel plugin otherwise refuses to do in CI.
+                  LARAVEL_BYPASS_ENV_CHECK: 1
 
             - name: Build assets
               run: npm run build
 
             - name: Check for known vulnerabilities
               run: npm audit
+
+    image:
+        name: Docker image
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Build
+              run: docker build --tag pos-buah .
+
+            # Coolify gives a new database these same names.
+            - name: Start with an empty database
+              run: |
+                  docker network create shop
+                  docker run --detach --name db --network shop \
+                      --env MYSQL_RANDOM_ROOT_PASSWORD=yes --env MYSQL_DATABASE=default \
+                      --env MYSQL_USER=mysql --env MYSQL_PASSWORD=password mysql:9.7
+                  docker run --detach --name app --network shop --restart on-failure \
+                      --env APP_KEY="$(docker run --rm pos-buah ./pos-buah key:generate --show)" \
+                      --env APP_URL=https://toko.example \
+                      --env DATABASE_URL=mysql://mysql:password@db:3306/default pos-buah
+                  timeout 120 sh -c 'until [ "$(docker inspect --format "{{.State.Health.Status}}" app)" = healthy ]; do sleep 1; done'
+
+            - name: Open the login page
+              run: |
+                  docker exec app curl --fail --silent --output /dev/null --header 'Host: toko.example' http://127.0.0.1:8000/login
+
+            - name: Back up
+              run: |
+                  docker exec app ./pos-buah backup:run
+                  docker exec app mysql --version
+
+            - name: Run without root
+              run: test "$(docker exec app id --user)" != 0
+
+            - name: Stop gracefully
+              run: |
+                  docker stop app
+                  test "$(docker inspect --format '{{.State.ExitCode}}' app)" = 0
+
+            - name: Show the app's log
+              if: failure()
+              run: docker logs app

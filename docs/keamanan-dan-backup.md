@@ -50,22 +50,50 @@ AWS_SECRET_ACCESS_KEY=
 
 Setelah itu jalankan `backup:run` sekali, lalu pastikan filenya muncul di bucket.
 
-## Daftar sebelum online di Coolify
+## Online di Coolify
 
-FrankenPHP tidak dipakai. Itu server untuk PHP, sedangkan aplikasi ini sudah punya server sendiri.
+Coolify membuat aplikasinya dari `Dockerfile`. FrankenPHP tidak dipakai. Itu server untuk PHP, sedangkan aplikasi ini sudah punya server sendiri.
 
-| Pengaturan | Nilai | Alasan |
-|---|---|---|
-| `APP_ENV`, `APP_DEBUG` | `production`, `false` | Halaman error tidak menampilkan isi program, dan alamat selain domain toko ditolak |
-| `APP_URL` | `https://domain-toko` | Cookie hanya dikirim lewat HTTPS. Mode offline juga butuh HTTPS |
-| `APP_KEY` | Kunci baru dari `key:generate --show` | Jangan pakai kunci dari komputer sendiri |
-| `SERVER_HOST` | `0.0.0.0` | Supaya proxy Coolify bisa menjangkau aplikasi |
-| Port aplikasi | Tidak dibuka ke internet, hanya lewat proxy Coolify | Kalau dibuka, batas percobaan login bisa diakali |
-| MySQL | Versi 9.7 (LTS), tidak dibuka ke internet, akun khusus aplikasi (bukan root) | Kalau aplikasi bocor, kerusakannya terbatas di satu database |
-| Program di container | `mysqldump` dan `mysql` dari MySQL 9.7 | Paket `default-mysql-client` di Debian berisi versi MariaDB, yang menolak pilihan backup kita |
-| Scheduled Task | `./pos-buah backup:run`, jadwal `30 23 * * *` | Memakai zona waktu server. Kalau servernya UTC, tulis `30 16 * * *`. Coolify memberi notifikasi kalau gagal |
-| Akun pertama | `./pos-buah user:create` | Jangan jalankan `db:seed`. Itu membuat akun contoh yang password-nya diketahui umum |
-| Akun Coolify, Cloudflare, dan GitHub | Verifikasi dua langkah aktif | Siapa pun yang masuk ke sana bisa mengambil semua data |
+### Langkah
+
+1. Aktifkan verifikasi dua langkah di akun Coolify, Cloudflare, dan GitHub. Siapa pun yang masuk ke sana bisa mengambil semua data.
+2. Buat database: **+ New**, lalu MySQL dengan image `mysql:9.7`. Jangan aktifkan akses publik. Salin alamat internalnya (akun `mysql`, bukan `root`).
+3. Buat aplikasi: **+ New**, pilih repositorinya, lalu Build pack **Dockerfile**. Isi **Ports Exposes** `8000` dan domain `https://domain-toko`. Jangan buka port ke server, karena batas percobaan login bisa diakali lewat situ.
+4. Buat kunci baru di komputer sendiri dengan `laravel key:generate --show`, lalu simpan di aplikasi password. Jangan pakai kunci dari `.env` komputer.
+5. Isi Environment Variables lewat **Developer view**:
+
+   ```dotenv
+   # coolify: literal buildtime=false
+   APP_KEY=
+   # coolify: literal buildtime=false
+   APP_URL=https://domain-toko
+   # coolify: literal buildtime=false
+   DATABASE_URL=
+   # coolify: literal buildtime=false
+   FILESYSTEM_DISK=s3
+   # coolify: literal buildtime=false
+   AWS_ENDPOINT=https://ID_AKUN.r2.cloudflarestorage.com
+   # coolify: literal buildtime=false
+   AWS_DEFAULT_REGION=auto
+   # coolify: literal buildtime=false
+   AWS_BUCKET=
+   # coolify: literal buildtime=false
+   AWS_ACCESS_KEY_ID=
+   # coolify: literal buildtime=false
+   AWS_SECRET_ACCESS_KEY=
+   ```
+
+6. Deploy, lalu buka Terminal aplikasi dan jalankan `./pos-buah user:create` untuk akun pemilik. Jangan jalankan `db:seed`. Itu membuat akun contoh yang password-nya diketahui umum.
+7. Jalankan `./pos-buah backup:run` di Terminal yang sama, lalu pastikan filenya muncul di bucket.
+8. Buat Scheduled Task `./pos-buah backup:run` dengan jadwal `30 23 * * *`. Jadwalnya mengikuti zona waktu server. Kalau servernya UTC, tulis `30 16 * * *`. Coolify memberi notifikasi kalau gagal.
+
+### Yang perlu diketahui
+
+- Baris `buildtime=false` wajib ada. Tanpa itu, Coolify ikut memberikan password dan `APP_KEY` saat image dibuat, dan isinya bisa terbaca dari image.
+- `FILESYSTEM_DISK=s3` wajib ada. Berkas di dalam container hilang setiap kali deploy, termasuk backup.
+- Migrasi berjalan sendiri setiap kali aplikasi menyala. Kalau gagal, versi baru tidak jadi dipakai dan versi lama tetap online.
+- Pemeriksaan kesehatan sudah ada di `Dockerfile`, jadi Healthcheck di Coolify dibiarkan mati. Kalau dinyalakan, isi path `/up` dan port `8000`.
+- Build pertama paling lama dan paling berat, karena semua pustaka Rust dikompilasi. Kalau server kehabisan memori, pakai Build Server di Coolify.
 
 Kalau domainnya lewat proxy Cloudflare (awan oranye), semua pengunjung terlihat datang dari alamat Cloudflare. Tambahkan jaringan Cloudflare di `PRIVATE_NETWORKS` pada `src/app.rs` lebih dulu.
 

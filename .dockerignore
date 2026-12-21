@@ -1,0 +1,16 @@
+# Only what the image needs, so .env and local data never reach the build.
+*
+!.npmrc
+!Cargo.lock
+!Cargo.toml
+!build.rs
+!database
+!package-lock.json
+!package.json
+!public
+!resources
+!src
+!tsconfig.json
+!vite.config.ts
+public/build
+public/hot
