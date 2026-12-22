@@ -364,6 +364,7 @@ Aturan Beranda:
 Aturan Profil:
 - Nama bebas diganti. Username dan peran tetap diatur pemilik di halaman Karyawan.
 - Password atau PIN baru harus diketik dua kali dan butuh password sekarang. Salah tebak password sekarang dibatasi 5 kali per menit, dihitung bersama halaman Karyawan.
+- Aturan password sekarang juga berlaku saat pemilik mengubah password atau PIN akunnya sendiri di halaman Karyawan. Password atau PIN karyawan tetap bisa diganti pemilik tanpa password pemilik, untuk karyawan yang lupa.
 - Setelah password diganti, perangkat yang dipakai tetap masuk dan perangkat lain keluar.
 - Karyawan yang mengganti PIN sendiri membuat pemilik tidak lagi tahu PIN itu. Kalau karyawan lupa, pemilik tetap bisa memasang PIN baru di halaman Karyawan.
 - Setelah PIN diganti, ketik PIN baru sekali di halaman Kasir saat online supaya login offline tetap bisa dipakai.

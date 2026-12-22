@@ -71,7 +71,7 @@ export default function UsersEdit({ account, is_own, shift_wage, overtime_wage }
                             />
                             {is_own && (
                                 <Field
-                                    label="Password sekarang, kalau password diganti"
+                                    label="Password sekarang, kalau password atau PIN diganti"
                                     name="current_password"
                                     type="password"
                                     autoComplete="current-password"

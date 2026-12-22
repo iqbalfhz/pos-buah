@@ -222,6 +222,50 @@ async fn pemilik_confirm_their_own_new_password(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
+async fn pemilik_confirm_their_own_new_pin(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() {
+        username: "iqbal",
+        pin_hash: "482915",
+    })
+    .await?;
+    let own_account = format!("/users/{}", pemilik.id);
+    let new_pin = |username: &str, current: &str| {
+        json!({
+            "name": username,
+            "username": username,
+            "pin": "135790",
+            "current_password": current,
+            "is_active": true,
+        })
+    };
+
+    app.put(&own_account)
+        .acting_as(&pemilik)
+        .json(new_pin("iqbal", ""))
+        .await
+        .assert_invalid(&["current_password"]);
+    assert!(has_pin(&find("iqbal").await?, "482915").await);
+
+    app.put(&own_account)
+        .acting_as(&pemilik)
+        .json(new_pin("iqbal", "password"))
+        .await
+        .assert_redirect_to("/users");
+    assert!(has_pin(&find("iqbal").await?, "135790").await);
+
+    // A karyawan who forgot their PIN gets a new one from pemilik, without pemilik's password...
+    let rina = create!(User::factory() { username: "rina" }).await?;
+    app.put(format!("/users/{}", rina.id))
+        .acting_as(&pemilik)
+        .json(new_pin("rina", ""))
+        .await
+        .assert_redirect_to("/users");
+    assert!(has_pin(&find("rina").await?, "135790").await);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn guessing_the_current_password_is_limited(app: Application) -> laravel::Result<()> {
     let pemilik = create!(User::factory().pemilik() { username: "iqbal" }).await?;
     let account = format!("/users/{}", pemilik.id);

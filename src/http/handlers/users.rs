@@ -47,7 +47,7 @@ pub struct EditUser {
     username: String,
     #[validate(password)]
     password: Option<Password>,
-    /// Pemilik confirm this before changing their own password.
+    /// Pemilik confirm this before changing their own password or PIN.
     current_password: Option<Password>,
     #[validate(digits(6).message("PIN harus 6 angka."))]
     pin: Option<Password>,
@@ -130,9 +130,12 @@ pub async fn update(
     Valid(input): Valid<EditUser>,
 ) -> laravel::Result<Redirect> {
     let is_own = account.id == user.id;
+    // A karyawan's forgotten password or PIN is pemilik's to reset. Their own needs the current one, as on the profile.
+    if is_own && (input.password.is_some() || input.pin.is_some()) {
+        confirm_current_password(&auth, &user, input.current_password.as_ref()).await?;
+    }
     // Keeps this device logged in, while any other change of password ends the account's sessions.
     if is_own && let Some(password) = &input.password {
-        confirm_current_password(&auth, &user, input.current_password.as_ref()).await?;
         auth.update_password(password).await?;
     }
 
