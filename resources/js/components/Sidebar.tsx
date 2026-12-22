@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    BookUser,
     ChartColumn,
     Citrus,
     House,
@@ -46,6 +47,13 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 isCurrent: (url) => url.startsWith('/sales') && !url.startsWith(CASHIER_SCREEN),
             },
             { label: 'Laporan', href: '/reports', icon: ChartColumn, isCurrent: startsWith('/reports') },
+            {
+                label: 'Pelanggan',
+                href: '/customers',
+                icon: BookUser,
+                isCurrent: startsWith('/customers'),
+                isOwnerOnly: true,
+            },
         ],
     },
     {

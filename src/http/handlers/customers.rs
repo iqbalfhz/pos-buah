@@ -1,0 +1,85 @@
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+
+use crate::models::{Customer, CustomerPolicy, User};
+
+#[laravel::query]
+pub struct CustomerFilters {
+    #[default]
+    search: String,
+}
+
+#[laravel::input(fills = Customer)]
+#[validate(authorize(CustomerPolicy::manage))]
+pub struct NewCustomer {
+    #[validate(
+        required,
+        max_length(60),
+        unique(Customer::name).message("Nama pelanggan sudah dipakai.")
+    )]
+    name: String,
+    #[validate(max_length(30))]
+    phone: Option<String>,
+    #[validate(max_length(255))]
+    note: Option<String>,
+    debt_limit: Option<u32>,
+}
+
+#[laravel::input(fills = Customer)]
+#[validate(authorize(CustomerPolicy::manage))]
+pub struct EditCustomer {
+    #[validate(
+        required,
+        max_length(60),
+        unique(Customer::name, ignore = route).message("Nama pelanggan sudah dipakai.")
+    )]
+    name: String,
+    #[validate(max_length(30))]
+    phone: Option<String>,
+    #[validate(max_length(255))]
+    note: Option<String>,
+    debt_limit: Option<u32>,
+    #[serde(default)]
+    is_active: bool,
+}
+
+pub async fn index(user: Authenticated<User>, Query(filters): Query<CustomerFilters>) -> laravel::Result<Page> {
+    user.authorize(CustomerPolicy::manage, ()).await?;
+
+    let customers = Customer::query()
+        .filter(Customer::name.contains(&filters.search))
+        .order_by(Customer::is_active.desc())
+        .order_by(Customer::name)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "Customers/Index",
+        props! { customers, search => filters.search },
+    ))
+}
+
+pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(CustomerPolicy::manage, ()).await?;
+
+    Ok(inertia::render("Customers/Create", props! {}))
+}
+
+pub async fn store(Valid(input): Valid<NewCustomer>) -> laravel::Result<Redirect> {
+    create!(Customer { ..input }).await?;
+
+    Ok(redirect!(index).with("status", "Pelanggan ditambahkan."))
+}
+
+pub async fn edit(user: Authenticated<User>, customer: Customer) -> laravel::Result<Page> {
+    user.authorize(CustomerPolicy::manage, ()).await?;
+
+    Ok(inertia::render("Customers/Edit", props! { customer }))
+}
+
+pub async fn update(mut customer: Customer, Valid(input): Valid<EditCustomer>) -> laravel::Result<Redirect> {
+    update!(customer { ..input }).await?;
+
+    Ok(redirect!(index).with("status", "Pelanggan disimpan."))
+}

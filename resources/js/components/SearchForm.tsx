@@ -1,0 +1,32 @@
+import { Form } from '@inertiajs/react';
+import { Search } from 'lucide-react';
+
+interface Props {
+    /** The list page the search reloads. */
+    action: string;
+    search: string;
+    label: string;
+}
+
+/** Searches a list by name. The page filters on the server, so it runs on Enter. */
+export default function SearchForm({ action, search, label }: Props) {
+    return (
+        <Form action={action} method="get" className="mb-6 max-w-md">
+            <label className="relative block">
+                <Search
+                    size={18}
+                    className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink/40"
+                    aria-hidden
+                />
+                <input
+                    type="search"
+                    name="search"
+                    defaultValue={search}
+                    placeholder="Cari nama, lalu tekan Enter"
+                    aria-label={label}
+                    className="w-full rounded-full bg-ink/[0.06] py-3 pr-4 pl-11 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
+                />
+            </label>
+        </Form>
+    );
+}

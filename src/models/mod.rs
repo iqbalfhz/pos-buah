@@ -1,3 +1,4 @@
+mod customer;
 mod payroll;
 mod product;
 mod sale;
@@ -6,6 +7,7 @@ mod shift;
 mod stock_movement;
 mod user;
 
+pub use customer::{Customer, CustomerFactory, CustomerPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use product::{CashierProduct, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
 pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, round_total};

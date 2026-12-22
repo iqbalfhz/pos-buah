@@ -1,3 +1,4 @@
+pub mod customers;
 pub mod dashboard;
 pub mod offline_logins;
 pub mod offline_sales;

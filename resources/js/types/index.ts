@@ -78,6 +78,17 @@ export type Product = {
 
 export type ProductOption = Pick<Product, 'id' | 'name' | 'sell_by'>;
 
+/** A regular pemilik let pay later (bon). */
+export type Customer = {
+    id: number;
+    name: string;
+    phone: string | null;
+    note: string | null;
+    /** The most this customer may owe. `null` means no limit, and zero means no bon at all. */
+    debt_limit: number | null;
+    is_active: boolean;
+};
+
 export type CashierProduct = Pick<
     Product,
     'id' | 'name' | 'sell_by' | 'price' | 'wholesale_price' | 'wholesale_min_gram'

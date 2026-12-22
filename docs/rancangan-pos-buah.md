@@ -55,7 +55,7 @@ Aplikasi kasir untuk usaha buah, sekaligus proyek pertama untuk belajar Rust.
    - Buah yang sama dimasukkan lebih dari sekali dalam satu transaksi: beratnya dijumlahkan untuk menentukan harga grosir.
 5. ~~Apakah ada pelanggan yang boleh bayar belakangan (bon)?~~ Terjawab:
    - Boleh, tapi opsional dan hanya untuk pelanggan langganan yang sudah dikenal.
-   - Dikerjakan di versi 2. Versi 1: semua transaksi lunas saat itu. Aturan bon dibahas nanti.
+   - Dikerjakan di versi 2. Versi 1: semua transaksi lunas saat itu. Aturan bon diputuskan 22 Desember 2026, lihat bagian 7.
 6. ~~Berat diketik manual, atau timbangan tersambung ke komputer? Saran: manual dulu.~~ Terjawab:
    - Berat diketik manual. Timbangan tidak disambung ke komputer.
    - Timbangan diatur ke gram. Kasir mengetik gram tanpa koma (contoh 1250). Layar kasir menampilkan juga dalam kg (1,25 kg) untuk pengecekan.
@@ -108,7 +108,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 ### Rencana versi 2
 
 1. Perhitungan gaji karyawan di halaman admin, memakai data shift dan lembur. Selesai 21 Desember 2026.
-2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturan dibahas nanti.
+2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturannya di bagian 7.
 3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API). Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
@@ -275,6 +275,19 @@ Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 5
 | max_discount_percent | Batas diskon karyawan, dalam persen dari belanjaan. Bawaannya 0 (tidak boleh memberi diskon) |
 | updated_at | |
 
+### customers
+
+Pelanggan langganan yang boleh bon. Diisi pemilik.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| name | Nama, tidak boleh kembar. Contoh "Bu Siti (warung)" |
+| phone, note | Nomor HP dan catatan. Boleh kosong |
+| debt_limit | Batas utang. Kosong berarti tanpa batas, 0 berarti tidak boleh bon |
+| is_active | Pelanggan nonaktif tidak bisa bon lagi, tapi masih bisa membayar sisa utangnya |
+| created_at, updated_at | |
+
 ## 6. Aturan
 
 1. Harga dan total dihitung di server. Angka dari browser tidak dipercaya.
@@ -399,6 +412,28 @@ Diputuskan 22 Desember 2026, kirim struk lewat WhatsApp:
 - Struk tetap dicetak di setiap transaksi. Transaksi yang dibatalkan tidak bisa dikirim.
 - Layar kasir offline tidak punya tombol ini, karena WhatsApp butuh internet. Setelah transaksi offline terkirim, struknya bisa dikirim dari Riwayat.
 - PC kasir perlu WhatsApp yang sudah login dengan nomor toko.
+
+Diputuskan 22 Desember 2026, bon pelanggan, dikerjakan dalam tiga bagian:
+- A. Daftar pelanggan (selesai). Halaman Pelanggan untuk pemilik: tambah, ubah, cari, nonaktifkan, dan batas utang.
+- B. Bon di layar kasir: metode bayar "Bon", pilih pelanggan, cek batas utang, struk bon, laporan, dan pembatalan.
+- C. Pelunasan: pembayaran dicatat kasir, struk pembayaran, uang tunai masuk laci, dan laporan uang masuk.
+
+Aturan bon:
+- Semua kasir (karyawan dan pemilik) boleh memberi bon, tapi hanya untuk pelanggan aktif yang sudah didaftarkan pemilik. Karyawan tidak bisa menambah atau mengubah pelanggan.
+- Bon adalah metode bayar keempat, jadi satu transaksi tetap satu metode: seluruh totalnya menjadi utang.
+- Bon ditolak kalau sisa utang pelanggan ditambah total transaksi lewat batas utangnya.
+- Sisa utang = total bon yang tidak dibatalkan dikurangi semua pembayaran. Angka ini dihitung, tidak disimpan.
+- Bon dan pelunasan hanya bisa saat online. Di layar kasir offline, pilihan Bon tidak muncul.
+- Struk bon mencantumkan nama pelanggan dan sisa utang setelah belanja.
+- Penjualan dan laba dari bon dihitung di hari belanja. Bon tidak masuk hitungan laci, dan tampil sebagai baris sendiri di uang masuk per metode bayar.
+- Transaksi bon boleh dibatalkan selama sisa utang pelanggan masih sebesar total struk itu atau lebih. Kalau lebih kecil, artinya struk itu sudah dibayar, dan uangnya harus dikembalikan di luar aplikasi dulu.
+
+Aturan pelunasan:
+- Pembayaran dicatat per pelanggan, sejumlah berapa pun sampai sisa utangnya, dan bisa dicicil. Pelanggan yang mau bayar sebagian saat belanja: transaksinya bon penuh, lalu langsung dicatat pembayarannya.
+- Pembayaran dicatat kasir yang sedang shift, dengan tunai, QRIS, atau transfer. Pembayaran tunai masuk hitungan laci shift itu.
+- Setiap pembayaran mencetak struk kecil berisi nama pelanggan, jumlah dibayar, metode, dan sisa utang.
+- Pembayaran muncul sebagai uang masuk di Laporan dan Beranda pada hari dibayar.
+- Karyawan bisa membuka daftar pelanggan untuk melihat sisa utang dan mencatat pembayaran.
 
 ## 8. Risiko
 

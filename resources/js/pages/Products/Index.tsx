@@ -1,11 +1,12 @@
-import { Form, Link } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 
 import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
+import SearchForm from '@/components/SearchForm';
 import AppLayout from '@/layouts/AppLayout';
 import { formatKg, formatQuantity, formatRupiah, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
 import type { Product } from '@/types';
@@ -30,23 +31,7 @@ export default function ProductsIndex({ products, search }: Props) {
                 actions={addProduct}
             />
 
-            <Form action="/products" method="get" className="mb-6 max-w-md">
-                <label className="relative block">
-                    <Search
-                        size={18}
-                        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink/40"
-                        aria-hidden
-                    />
-                    <input
-                        type="search"
-                        name="search"
-                        defaultValue={search}
-                        placeholder="Cari nama, lalu tekan Enter"
-                        aria-label="Cari produk"
-                        className="w-full rounded-full bg-ink/[0.06] py-3 pr-4 pl-11 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
-                    />
-                </label>
-            </Form>
+            <SearchForm action="/products" search={search} label="Cari produk" />
 
             {products.length === 0 ? (
                 <EmptyState action={!search && addProduct}>
