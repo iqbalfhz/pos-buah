@@ -8,7 +8,7 @@ import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import SearchForm from '@/components/SearchForm';
 import AppLayout from '@/layouts/AppLayout';
-import { formatKg, formatQuantity, formatRupiah, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
+import { formatKg, formatRupiah, formatStock, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
 import type { Product } from '@/types';
 
 interface Props {
@@ -63,7 +63,6 @@ export default function ProductsIndex({ products, search }: Props) {
 
 function ProductRow({ product }: { product: Product }) {
     const unit = PRICE_UNITS[product.sell_by];
-    const isMinus = product.stock < 0;
 
     return (
         <tr className={product.is_active ? '' : 'text-ink/45'}>
@@ -82,16 +81,22 @@ function ProductRow({ product }: { product: Product }) {
                     ? `${formatRupiah(product.wholesale_price)} /kg, mulai ${formatKg(product.wholesale_min_gram)}`
                     : '—'}
             </td>
-            <td className={`text-right ${isMinus ? 'font-medium text-brick' : ''}`}>
-                {isMinus
-                    ? `minus ${formatQuantity(product.sell_by, -product.stock)}`
-                    : formatQuantity(product.sell_by, product.stock)}
+            <td className={`text-right ${product.stock < 0 ? 'font-medium text-brick' : ''}`}>
+                {formatStock(product.sell_by, product.stock)}
             </td>
             <td className="text-right">{product.avg_cost > 0 ? `${formatRupiah(product.avg_cost)} /${unit}` : '—'}</td>
             <td className="text-right">
-                <Link href={`/products/${product.id}/edit`} className="font-medium text-pine hover:underline">
-                    Ubah
-                </Link>
+                <span className="inline-flex gap-4">
+                    <Link
+                        href={`/products/${product.id}/stock-movements`}
+                        className="font-medium text-pine hover:underline"
+                    >
+                        Kartu stok
+                    </Link>
+                    <Link href={`/products/${product.id}/edit`} className="font-medium text-pine hover:underline">
+                        Ubah
+                    </Link>
+                </span>
             </td>
         </tr>
     );

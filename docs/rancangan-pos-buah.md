@@ -111,6 +111,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturannya di bagian 7. Selesai 22 Desember 2026.
 3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API). Selesai 22 Desember 2026.
 4. Stok opname: pemilik menimbang buah di toko, lalu stok disamakan dengan hasil timbang. Aturannya di bagian 7. Selesai 22 Desember 2026.
+5. Kartu stok: riwayat perubahan stok satu produk, dari stok awal sampai stok akhir. Aturannya di bagian 7. Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -468,6 +469,13 @@ Diputuskan 22 Desember 2026, stok opname:
 - Selisih masuk laba di hari opname: kurang mengurangi laba seperti buah terbuang, lebih menambah laba. Laporan menampilkan baris "Selisih stok opname", dan catatan stok menampilkan setiap selisih.
 - Kalau stok produk berubah sejak halaman dibuka (ada penjualan, stok masuk, atau lainnya), produk itu tidak disimpan dan ditandai merah untuk ditimbang ulang. Produk lain tetap disimpan.
 - Kirim dulu penjualan offline yang tertunda sebelum opname. Penjualan offline yang terkirim setelah opname mengurangi stok lagi, padahal buahnya sudah tidak ikut ditimbang.
+
+Diputuskan 22 Desember 2026, kartu stok:
+- Hanya pemilik. Dibuka dari halaman Produk lewat "Kartu stok" di setiap baris.
+- Rentangnya hari, minggu, atau bulan seperti Laporan. Baris pertama Stok awal, baris terakhir Stok akhir, dan setiap baris di antaranya menampilkan perubahan dan sisa stok setelahnya.
+- Stok awal adalah jumlah semua perubahan sebelum hari pertama, karena stok selalu sama dengan jumlah catatan stoknya.
+- Penjualan yang berurutan di hari yang sama dijumlah menjadi satu baris berisi jumlah transaksinya, begitu juga pembatalan. Kalau di antaranya ada catatan lain (stok masuk, terbuang, packing, opname), penjualannya dipisah di situ, supaya sisa stok di setiap baris tetap tepat. Rincian per struk tetap ada di Riwayat.
+- Nama yang mencatat dan keterangan baris jumlahan hanya tampil kalau sama untuk semua isinya.
 
 ## 8. Risiko
 

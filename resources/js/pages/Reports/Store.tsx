@@ -1,12 +1,12 @@
 import { Link } from '@inertiajs/react';
 
 import DataTable from '@/components/DataTable';
-import DateFilter from '@/components/DateFilter';
 import EmptyState from '@/components/EmptyState';
 import { Figure, FigureRow } from '@/components/Figures';
 import LedgerRow from '@/components/LedgerRow';
 import PageHeader from '@/components/PageHeader';
 import Panel from '@/components/Panel';
+import PeriodPicker from '@/components/PeriodPicker';
 import PaymentTotals from '@/components/PaymentTotals';
 import Section from '@/components/Section';
 import ShiftTable from '@/components/ShiftTable';
@@ -14,11 +14,9 @@ import TextLink from '@/components/TextLink';
 import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { formatDay, formatDays, PERIOD_LABELS, STOCK_NOTE_LABELS } from '@/lib/reports';
+import { formatDay, formatDays, MOVEMENT_LABELS } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
 import type { Earnings, Payments, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
-
-const PERIODS: Period[] = ['hari', 'minggu', 'bulan'];
 
 interface Props {
     period: Period;
@@ -46,7 +44,11 @@ export default function ReportsStore(props: Props) {
 
     return (
         <AppLayout title="Laporan" wide>
-            <PageHeader title="Laporan" description={range} actions={<PeriodPicker period={period} date={date} />} />
+            <PageHeader
+                title="Laporan"
+                description={range}
+                actions={<PeriodPicker path="/reports" period={period} date={date} />}
+            />
 
             <FigureRow label={range}>
                 <Figure label="Penjualan" value={formatRupiah(total.sales)} isHero />
@@ -93,30 +95,6 @@ export default function ReportsStore(props: Props) {
                 <ShiftTable shifts={shifts} />
             </Section>
         </AppLayout>
-    );
-}
-
-function PeriodPicker({ period, date }: { period: Period; date: string }) {
-    return (
-        <>
-            <nav aria-label="Rentang laporan" className="flex gap-1 rounded-full bg-ink/[0.06] p-1 text-sm">
-                {PERIODS.map((option) => (
-                    <Link
-                        key={option}
-                        href={`/reports?period=${option}&date=${date}`}
-                        aria-current={option === period ? 'page' : undefined}
-                        className={`rounded-full px-4 py-2 font-medium transition-colors ${
-                            option === period ? 'bg-ink text-paper' : 'text-ink/70 hover:text-ink'
-                        }`}
-                    >
-                        {PERIOD_LABELS[option]}
-                    </Link>
-                ))}
-            </nav>
-            <DateFilter action="/reports" label="Tanggal" name="date" value={date} button="Tampilkan">
-                <input type="hidden" name="period" value={period} />
-            </DateFilter>
-        </>
     );
 }
 
@@ -210,7 +188,7 @@ function StockNotes({ notes }: { notes: StockNote[] }) {
                     <tbody>
                         {notes.map((note) => (
                             <tr key={note.id}>
-                                <td className="font-medium">{STOCK_NOTE_LABELS[note.kind]}</td>
+                                <td className="font-medium">{MOVEMENT_LABELS[note.kind]}</td>
                                 <td>{note.product_name}</td>
                                 <td className="text-right">{formatQuantity(note.sell_by, note.quantity)}</td>
                                 <td className="text-right">{formatRupiah(note.cost)}</td>

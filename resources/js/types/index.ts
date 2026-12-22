@@ -260,9 +260,11 @@ export type BestSeller = {
     sales: number;
 };
 
+export type MovementKind = 'masuk' | 'terjual' | 'terbuang' | 'batal' | 'packing' | 'opname';
+
 export type StockNote = {
     id: number;
-    kind: 'masuk' | 'terbuang' | 'packing' | 'opname';
+    kind: Exclude<MovementKind, 'terjual' | 'batal'>;
     quantity: number;
     cost: number;
     supplier_name: string | null;
@@ -271,6 +273,29 @@ export type StockNote = {
     product_name: string;
     sell_by: SellBy;
     user_name: string;
+};
+
+/** A change to the stock. Sales, or voids, that follow each other on one store day add up into one line. */
+export type StockLine = {
+    kind: MovementKind;
+    quantity: number;
+    /** The stock right after this line. */
+    balance: number;
+    first_at: string;
+    last_at: string;
+    /** How many sales or voids added up, null for other changes. */
+    transactions: number | null;
+    supplier_name: string | null;
+    /** Null when the changes in the line have different notes. */
+    note: string | null;
+    /** Null when different people recorded the changes in the line. */
+    user_name: string | null;
+};
+
+export type StockCard = {
+    opening: number;
+    lines: StockLine[];
+    closing: number;
 };
 
 export type ShiftSummary = Shift & {

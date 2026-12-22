@@ -4,21 +4,14 @@ use laravel::time::civil::Date;
 
 use crate::models::{User, store_now};
 use crate::reports::{
-    Earnings, PaymentTotals, Period, ShiftSummary, StockNote, StoreDays, ValidSale, discounts, earnings_by_day,
-    negative_stock, sales_to_review,
+    Earnings, PaymentTotals, Period, PeriodFilters, ShiftSummary, StockNote, StoreDays, ValidSale, discounts,
+    earnings_by_day, negative_stock, sales_to_review,
 };
-
-#[laravel::query]
-pub struct ReportFilters {
-    #[default]
-    period: Period,
-    date: Option<Date>,
-}
 
 /// Pemilik see the whole store for any day, week, or month. Karyawan see their own sales today.
 pub async fn show(
     Authenticated(user): Authenticated<User>,
-    Query(filters): Query<ReportFilters>,
+    Query(filters): Query<PeriodFilters>,
 ) -> laravel::Result<Page> {
     let today = store_now()?.date();
 

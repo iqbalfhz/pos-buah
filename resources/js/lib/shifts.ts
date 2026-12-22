@@ -51,3 +51,10 @@ export function useNow(): number {
 export function hasShiftEnded(shift: { ends_at: string | null }, now: number): boolean {
     return shift.ends_at !== null && now >= Date.parse(shift.ends_at);
 }
+
+/** Like "22 Des 2026, 10.02", or "22 Des 2026, 10.02–16.45" for changes added up over one day. */
+export function formatStoreTimes(first: string, last: string): string {
+    const end = formatStoreClock(last);
+
+    return formatStoreClock(first) === end ? formatStoreTime(first) : `${formatStoreTime(first)}–${end}`;
+}

@@ -4,6 +4,8 @@ use laravel::prelude::*;
 
 use crate::models::{Product, ProductPolicy, SellBy, User};
 
+pub mod stock_movements;
+
 #[laravel::query]
 pub struct ProductFilters {
     #[default]

@@ -10,7 +10,7 @@ import PageHeader from '@/components/PageHeader';
 import SubmitButton from '@/components/SubmitButton';
 import TableNumberInput from '@/components/TableNumberInput';
 import AppLayout from '@/layouts/AppLayout';
-import { formatQuantity, formatRupiah, stockValue } from '@/lib/products';
+import { formatQuantity, formatRupiah, stockValue, withSign } from '@/lib/products';
 import type { Product } from '@/types';
 
 const SCALE_UNITS: Record<Product['sell_by'], string> = {
@@ -176,10 +176,6 @@ function Difference({ product, counted }: { product: Product; counted: string })
             <span className="block text-xs">{withSign(value, formatRupiah(Math.abs(value)))}</span>
         </span>
     );
-}
-
-function withSign(amount: number, text: string): string {
-    return `${amount < 0 ? '−' : '+'}${text}`;
 }
 
 // Products the server didn't save because they sold or restocked while being weighed.

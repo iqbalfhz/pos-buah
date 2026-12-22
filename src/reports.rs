@@ -56,11 +56,22 @@ impl StoreDays {
     }
 
     pub fn include<M>(&self, time: Column<M, Timestamp>) -> laravel::Result<Condition> {
-        let start = self.first.in_tz(STORE_TIMEZONE)?.timestamp();
         let end = self.last.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
 
-        Ok(time.ge(start) & time.lt(end))
+        Ok(time.ge(self.start()?) & time.lt(end))
     }
+
+    fn start(&self) -> laravel::Result<Timestamp> {
+        Ok(self.first.in_tz(STORE_TIMEZONE)?.timestamp())
+    }
+}
+
+/// The day, week, or month a page shows. Without a date, pages show the one holding today.
+#[laravel::query]
+pub struct PeriodFilters {
+    #[default]
+    pub period: Period,
+    pub date: Option<Date>,
 }
 
 /// A sale that wasn't voided.
@@ -355,6 +366,139 @@ impl StockNote {
             .get()
             .await
     }
+}
+
+/// One product's stock over some store days: the stock they started with, each change, and the
+/// stock they ended with.
+#[derive(Serialize)]
+pub struct StockCard {
+    opening: i64,
+    lines: Vec<StockLine>,
+    closing: i64,
+}
+
+impl StockCard {
+    /// Stock is the sum of every change, so what came before the first day is the opening stock.
+    pub async fn of(product: &Product, days: StoreDays) -> laravel::Result<StockCard> {
+        let opening = StockMovement::query()
+            .filter(StockMovement::product_id.eq(product.id))
+            .filter(StockMovement::created_at.lt(days.start()?))
+            .sum(StockMovement::quantity)
+            .await?
+            .unwrap_or_default();
+        let movements: Vec<CardMovement> = db::table("stock_movements")
+            .join("users", User::id.eq(StockMovement::user_id))
+            .filter(StockMovement::product_id.eq(product.id))
+            .filter(days.include(StockMovement::created_at)?)
+            .select(["stock_movements.*", "users.name as user_name"])
+            .order_by(StockMovement::created_at)
+            .order_by(StockMovement::id)
+            .get()
+            .await?;
+
+        let mut card = StockCard {
+            opening,
+            lines: Vec::new(),
+            closing: opening,
+        };
+        for movement in movements {
+            card.add(movement)?;
+        }
+
+        Ok(card)
+    }
+
+    fn add(&mut self, movement: CardMovement) -> laravel::Result<()> {
+        self.closing += movement.quantity;
+        let date = store_date(movement.created_at)?;
+
+        match self.lines.last_mut() {
+            Some(line) if line.adds_up(&movement, date) => line.add(movement, self.closing),
+            _ => self.lines.push(StockLine::new(movement, date, self.closing)),
+        }
+
+        Ok(())
+    }
+}
+
+/// A change to the stock. Sales, or voids, that follow each other on one store day add up into one
+/// line, so a busy day stays short while the stock after each line stays exact.
+#[derive(Serialize)]
+pub struct StockLine {
+    kind: MovementKind,
+    quantity: i64,
+    /// The stock right after this line.
+    balance: i64,
+    first_at: Timestamp,
+    last_at: Timestamp,
+    /// How many sales or voids added up, none for other changes.
+    transactions: Option<u32>,
+    supplier_name: Option<String>,
+    /// Kept only while every change in the line has the same note.
+    note: Option<String>,
+    /// Kept only while the same person recorded every change in the line.
+    user_name: Option<String>,
+    #[serde(skip)]
+    date: Date,
+    #[serde(skip)]
+    sale_id: Option<u64>,
+}
+
+impl StockLine {
+    fn new(movement: CardMovement, date: Date, balance: i64) -> StockLine {
+        let is_sale = matches!(movement.kind, MovementKind::Terjual | MovementKind::Batal);
+
+        StockLine {
+            kind: movement.kind,
+            quantity: movement.quantity,
+            balance,
+            first_at: movement.created_at,
+            last_at: movement.created_at,
+            transactions: is_sale.then_some(1),
+            supplier_name: movement.supplier_name,
+            note: movement.note,
+            user_name: Some(movement.user_name),
+            date,
+            sale_id: movement.sale_id,
+        }
+    }
+
+    fn adds_up(&self, movement: &CardMovement, date: Date) -> bool {
+        self.transactions.is_some() && self.kind == movement.kind && self.date == date
+    }
+
+    fn add(&mut self, movement: CardMovement, balance: i64) {
+        // A sale with the same fruit on two lines makes two changes in a row, but one transaction.
+        if let Some(transactions) = &mut self.transactions
+            && movement.sale_id != self.sale_id
+        {
+            *transactions += 1;
+        }
+        self.quantity += movement.quantity;
+        self.balance = balance;
+        self.last_at = movement.created_at;
+        self.sale_id = movement.sale_id;
+        keep_if_same(&mut self.note, movement.note);
+        keep_if_same(&mut self.user_name, Some(movement.user_name));
+    }
+}
+
+fn keep_if_same(kept: &mut Option<String>, other: Option<String>) {
+    if *kept != other {
+        *kept = None;
+    }
+}
+
+#[derive(db::FromRow)]
+struct CardMovement {
+    #[db(rename = "type")]
+    kind: MovementKind,
+    quantity: i64,
+    supplier_name: Option<String>,
+    note: Option<String>,
+    sale_id: Option<u64>,
+    created_at: Timestamp,
+    user_name: String,
 }
 
 #[derive(Serialize)]

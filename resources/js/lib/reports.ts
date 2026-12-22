@@ -1,4 +1,4 @@
-import type { Payments, Period, StockNote } from '@/types';
+import type { MovementKind, Payments, Period, StockLine } from '@/types';
 
 const MINUTES_PER_HOUR = 60;
 
@@ -12,8 +12,10 @@ export const PERIOD_LABELS: Record<Period, string> = {
     bulan: 'Bulan',
 };
 
-export const STOCK_NOTE_LABELS: Record<StockNote['kind'], string> = {
+export const MOVEMENT_LABELS: Record<MovementKind, string> = {
     masuk: 'Stok masuk',
+    terjual: 'Terjual',
+    batal: 'Batal',
     terbuang: 'Terbuang',
     packing: 'Packing',
     opname: 'Stok opname',
@@ -39,4 +41,16 @@ export function salesOf(payments: Payments): number {
     const moneyIn = payments.cash + payments.qris + payments.transfer;
 
     return moneyIn - payments.bon_paid + payments.bon;
+}
+
+/** Like "dari Bu Ani · oleh Iqbal" or "38 transaksi · oleh Rina". */
+export function describeLine(line: StockLine): string {
+    const parts = [
+        line.transactions !== null && `${line.transactions} transaksi`,
+        line.supplier_name !== null && `dari ${line.supplier_name}`,
+        line.note,
+        line.user_name !== null && `oleh ${line.user_name}`,
+    ];
+
+    return parts.filter(Boolean).join(' · ');
 }

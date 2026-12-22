@@ -52,3 +52,13 @@ export function stockValue(product: Pick<Product, 'sell_by' | 'avg_cost'>, quant
 
     return quantity < 0 ? -magnitude : magnitude;
 }
+
+/** Puts a plus or minus in front of an amount already written without its sign. */
+export function withSign(amount: number, text: string): string {
+    return `${amount < 0 ? '−' : '+'}${text}`;
+}
+
+/** Stock below zero reads "minus 1,2 kg", since a sign alone is easy to miss. */
+export function formatStock(sellBy: SellBy, stock: number): string {
+    return stock < 0 ? `minus ${formatQuantity(sellBy, -stock)}` : formatQuantity(sellBy, stock);
+}

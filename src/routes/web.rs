@@ -45,6 +45,7 @@ pub fn routes(route: &mut Router) {
             resource!(offline_logins::{store});
             resource!(reports::{show}).single();
             resource!(products);
+            resource!(products::stock_movements::{index});
             resource!(customers::{index, create, store, show, edit, update});
             resource!(debt_payments::{store, show});
             resource!(debt_payments::cancellations::{store});
