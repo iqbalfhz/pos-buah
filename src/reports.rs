@@ -89,11 +89,13 @@ impl ValidSale {
     }
 }
 
+/// Bon is sold but not paid yet, so it isn't money in.
 #[derive(Default, Serialize)]
 pub struct PaymentTotals {
     cash: i64,
     qris: i64,
     transfer: i64,
+    bon: i64,
 }
 
 impl PaymentTotals {
@@ -105,6 +107,7 @@ impl PaymentTotals {
                 PaymentMethod::Cash => &mut totals.cash,
                 PaymentMethod::Qris => &mut totals.qris,
                 PaymentMethod::Transfer => &mut totals.transfer,
+                PaymentMethod::Bon => &mut totals.bon,
             };
             *total += i64::from(sale.total);
         }

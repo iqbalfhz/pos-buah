@@ -1,8 +1,12 @@
+use std::collections::HashMap;
+
 use laravel::auth::policy;
+use laravel::db;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::Serialize;
 
-use crate::models::User;
+use crate::models::{Sale, User};
 
 /// A regular pemilik know well enough to let them pay later (bon).
 #[model]
@@ -17,6 +21,85 @@ pub struct Customer {
     pub is_active: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// A customer and what they owe right now, for pemilik's list.
+#[derive(Serialize)]
+pub struct CustomerWithDebt {
+    #[serde(flatten)]
+    pub customer: Customer,
+    pub debt: i64,
+}
+
+/// What the cashier needs to pick a customer for a bon, without their phone or note.
+#[derive(Serialize)]
+pub struct BonCustomer {
+    pub id: u64,
+    pub name: String,
+    pub debt: i64,
+    pub debt_limit: Option<u32>,
+}
+
+#[derive(db::FromRow)]
+struct DebtRow {
+    customer_id: u64,
+    debt: i64,
+}
+
+impl Customer {
+    pub async fn with_debts(customers: Vec<Customer>) -> laravel::Result<Vec<CustomerWithDebt>> {
+        let debts = debts(None).await?;
+
+        Ok(customers
+            .into_iter()
+            .map(|customer| CustomerWithDebt {
+                debt: debts.get(&customer.id).copied().unwrap_or(0),
+                customer,
+            })
+            .collect())
+    }
+
+    /// Active customers whose limit lets them bon at all.
+    pub async fn for_bon() -> laravel::Result<Vec<BonCustomer>> {
+        let customers = Customer::query()
+            .filter(Customer::is_active.eq(true))
+            .order_by(Customer::name)
+            .get()
+            .await?;
+        let debts = debts(None).await?;
+
+        Ok(customers
+            .into_iter()
+            .filter(|customer| customer.debt_limit != Some(0))
+            .map(|customer| BonCustomer {
+                id: customer.id,
+                debt: debts.get(&customer.id).copied().unwrap_or(0),
+                name: customer.name,
+                debt_limit: customer.debt_limit,
+            })
+            .collect())
+    }
+
+    pub async fn debt(&self) -> laravel::Result<i64> {
+        Ok(debts(Some(self.id)).await?.remove(&self.id).unwrap_or(0))
+    }
+}
+
+/// What customers owe: their bon sales that weren't voided. `only` narrows it to one customer.
+async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
+    let rows: Vec<DebtRow> = db::table("sales")
+        .filter(Sale::customer_id.is_not_null())
+        .filter(Sale::voided_at.is_null())
+        .when_some(only, |query, customer_id| {
+            query.filter(Sale::customer_id.eq(customer_id))
+        })
+        .select(["sales.customer_id"])
+        .add_select([Sale::total.sum().alias("debt")])
+        .group_by([Sale::customer_id])
+        .get()
+        .await?;
+
+    Ok(rows.into_iter().map(|row| (row.customer_id, row.debt)).collect())
 }
 
 pub struct CustomerPolicy;

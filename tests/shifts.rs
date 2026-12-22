@@ -159,9 +159,19 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         &one_parsel,
         PaymentMethod::Cash,
         Some(50_000),
+        None,
     )
     .await?;
-    actions::sales::record(&karyawan, &shift, str::uuid(), &one_parsel, PaymentMethod::Qris, None).await?;
+    actions::sales::record(
+        &karyawan,
+        &shift,
+        str::uuid(),
+        &one_parsel,
+        PaymentMethod::Qris,
+        None,
+        None,
+    )
+    .await?;
 
     app.travel_to(store_time(14, 50));
     app.get(format!("{shift_url}/edit"))

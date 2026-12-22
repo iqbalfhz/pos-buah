@@ -1,5 +1,7 @@
 use app::actions;
-use app::models::{OfflinePass, Product, STORE_TIMEZONE, Sale, SaleItem, Settings, Shift, ShiftKind, User};
+use app::models::{
+    Customer, OfflinePass, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, Settings, Shift, ShiftKind, User,
+};
 use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::TestResponse;
@@ -175,6 +177,47 @@ async fn a_sale_saved_online_without_an_answer_takes_the_printed_receipt(app: Ap
     assert_eq!(saved.number, "21-12-26-1030-OFF-0001");
     assert!(saved.is_offline);
     assert!(!saved.needs_review);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_bon_saved_without_an_answer_becomes_the_printed_receipt(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    let offline = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+
+    // The bon reached the server, but the cashier never saw it and the customer paid cash instead...
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(json!({
+            "uuid": offline["uuid"],
+            "payment_method": "bon",
+            "customer_id": siti.id,
+            "items": [{ "product_id": jeruk.id, "quantity": 1_250 }],
+        }))
+        .await
+        .assert_redirect();
+    send(&app, &kasir, &offline).await.assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert_eq!(saved.payment_method, PaymentMethod::Cash);
+    assert_eq!((saved.customer_id, saved.customer_debt), (None, None));
+    assert_eq!(siti.debt().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn bon_is_refused_offline(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+    sale["payment_method"] = json!("bon");
+
+    send(&app, &kasir, &sale).await.assert_invalid(&["payment_method"]);
+    assert_eq!(Sale::query().count().await?, 0);
 
     Ok(())
 }

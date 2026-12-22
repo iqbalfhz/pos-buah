@@ -126,6 +126,7 @@ async fn sell(
         &lines,
         payment_method,
         Some(PLENTY_OF_CASH),
+        None,
     )
     .await
 }

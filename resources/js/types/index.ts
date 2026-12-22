@@ -89,12 +89,23 @@ export type Customer = {
     is_active: boolean;
 };
 
+export type CustomerWithDebt = Customer & { debt: number };
+
+/** A customer the cashier may pick for a bon, without their phone or note. */
+export type BonCustomer = Pick<Customer, 'id' | 'name' | 'debt_limit'> & { debt: number };
+
+/** What a bon receipt prints about the customer: what they owe once this sale is added. */
+export type BonReceipt = {
+    customer: string;
+    debt: number;
+};
+
 export type CashierProduct = Pick<
     Product,
     'id' | 'name' | 'sell_by' | 'price' | 'wholesale_price' | 'wholesale_min_gram'
 >;
 
-export type PaymentMethod = 'cash' | 'qris' | 'transfer';
+export type PaymentMethod = 'cash' | 'qris' | 'transfer' | 'bon';
 
 export type Sale = {
     id: number;
@@ -106,6 +117,10 @@ export type Sale = {
     payment_method: PaymentMethod;
     paid_amount: number;
     change_amount: number;
+    /** Who owes a bon sale. */
+    customer_id: number | null;
+    /** What that customer owed once this sale was added, as the receipt prints it. */
+    customer_debt: number | null;
     /** What the server's own prices made of an offline sale's total. */
     recalculated_total: number | null;
     voided_at: string | null;

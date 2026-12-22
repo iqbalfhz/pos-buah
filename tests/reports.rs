@@ -59,7 +59,10 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
         .equals("total.cost", 18_750 + 115_000)
         .equals("total.discarded", 7_500)
         .equals("total.profit", 194_000 - 133_750 - 7_500)
-        .equals("payments", json!({ "cash": 24_500, "qris": 169_500, "transfer": 0 }));
+        .equals(
+            "payments",
+            json!({ "cash": 24_500, "qris": 169_500, "transfer": 0, "bon": 0 }),
+        );
 
     Ok(())
 }
@@ -81,7 +84,17 @@ async fn tax_is_no_profit_and_discounts_are_listed(app: Application) -> laravel:
         quantity: 1,
         discount: 5_000,
     }];
-    let sell = || actions::sales::record(&pemilik, &shift, str::uuid(), &discounted, PaymentMethod::Qris, None);
+    let sell = || {
+        actions::sales::record(
+            &pemilik,
+            &shift,
+            str::uuid(),
+            &discounted,
+            PaymentMethod::Qris,
+            None,
+            None,
+        )
+    };
     sell().await?;
     let voided = sell().await?;
     actions::sales::void(&pemilik, &voided, "Salah buah").await?;
@@ -287,6 +300,7 @@ async fn sell(
         &lines,
         payment_method,
         Some(PLENTY_OF_CASH),
+        None,
     )
     .await
 }

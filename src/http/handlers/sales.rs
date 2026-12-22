@@ -12,8 +12,8 @@ use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
 use crate::models::{
-    MovementKind, OfflinePass, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Settings, Shift, StockMovement,
-    User, store_now,
+    Customer, MovementKind, OfflinePass, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Settings, Shift,
+    StockMovement, User, store_now,
 };
 use crate::reports::StoreDays;
 
@@ -30,6 +30,12 @@ pub struct NewSale {
     #[validate(required)]
     payment_method: PaymentMethod,
     paid_amount: Option<u32>,
+    #[validate(
+        required_if(payment_method, "bon").message("Pilih pelanggan untuk bon."),
+        prohibited_unless(payment_method, "bon"),
+        exists(Customer::id)
+    )]
+    customer_id: Option<u64>,
     /// Each line costs a few queries, so a made-up list of thousands can't hold up the store.
     #[validate(required, max_items(100).message("Satu transaksi paling banyak 100 baris."))]
     items: Vec<NewSaleItem>,
@@ -49,6 +55,13 @@ pub struct NewSaleItem {
 struct Voiding {
     by: String,
     reason: Option<String>,
+}
+
+/// What a bon receipt prints about the customer.
+#[derive(Serialize)]
+struct BonReceipt {
+    customer: String,
+    debt: u32,
 }
 
 /// An account that may log in with a PIN on a PC that knows it.
@@ -91,6 +104,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
             offline_pass => OfflinePass::issue(&user)?,
             offline_accounts => offline_accounts().await?,
             last_receipt => actions::sales::last_receipt(&store_now()?).await?,
+            customers => Customer::for_bon().await?,
         },
     )
     .into_response())
@@ -121,6 +135,7 @@ pub async fn store(
         &lines,
         input.payment_method,
         input.paid_amount,
+        input.customer_id,
     )
     .await?;
 
@@ -144,11 +159,23 @@ pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page
     let can_void = sale.voided_at.is_none() && user.can(SalePolicy::void, &sale).await?;
     let can_review = sale.needs_review && user.can(SalePolicy::review, ()).await?;
     let settings = Settings::current().await?;
+    let bon = bon_of(&sale).await?;
 
     Ok(inertia::render(
         "Sales/Show",
-        props! { sale, items, items_total, cashier, voiding, can_void, can_review, settings },
+        props! { sale, items, items_total, cashier, voiding, can_void, can_review, settings, bon },
     ))
+}
+
+async fn bon_of(sale: &Sale) -> laravel::Result<Option<BonReceipt>> {
+    let (Some(customer), Some(debt)) = (sale.customer().await?, sale.customer_debt) else {
+        return Ok(None);
+    };
+
+    Ok(Some(BonReceipt {
+        customer: customer.name,
+        debt,
+    }))
 }
 
 /// The PC forgets every offline login that isn't here, or whose PIN was replaced since.

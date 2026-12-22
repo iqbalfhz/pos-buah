@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{SellBy, Shift, User};
+use crate::models::{Customer, SellBy, Shift, User};
 
 const TOTAL_ROUNDING: u64 = 500;
 
@@ -15,6 +15,8 @@ pub enum PaymentMethod {
     Cash,
     Qris,
     Transfer,
+    /// Paid later by a customer pemilik know. Only online, because the limit is checked here.
+    Bon,
 }
 
 #[model]
@@ -33,6 +35,10 @@ pub struct Sale {
     pub payment_method: PaymentMethod,
     pub paid_amount: u32,
     pub change_amount: u32,
+    /// Who owes a bon sale.
+    pub customer_id: Option<u64>,
+    /// What that customer owed once this sale was added, as the receipt prints it.
+    pub customer_debt: Option<u32>,
     #[default]
     pub is_offline: bool,
     #[default]
@@ -62,6 +68,17 @@ pub struct SaleItem {
     pub discount: u32,
     /// What's left after the discount.
     pub subtotal: u32,
+}
+
+impl Sale {
+    /// Who owes this sale, when it is a bon.
+    pub async fn customer(&self) -> laravel::Result<Option<Customer>> {
+        let Some(customer_id) = self.customer_id else {
+            return Ok(None);
+        };
+
+        Ok(Some(Customer::find_or_fail(customer_id).await?))
+    }
 }
 
 pub struct SalePolicy;

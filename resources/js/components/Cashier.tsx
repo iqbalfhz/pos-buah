@@ -4,25 +4,39 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import RadioPills from '@/components/RadioPills';
 import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
+import { bonRoom } from '@/lib/customers';
 import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
 import { formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
 import { CASHIER_SCREEN, formatRounding, PAYMENT_LABELS } from '@/lib/sales';
-import type { CashierProduct, CashierScreen, OfflineSale, OnDutyCashier, PaymentMethod, Settings } from '@/types';
+import type {
+    BonCustomer,
+    CashierProduct,
+    CashierScreen,
+    OfflineSale,
+    OnDutyCashier,
+    PaymentMethod,
+    Settings,
+} from '@/types';
 
 /** With a bad connection a request can hang for minutes, so the sale is kept on this PC instead. */
 const SAVE_TIMEOUT_MS = 10_000;
 
-const PAYMENT_OPTIONS = (['cash', 'qris', 'transfer'] as const).map((value) => ({
+const PAYMENT_OPTIONS = (['cash', 'qris', 'transfer', 'bon'] as const).map((value) => ({
     value,
     label: PAYMENT_LABELS[value],
 }));
+const MONEY_OPTIONS = PAYMENT_OPTIONS.filter((option) => option.value !== 'bon');
+const BON_NEEDS_INTERNET =
+    'Bon belum tersimpan karena internet bermasalah. Coba simpan lagi, atau pilih cara bayar lain.';
 
 interface Props {
     screen: CashierScreen;
     cashier: OnDutyCashier;
     /** Keeps every sale on this PC first, for the screen that opens without internet. */
     isAlwaysOffline?: boolean;
+    /** Who may bon. Left out without internet, because the server checks each customer's limit. */
+    customers?: BonCustomer[];
 }
 
 interface Line {
@@ -53,7 +67,7 @@ interface CashierFormProps extends Props {
     onSoldOffline: (sale: OfflineSale) => void;
 }
 
-function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }: CashierFormProps) {
+function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [], onSoldOffline }: CashierFormProps) {
     const { products, settings, last_receipt } = screen;
     const isSending = useOfflineSales().some((sale) => sale.rejection === null);
     // Sales already waiting go first, so receipt numbers stay in order.
@@ -65,6 +79,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
     const [lines, setLines] = useState<Line[]>([]);
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
     const [paidAmount, setPaidAmount] = useState('');
+    const [customerId, setCustomerId] = useState('');
     const searchInput = useRef<HTMLInputElement>(null);
     const nextKey = useRef(0);
 
@@ -80,6 +95,11 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
     );
     const discountLimit = cashier.role === 'pemilik' ? 100 : settings.max_discount_percent;
     const isOverDiscountLimit = cart.discount * 100 > cart.fullPrice * discountLimit;
+    // Waiting sales go first, and a bon can't wait on this PC.
+    const canBon = customers.length > 0 && !isKeptHere;
+    const bonCustomer = customers.find((customer) => String(customer.id) === customerId);
+    const bonLeft = bonCustomer ? bonRoom(bonCustomer) : null;
+    const isOverBonLimit = paymentMethod === 'bon' && bonLeft !== null && cart.total > bonLeft;
 
     function addLine(product: CashierProduct) {
         setLines([...lines, { key: nextKey.current++, product, quantity: '', discount: '' }]);
@@ -106,6 +126,16 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
             event.preventDefault();
             searchInput.current?.focus();
         }
+    }
+
+    /** Bon needs the server, so it waits for the cashier to try again. Everything else is kept on this PC. */
+    function saveWithoutServer() {
+        if (paymentMethod === 'bon') {
+            setOfflineError(BON_NEEDS_INTERNET);
+            return;
+        }
+
+        void sellOffline();
     }
 
     /** Keeps the sale on this PC. If the server did save it but its answer got lost, the uuid stops a double sale. */
@@ -192,8 +222,9 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                 className="rounded-lg bg-white/60 p-6 ring-1 ring-ink/10 lg:sticky lg:top-24"
                 invalidateCacheTags={CASHIER_SCREEN}
                 onBefore={() => {
+                    setOfflineError(undefined);
                     if (isKeptHere) {
-                        void sellOffline();
+                        saveWithoutServer();
                     }
 
                     return !isKeptHere;
@@ -202,9 +233,9 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                     saveTimer.current = window.setTimeout(cancel, SAVE_TIMEOUT_MS);
                 }}
                 onFinish={() => window.clearTimeout(saveTimer.current)}
-                onCancel={() => void sellOffline()}
+                onCancel={saveWithoutServer}
                 onNetworkError={() => {
-                    void sellOffline();
+                    saveWithoutServer();
 
                     return false;
                 }}
@@ -259,9 +290,14 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                             <RadioPills
                                 legend="Bayar dengan"
                                 name="payment_method"
-                                options={PAYMENT_OPTIONS}
+                                options={canBon ? PAYMENT_OPTIONS : MONEY_OPTIONS}
                                 value={paymentMethod}
                                 onChange={setPaymentMethod}
+                                hint={
+                                    customers.length > 0 && isKeptHere
+                                        ? 'Bon bisa dipakai lagi setelah transaksi yang tersimpan di PC terkirim.'
+                                        : undefined
+                                }
                                 error={errors.payment_method}
                             />
 
@@ -274,6 +310,16 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                                 />
                             )}
 
+                            {paymentMethod === 'bon' && canBon && (
+                                <BonPayment
+                                    customers={customers}
+                                    customerId={customerId}
+                                    onChange={setCustomerId}
+                                    total={cart.total}
+                                    error={errors.customer_id}
+                                />
+                            )}
+
                             {isOverDiscountLimit && (
                                 <p className="text-sm text-brick">
                                     Diskon dari karyawan paling banyak {discountLimit}% dari belanjaan, yaitu{' '}
@@ -281,7 +327,10 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                                 </p>
                             )}
                             {offlineError && <p className="text-sm text-brick">{offlineError}</p>}
-                            <SubmitButton processing={processing} disabled={lines.length === 0 || isOverDiscountLimit}>
+                            <SubmitButton
+                                processing={processing}
+                                disabled={lines.length === 0 || isOverDiscountLimit || isOverBonLimit}
+                            >
                                 Simpan dan cetak struk
                             </SubmitButton>
                         </div>
@@ -447,6 +496,63 @@ function CartRow(props: CartRowProps) {
                     ),
             )}
         </li>
+    );
+}
+
+interface BonPaymentProps {
+    customers: BonCustomer[];
+    customerId: string;
+    onChange: (customerId: string) => void;
+    total: number;
+    error?: string;
+}
+
+function BonPayment({ customers, customerId, onChange, total, error }: BonPaymentProps) {
+    const customer = customers.find((option) => String(option.id) === customerId);
+
+    return (
+        <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">Pelanggan</span>
+            <select
+                name="customer_id"
+                value={customerId}
+                onChange={(event) => onChange(event.target.value)}
+                aria-invalid={error ? true : undefined}
+                className="rounded-md bg-ink/[0.06] px-4 py-3 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
+                required
+            >
+                <option value="" disabled>
+                    Pilih pelanggan
+                </option>
+                {customers.map((option) => (
+                    <option key={option.id} value={option.id}>
+                        {option.name}
+                    </option>
+                ))}
+            </select>
+            {customer && <BonStanding customer={customer} total={total} />}
+            {error && <span className="text-sm text-brick">{error}</span>}
+        </label>
+    );
+}
+
+/** What the customer owes now and after this sale, or how far the sale is over their limit. */
+function BonStanding({ customer, total }: { customer: BonCustomer; total: number }) {
+    const left = bonRoom(customer);
+    if (left !== null && total > left) {
+        return (
+            <span className="text-sm text-brick">
+                Lewat batas utang. {customer.name} masih bisa bon {formatRupiah(left)}.
+            </span>
+        );
+    }
+
+    const limit = customer.debt_limit === null ? 'tanpa batas' : `batas ${formatRupiah(customer.debt_limit)}`;
+
+    return (
+        <span className="text-sm text-ink/60 tabular-nums">
+            Sisa utang {formatRupiah(customer.debt)}, {limit}. Setelah ini jadi {formatRupiah(customer.debt + total)}.
+        </span>
     );
 }
 

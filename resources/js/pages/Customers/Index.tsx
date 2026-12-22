@@ -9,10 +9,11 @@ import PageHeader from '@/components/PageHeader';
 import SearchForm from '@/components/SearchForm';
 import AppLayout from '@/layouts/AppLayout';
 import { formatDebtLimit } from '@/lib/customers';
-import type { Customer } from '@/types';
+import { formatRupiah } from '@/lib/products';
+import type { CustomerWithDebt } from '@/types';
 
 interface Props {
-    customers: Customer[];
+    customers: CustomerWithDebt[];
     search: string;
 }
 
@@ -27,7 +28,7 @@ export default function CustomersIndex({ customers, search }: Props) {
         <AppLayout title="Pelanggan" wide>
             <PageHeader
                 title="Pelanggan"
-                description="Pelanggan langganan yang boleh bayar belakangan (bon), dan batas utangnya."
+                description="Pelanggan langganan yang boleh bayar belakangan (bon), sisa utang, dan batasnya."
                 actions={addCustomer}
             />
 
@@ -44,6 +45,7 @@ export default function CustomersIndex({ customers, search }: Props) {
                             <th>Nama</th>
                             <th>Nomor HP</th>
                             <th>Catatan</th>
+                            <th className="text-right">Sisa utang</th>
                             <th className="text-right">Batas utang</th>
                             <th />
                         </tr>
@@ -59,7 +61,7 @@ export default function CustomersIndex({ customers, search }: Props) {
     );
 }
 
-function CustomerRow({ customer }: { customer: Customer }) {
+function CustomerRow({ customer }: { customer: CustomerWithDebt }) {
     return (
         <tr className={customer.is_active ? '' : 'text-ink/45'}>
             <td>
@@ -70,6 +72,9 @@ function CustomerRow({ customer }: { customer: Customer }) {
             </td>
             <td className="tabular-nums">{customer.phone ?? '—'}</td>
             <td className="max-w-xs">{customer.note ?? '—'}</td>
+            <td className="text-right font-medium tabular-nums">
+                {customer.debt > 0 ? formatRupiah(customer.debt) : '—'}
+            </td>
             <td className="text-right">{formatDebtLimit(customer.debt_limit)}</td>
             <td className="text-right">
                 <Link href={`/customers/${customer.id}/edit`} className="font-medium text-pine hover:underline">

@@ -19,7 +19,9 @@ pub async fn create(user: Authenticated<User>, sale: Sale) -> laravel::Result<Re
         return Ok(redirect!(sales::show, &sale).into_response());
     }
 
-    Ok(inertia::render("Sales/Voids/Create", props! { sale }).into_response())
+    let customer = sale.customer().await?.map(|customer| customer.name);
+
+    Ok(inertia::render("Sales/Voids/Create", props! { sale, customer }).into_response())
 }
 
 pub async fn store(

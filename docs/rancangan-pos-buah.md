@@ -208,9 +208,11 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 | tax_percent | Salinan persen pajak saat dijual. 0 berarti tanpa pajak |
 | tax | Pajak dalam rupiah, sudah termasuk di total |
 | total | Jumlah subtotal + pajak, dibulatkan ke Rp500 terdekat (tepat di tengah ke bawah) |
-| payment_method | `cash`, `qris`, atau `transfer` |
+| payment_method | `cash`, `qris`, `transfer`, atau `bon` |
 | paid_amount | Uang diterima |
 | change_amount | Kembalian |
+| customer_id | Pelanggan yang berutang untuk transaksi bon. Kosong untuk metode lain |
+| customer_debt | Sisa utang pelanggan setelah transaksi bon ini, seperti tercetak di struk |
 | is_offline | Ya kalau dicatat saat offline |
 | needs_review | Ya kalau hitungan server berbeda dengan hitungan browser, jam transaksinya di luar jam shift, atau diskonnya lewat batas karyawan. Jadi tidak setelah pemilik menekan "Sudah dicek" |
 | recalculated_total | Total transaksi offline menurut harga dan pajak di server saat terkirim |
@@ -415,7 +417,7 @@ Diputuskan 22 Desember 2026, kirim struk lewat WhatsApp:
 
 Diputuskan 22 Desember 2026, bon pelanggan, dikerjakan dalam tiga bagian:
 - A. Daftar pelanggan (selesai). Halaman Pelanggan untuk pemilik: tambah, ubah, cari, nonaktifkan, dan batas utang.
-- B. Bon di layar kasir: metode bayar "Bon", pilih pelanggan, cek batas utang, struk bon, laporan, dan pembatalan.
+- B. Bon di layar kasir (selesai): metode bayar "Bon", pilih pelanggan, cek batas utang, struk bon, laporan, dan pembatalan.
 - C. Pelunasan: pembayaran dicatat kasir, struk pembayaran, uang tunai masuk laci, dan laporan uang masuk.
 
 Aturan bon:
@@ -426,7 +428,10 @@ Aturan bon:
 - Bon dan pelunasan hanya bisa saat online. Di layar kasir offline, pilihan Bon tidak muncul.
 - Struk bon mencantumkan nama pelanggan dan sisa utang setelah belanja.
 - Penjualan dan laba dari bon dihitung di hari belanja. Bon tidak masuk hitungan laci, dan tampil sebagai baris sendiri di uang masuk per metode bayar.
-- Transaksi bon boleh dibatalkan selama sisa utang pelanggan masih sebesar total struk itu atau lebih. Kalau lebih kecil, artinya struk itu sudah dibayar, dan uangnya harus dikembalikan di luar aplikasi dulu.
+- Transaksi bon boleh dibatalkan selama sisa utang pelanggan masih sebesar total struk itu atau lebih. Kalau lebih kecil, artinya struk itu sudah dibayar, dan uangnya harus dikembalikan di luar aplikasi dulu. Aturan ini baru berlaku di bagian C, karena sebelum ada pembayaran sisa utang selalu cukup.
+- Di layar kasir, pilihan pelanggan hanya berisi pelanggan aktif yang batasnya bukan 0, beserta sisa utangnya. Kasir melihat sisa utang setelah belanja, dan tombol simpan mati kalau lewat batas.
+- Kalau internet putus atau server tidak menjawab saat bon disimpan, bon tidak disimpan di PC. Kasir mencoba lagi, atau memilih cara bayar lain. Selama masih ada transaksi offline yang belum terkirim, pilihan Bon disembunyikan supaya urutan nomor struk tetap benar.
+- Kalau bon ternyata sudah tersimpan di server tapi jawabannya hilang, lalu kasir mencetak struk offline dengan cara bayar lain, struk offline itu yang berlaku dan bon-nya tidak menjadi utang.
 
 Aturan pelunasan:
 - Pembayaran dicatat per pelanggan, sejumlah berapa pun sampai sisa utangnya, dan bisa dicicil. Pelanggan yang mau bayar sebagian saat belanja: transaksinya bon penuh, lalu langsung dicatat pembayarannya.

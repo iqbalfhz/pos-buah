@@ -5,6 +5,7 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
     cash: 'Tunai',
     qris: 'QRIS',
     transfer: 'Transfer',
+    bon: 'Bon',
 };
 
 /** The Rp500 rounding as a signed amount, like +Rp103 or −Rp200. */

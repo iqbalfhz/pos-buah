@@ -14,7 +14,7 @@ import { rememberReceipt } from '@/lib/offlineCashier';
 import { formatRupiah } from '@/lib/products';
 import { CASHIER_SCREEN, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Sale, SaleItem, Settings, Voiding } from '@/types';
+import type { BonReceipt, Sale, SaleItem, Settings, Voiding } from '@/types';
 
 /** Refetched with every receipt, then kept for a whole shift in case the connection drops. */
 const CASHIER_SCREEN_CACHE: [number, string] = [0, '12h'];
@@ -28,10 +28,11 @@ interface Props {
     can_void: boolean;
     can_review: boolean;
     settings: Settings;
+    bon: BonReceipt | null;
 }
 
 export default function SalesShow(props: Props) {
-    const { sale, items, items_total, cashier, voiding, can_void, can_review, settings } = props;
+    const { sale, items, items_total, cashier, voiding, can_void, can_review, settings, bon } = props;
     const { flash } = usePage();
     const shouldPrint = flash.print === true;
 
@@ -53,7 +54,8 @@ export default function SalesShow(props: Props) {
                 title={sale.number}
                 description={
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {formatStoreTime(sale.created_at)}, {PAYMENT_LABELS[sale.payment_method]}, kasir {cashier}
+                        {formatStoreTime(sale.created_at)}, {PAYMENT_LABELS[sale.payment_method]}
+                        {bon && ` ${bon.customer}`}, kasir {cashier}
                         {sale.voided_at && <Badge tone="danger">Dibatalkan</Badge>}
                     </span>
                 }
@@ -65,7 +67,14 @@ export default function SalesShow(props: Props) {
             <div className="flex flex-wrap items-start gap-x-12 gap-y-8">
                 {/* A desk under the receipt, so the white paper stands out. */}
                 <div className="rounded-xl bg-ink/[0.05] p-6 sm:p-8 print:bg-transparent print:p-0">
-                    <Receipt sale={sale} items={items} itemsTotal={items_total} cashier={cashier} settings={settings}>
+                    <Receipt
+                        sale={sale}
+                        items={items}
+                        itemsTotal={items_total}
+                        cashier={cashier}
+                        settings={settings}
+                        bon={bon}
+                    >
                         {voiding && sale.voided_at && <VoidMark voiding={voiding} voidedAt={sale.voided_at} />}
                     </Receipt>
                 </div>
@@ -91,6 +100,7 @@ export default function SalesShow(props: Props) {
                             itemsTotal={items_total}
                             cashier={cashier}
                             settings={settings}
+                            bon={bon}
                         />
                     )}
                     {can_void && (

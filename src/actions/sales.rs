@@ -9,8 +9,8 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::{
-    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, StockMovement, User,
-    round_total, store_now,
+    Customer, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift,
+    StockMovement, User, round_total, store_now,
 };
 
 const TOO_LARGE: &str = "Jumlahnya terlalu besar. Periksa lagi angkanya.";
@@ -72,8 +72,14 @@ struct Bill {
     total: u32,
 }
 
+/// The customer a bon sale goes to, and what they owe with it.
+struct Bon {
+    customer_id: u64,
+    debt: u32,
+}
+
 /// Prices every line on the server, then saves the sale, its items, and the stock they take, all or nothing.
-/// A `uuid` that was saved before returns that sale.
+/// A `uuid` that was saved before returns that sale. `customer_id` is who owes a bon.
 pub async fn record(
     user: &User,
     shift: &Shift,
@@ -81,6 +87,7 @@ pub async fn record(
     lines: &[SaleLine],
     payment_method: PaymentMethod,
     paid_amount: Option<u32>,
+    customer_id: Option<u64>,
 ) -> laravel::Result<Sale> {
     db::transaction(async |_| {
         let settings = Settings::hold().await?;
@@ -98,6 +105,11 @@ pub async fn record(
         }
         let bill = bill_for(&priced, settings.tax_percent)?;
         let paid_amount = paid_amount_for(payment_method, paid_amount, bill.total)?;
+        let bon = match (payment_method, customer_id) {
+            (PaymentMethod::Bon, Some(customer_id)) => Some(bon_for(customer_id, bill.total).await?),
+            (PaymentMethod::Bon, None) => invalid!(customer_id => "Pilih pelanggan untuk bon."),
+            _ => None,
+        };
 
         let sale = create!(Sale {
             uuid: uuid,
@@ -110,6 +122,8 @@ pub async fn record(
             payment_method,
             paid_amount,
             change_amount: paid_amount - bill.total,
+            customer_id: bon.as_ref().map(|bon| bon.customer_id),
+            customer_debt: bon.map(|bon| bon.debt),
         })
         .await?;
         record_lines(&sale, &priced).await?;
@@ -122,6 +136,10 @@ pub async fn record(
 /// Saves an offline sale as it was printed, and flags it when the server's own numbers disagree.
 /// Sending the same sale again changes nothing.
 pub async fn record_offline(shift: &Shift, offline: &OfflineSale) -> laravel::Result<()> {
+    if offline.payment_method == PaymentMethod::Bon {
+        invalid!(payment_method => "Bon hanya bisa saat online.");
+    }
+
     db::transaction(async |_| {
         let settings = Settings::hold().await?;
         let saved = sale_with(offline.uuid).await?;
@@ -229,7 +247,8 @@ async fn save_offline(
 }
 
 /// This sale was saved online but the answer never reached the browser, so the customer holds the
-/// offline receipt. Its number and total replace the ones nobody saw.
+/// offline receipt. Its number, total, and payment replace the ones nobody saw. A bon nobody saw is
+/// never owed, since offline sales can't be bon.
 async fn take_offline_receipt(mut sale: Sale, offline: &OfflineSale, number: String) -> laravel::Result<()> {
     let recalculated_total = sale.total;
     let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
@@ -237,8 +256,11 @@ async fn take_offline_receipt(mut sale: Sale, offline: &OfflineSale, number: Str
     update!(sale {
         number,
         total: offline.total,
+        payment_method: offline.payment_method,
         paid_amount,
         change_amount: paid_amount - offline.total,
+        customer_id: None,
+        customer_debt: None,
         is_offline: true,
         needs_review: offline.total != recalculated_total,
         recalculated_total: recalculated_total,
@@ -341,7 +363,26 @@ fn bill_for(lines: &[PricedLine], tax_percent: u32) -> laravel::Result<Bill> {
     Ok(Bill { tax, total })
 }
 
-/// QRIS and transfer pay the exact total. Cash must cover it, and the rest is change.
+/// Checks the bon against the customer's limit. Sales are saved one at a time, so the debt can't
+/// change in between.
+async fn bon_for(customer_id: u64, total: u32) -> laravel::Result<Bon> {
+    let customer = Customer::find_or_fail(customer_id).await?;
+    if !customer.is_active {
+        invalid!(customer_id => "Pelanggan ini sudah nonaktif, jadi tidak bisa bon.");
+    }
+
+    let debt = customer.debt().await? + i64::from(total);
+    if customer.debt_limit.is_some_and(|limit| debt > i64::from(limit)) {
+        invalid!(customer_id => format!("Bon ini lewat batas utang {}.", customer.name));
+    }
+    let Ok(debt) = u32::try_from(debt) else {
+        invalid!(customer_id => TOO_LARGE);
+    };
+
+    Ok(Bon { customer_id, debt })
+}
+
+/// Cash must cover the total, and the rest is change. QRIS, transfer, and bon settle the exact total.
 fn paid_amount_for(method: PaymentMethod, paid_amount: Option<u32>, total: u32) -> laravel::Result<u32> {
     if method != PaymentMethod::Cash {
         return Ok(total);

@@ -56,7 +56,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<CustomerFilt
 
     Ok(inertia::render(
         "Customers/Index",
-        props! { customers, search => filters.search },
+        props! { customers => Customer::with_debts(customers).await?, search => filters.search },
     ))
 }
 

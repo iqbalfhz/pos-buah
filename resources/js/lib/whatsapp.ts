@@ -2,7 +2,7 @@
 import { formatRupiah } from '@/lib/products';
 import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { ReceiptSale, SaleItem, Settings } from '@/types';
+import type { BonReceipt, ReceiptSale, SaleItem, Settings } from '@/types';
 
 const INDONESIA = '62';
 const WHATSAPP_CHAT = 'https://wa.me/';
@@ -16,6 +16,7 @@ export interface ReceiptContent {
     itemsTotal: number;
     cashier: string;
     settings: Settings;
+    bon?: BonReceipt | null;
 }
 
 /** The number as WhatsApp links want it, like 6281234567890, or `null` when it isn't an Indonesian number. */
@@ -30,12 +31,12 @@ export function whatsappLink(number: string, message: string): string {
 }
 
 /** The printed receipt as a message. WhatsApp shows text between stars in bold. */
-export function receiptText({ sale, items, itemsTotal, cashier, settings }: ReceiptContent): string {
+export function receiptText({ sale, items, itemsTotal, cashier, settings, bon }: ReceiptContent): string {
     const sections = [
         storeLines(settings),
         [`Struk ${sale.number}`, formatStoreTime(sale.created_at), `Kasir: ${cashier}`],
         items.flatMap(itemLines),
-        totalLines(sale, itemsTotal),
+        [...totalLines(sale, itemsTotal), ...settlementLines(sale, bon)],
         settings.receipt_footer ? [settings.receipt_footer] : [],
     ];
 
@@ -69,6 +70,14 @@ function totalLines(sale: ReceiptSale, itemsTotal: number): string[] {
         `Pembulatan: ${formatRounding(roundingOf(sale, itemsTotal))}`,
         `*Total: ${formatRupiah(sale.total)}*`,
         `${PAYMENT_LABELS[sale.payment_method]}: ${formatRupiah(sale.paid_amount)}`,
-        `Kembalian: ${formatRupiah(sale.change_amount)}`,
     ];
+}
+
+/** A bon names who owes it where other sales give the change. */
+function settlementLines(sale: ReceiptSale, bon: BonReceipt | null | undefined): string[] {
+    if (bon) {
+        return [`Pelanggan: ${bon.customer}`, `Sisa utang: ${formatRupiah(bon.debt)}`];
+    }
+
+    return [`Kembalian: ${formatRupiah(sale.change_amount)}`];
 }

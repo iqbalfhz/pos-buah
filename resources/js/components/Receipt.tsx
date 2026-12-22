@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { formatRupiah } from '@/lib/products';
 import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { ReceiptSale, SaleItem, Settings } from '@/types';
+import type { BonReceipt, ReceiptSale, SaleItem, Settings } from '@/types';
 
 interface Props {
     sale: ReceiptSale;
@@ -11,11 +11,13 @@ interface Props {
     itemsTotal: number;
     cashier: string;
     settings: Settings;
+    /** Who owes a bon sale, printed instead of the change. */
+    bon?: BonReceipt | null;
     /** Printed between the header and the items, like the void mark. */
     children?: ReactNode;
 }
 
-export default function Receipt({ sale, items, itemsTotal, cashier, settings, children }: Props) {
+export default function Receipt({ sale, items, itemsTotal, cashier, settings, bon, children }: Props) {
     return (
         <article
             style={{ width: `${settings.receipt_paper_width}mm` }}
@@ -54,7 +56,14 @@ export default function Receipt({ sale, items, itemsTotal, cashier, settings, ch
                     <span>{formatRupiah(sale.total)}</span>
                 </p>
                 <ReceiptRow label={PAYMENT_LABELS[sale.payment_method]}>{formatRupiah(sale.paid_amount)}</ReceiptRow>
-                <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>
+                {bon ? (
+                    <>
+                        <p className="break-words">Pelanggan: {bon.customer}</p>
+                        <ReceiptRow label="Sisa utang">{formatRupiah(bon.debt)}</ReceiptRow>
+                    </>
+                ) : (
+                    <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>
+                )}
             </div>
 
             {settings.receipt_footer && (

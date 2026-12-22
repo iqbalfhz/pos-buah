@@ -101,6 +101,16 @@ test('lines the store left empty are left out', () => {
     expect(text.endsWith('Kembalian: Rp25.000')).toBe(true);
 });
 
+test('a bon names who owes it instead of the change', () => {
+    const bonSale = { ...sale, payment_method: 'bon' as const, paid_amount: 83_000, change_amount: 0 };
+    const bon = { customer: 'Bu Siti', debt: 283_000 };
+
+    const text = receiptText({ sale: bonSale, items, itemsTotal: 75_000, cashier: 'Rina', settings, bon });
+
+    expect(text).toContain('*Total: Rp83.000*\nBon: Rp83.000\nPelanggan: Bu Siti\nSisa utang: Rp283.000\n\n');
+    expect(text).not.toContain('Kembalian');
+});
+
 test('the link opens a chat with that number and the receipt already typed', () => {
     const link = new URL(whatsappLink('6281234567890', '*Total: Rp83.000*\nTerima kasih & sampai jumpa'));
 
