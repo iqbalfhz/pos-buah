@@ -5,7 +5,7 @@ use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
     customers, dashboard, debt_payments, offline_logins, offline_sales, offline_shifts, packings, payrolls, prices,
-    products, profile, reports, sales, sessions, settings, shifts, stock_entries, stock_losses, users,
+    products, profile, reports, sales, sessions, settings, shifts, stock_counts, stock_entries, stock_losses, users,
 };
 use crate::http::middleware::{require_active_account, require_open_shift};
 
@@ -57,6 +57,7 @@ pub fn routes(route: &mut Router) {
             resource!(stock_entries);
             resource!(stock_losses);
             resource!(packings);
+            resource!(stock_counts::{create, store});
         });
     });
 

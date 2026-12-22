@@ -1,6 +1,7 @@
 use app::actions;
 use app::models::{MovementKind, Product, StockMovement, User};
 use laravel::model::create;
+use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 
 const MAX_PACKED_FRUITS: usize = 20;
@@ -282,6 +283,185 @@ async fn karyawan_cannot_pack(app: Application) -> laravel::Result<()> {
         .assert_forbidden();
 
     Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_count_every_active_product_on_one_page(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    Product::factory().inactive().create().await?;
+
+    app.get("/stock-counts/create")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("StockCounts/Create")
+        .has_count("products", 1)
+        .equals("products.0.stock", 10_000)
+        .equals("products.0.avg_cost", 15_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_stock_count_sets_the_stock_to_what_was_weighed(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    let apel = Product::factory().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let semangka = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 300_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, semangka.id, 8_000, 80_000, "Pak Budi").await?;
+
+    // Jeruk dried out, apel had more than recorded, parsel matched, and semangka wasn't weighed.
+    count(
+        &app,
+        &pemilik,
+        &[
+            (&jeruk, 10_000, "9650"),
+            (&apel, 5_000, "5200"),
+            (&parsel, 3, "3"),
+            (&semangka, 8_000, ""),
+        ],
+    )
+    .follow_redirects()
+    .await
+    .assert_inertia()
+    .equals("status", "Stok opname disimpan: 2 produk berubah, 1 cocok.");
+
+    let jeruk = Product::find_or_fail(jeruk.id).await?;
+    let apel = Product::find_or_fail(apel.id).await?;
+    assert_eq!((jeruk.stock, jeruk.avg_cost), (9_650, 15_000));
+    assert_eq!((apel.stock, apel.avg_cost), (5_200, 30_000));
+    let counted: Vec<(u64, i64, i64)> = StockMovement::query()
+        .filter(StockMovement::kind.eq(MovementKind::Opname))
+        .order_by(StockMovement::id)
+        .get()
+        .await?
+        .iter()
+        .map(|movement| (movement.product_id, movement.quantity, movement.cost))
+        .collect();
+    // Valued at the average cost: 350 g of Rp15.000/kg jeruk and 200 g of Rp30.000/kg apel.
+    assert_eq!(counted, [(jeruk.id, -350, -5_250), (apel.id, 200, 6_000)]);
+    for product in [&jeruk, &apel] {
+        assert_stock_matches_records(product).await?;
+    }
+    assert_eq!(Product::find_or_fail(parsel.id).await?.stock, 3);
+    assert_eq!(Product::find_or_fail(semangka.id).await?.stock, 8_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stock_that_changed_while_weighing_waits_to_be_weighed_again(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = Product::factory().create().await?;
+    let apel = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, "Pak Budi").await?;
+
+    // The page showed 10 kg of jeruk, then the cashier sold 1 kg before the count was saved.
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(json!({
+            "uuid": laravel::str::uuid(),
+            "payment_method": "qris",
+            "items": [{ "product_id": jeruk.id, "quantity": 1_000 }],
+        }))
+        .await
+        .assert_redirect();
+    count(&app, &pemilik, &[(&jeruk, 10_000, "8900"), (&apel, 5_000, "4900")])
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .flash("recount", json!([jeruk.id]));
+
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 9_000);
+    assert_eq!(Product::find_or_fail(apel.id).await?.stock, 4_900);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stock_count_differences_count_toward_profit(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    let apel = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, "Pak Budi").await?;
+
+    count(&app, &pemilik, &[(&jeruk, 10_000, "9650"), (&apel, 5_000, "5200")]).await;
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.stock_difference", 6_000 - 5_250)
+        .equals("total.profit", 6_000 - 5_250)
+        .has_count("stock_notes", 4)
+        .equals("stock_notes.2.kind", "opname")
+        .equals("stock_notes.2.quantity", -350);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_stock_count_needs_a_weighed_product_and_a_real_scale_reading(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+
+    count(&app, &pemilik, &[(&jeruk, 0, "")])
+        .await
+        .assert_invalid(&["counts"]);
+    count(&app, &pemilik, &[(&jeruk, 0, "-5")])
+        .await
+        .assert_invalid(&["counts.0.counted"]);
+    app.post("/stock-counts")
+        .acting_as(&pemilik)
+        .json(json!({ "counts": [{ "product_id": jeruk.id + 1, "recorded": 0, "counted": 100 }] }))
+        .await
+        .assert_invalid(&["counts.0.product_id"]);
+    assert_eq!(StockMovement::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn karyawan_cannot_count_stock(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().on_shift().create().await?;
+    let jeruk = Product::factory().create().await?;
+
+    app.get("/stock-counts/create")
+        .acting_as(&karyawan)
+        .await
+        .assert_forbidden();
+    count(&app, &karyawan, &[(&jeruk, 0, "100")]).await.assert_forbidden();
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 0);
+
+    Ok(())
+}
+
+/// Sends a count the way the page does: every value as text, and blank where nothing was weighed.
+/// Posts a stock count of `(product, stock the page showed, what the scale said)`.
+fn count(app: &Application, user: &User, counts: &[(&Product, i64, &str)]) -> TestRequest {
+    let counts: Vec<_> = counts
+        .iter()
+        .map(|(product, recorded, counted)| {
+            json!({
+                "product_id": product.id.to_string(),
+                "recorded": recorded.to_string(),
+                "counted": counted,
+            })
+        })
+        .collect();
+
+    app.post("/stock-counts")
+        .acting_as(user)
+        .json(json!({ "counts": counts }))
 }
 
 async fn movements_of(product: &Product) -> laravel::Result<Vec<StockMovement>> {

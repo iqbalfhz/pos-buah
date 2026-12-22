@@ -154,6 +154,11 @@ impl ProductPolicy {
     pub fn pack(user: &User) -> bool {
         user.is_pemilik()
     }
+
+    /// A stock count changes profit, so only pemilik record one.
+    pub fn count_stock(user: &User) -> bool {
+        user.is_pemilik()
+    }
 }
 
 #[factory(Product)]

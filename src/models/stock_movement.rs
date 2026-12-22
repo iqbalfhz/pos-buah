@@ -11,6 +11,8 @@ pub enum MovementKind {
     Packing,
     Terjual,
     Batal,
+    /// A stock count set the stock to what was weighed. Its value counts toward profit, minus or plus.
+    Opname,
 }
 
 /// One change to a product's stock. `quantity` and `cost` share a sign: plus adds stock and its

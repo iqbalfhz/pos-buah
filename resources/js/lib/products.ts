@@ -1,4 +1,4 @@
-import type { ProductOption, SellBy } from '@/types';
+import type { Product, ProductOption, SellBy } from '@/types';
 
 export const GRAMS_PER_KG = 1000;
 /** The largest amount the server can store. */
@@ -21,6 +21,12 @@ export const QUANTITY_UNITS: Record<SellBy, string> = {
     paket: 'paket',
 };
 
+// How many stock units the average cost is for, as in the server's `SellBy::units_per_price`.
+const UNITS_PER_COST: Record<SellBy, number> = {
+    berat: GRAMS_PER_KG,
+    paket: 1,
+};
+
 export function quantityUnit(product: ProductOption | undefined): string {
     return product ? QUANTITY_UNITS[product.sell_by] : 'gram atau paket';
 }
@@ -37,4 +43,12 @@ export function formatKg(gram: number): string {
 
 export function formatQuantity(sellBy: SellBy, quantity: number): string {
     return sellBy === 'berat' ? formatKg(quantity) : `${numberFormat.format(quantity)} paket`;
+}
+
+/** Rupiah value of a stock change at the average cost, keeping its sign, like the server's `Product::cost_of`. */
+export function stockValue(product: Pick<Product, 'sell_by' | 'avg_cost'>, quantity: number): number {
+    const units = UNITS_PER_COST[product.sell_by];
+    const magnitude = Math.floor((product.avg_cost * Math.abs(quantity) + Math.floor(units / 2)) / units);
+
+    return quantity < 0 ? -magnitude : magnitude;
 }

@@ -11,6 +11,21 @@ pub struct FruitPortion {
     pub grams: u32,
 }
 
+/// What the scale says of one product, next to the stock the page showed while it was weighed.
+pub struct StockCount {
+    pub product_id: u64,
+    pub recorded: i64,
+    pub counted: u32,
+}
+
+/// What a stock count did. Products in `recount` changed while being weighed and keep their stock.
+#[derive(Default)]
+pub struct CountOutcome {
+    pub changed: usize,
+    pub matched: usize,
+    pub recount: Vec<u64>,
+}
+
 pub async fn receive(
     user: &User,
     product_id: u64,
@@ -99,6 +114,60 @@ pub async fn pack(user: &User, paket_id: u64, count: u32, fruits: &[FruitPortion
         Ok(())
     })
     .await
+}
+
+/// Sets each product's stock to what was weighed. A product sold or restocked since the page showed
+/// its stock is left alone, since the scale may have seen it before or after that change.
+pub async fn count(user: &User, counts: &[StockCount]) -> laravel::Result<CountOutcome> {
+    db::transaction(async |_| {
+        // Sales hold the settings before locking their products, so holding them first keeps a
+        // count and a sale from locking each other's products.
+        Settings::hold().await?;
+        let mut outcome = CountOutcome::default();
+
+        for count in counts {
+            let product = lock(count.product_id).await?;
+            if product.stock != count.recorded {
+                outcome.recount.push(product.id);
+                continue;
+            }
+            if i64::from(count.counted) == product.stock {
+                outcome.matched += 1;
+                continue;
+            }
+
+            record_count(user, product, count.counted).await?;
+            outcome.changed += 1;
+        }
+
+        Ok(outcome)
+    })
+    .await
+}
+
+/// The difference is valued at the average cost, minus for fruit that went missing and plus for
+/// fruit nobody recorded.
+async fn record_count(user: &User, mut product: Product, counted: u32) -> laravel::Result<()> {
+    let difference = i64::from(counted) - product.stock;
+    let Ok(magnitude) = u32::try_from(difference.unsigned_abs()) else {
+        invalid!(counts => "Selisihnya terlalu besar. Periksa lagi angkanya.");
+    };
+    let cost = product.cost_of(magnitude) * difference.signum();
+
+    update!(product {
+        stock: i64::from(counted)
+    })
+    .await?;
+    create!(StockMovement {
+        product_id: product.id,
+        user_id: user.id,
+        kind: MovementKind::Opname,
+        quantity: difference,
+        cost,
+    })
+    .await?;
+
+    Ok(())
 }
 
 /// Reads the product and holds its row until the transaction ends, so two stock changes can't

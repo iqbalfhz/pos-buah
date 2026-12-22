@@ -108,8 +108,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 ### Rencana versi 2
 
 1. Perhitungan gaji karyawan di halaman admin, memakai data shift dan lembur. Selesai 21 Desember 2026.
-2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturannya di bagian 7.
+2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturannya di bagian 7. Selesai 22 Desember 2026.
 3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API). Selesai 22 Desember 2026.
+4. Stok opname: pemilik menimbang buah di toko, lalu stok disamakan dengan hasil timbang. Aturannya di bagian 7. Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -253,14 +254,15 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | product_id | |
 | user_id | Yang mencatat |
 | sale_id | Diisi kalau terkait transaksi |
-| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing` |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok |
 | supplier_name | Nama pemasok. Hanya untuk `masuk` |
 | note | `terbuang`: busuk, rusak, atau susut. `batal`: alasan pembatalan |
 | created_at | |
 
 Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi.
+Stok opname dicatat sebagai satu baris `opname` per produk yang berubah: minus kalau buahnya kurang, plus kalau lebih.
 
 ### settings
 
@@ -313,7 +315,7 @@ Pembayaran (pelunasan) bon. Tidak dihapus, hanya dibatalkan satu kali.
 2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
 3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan, senilai modal saat dijual. Modal rata-rata tidak berubah.
 4. Perubahan harga tidak mengubah transaksi lama.
-5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang.
+5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang + selisih stok opname (minus kalau kurang, plus kalau lebih).
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
 7. Modal rata-rata diperbarui setiap stok masuk dan packing: (modal lama x stok lama + nilai masuk) / stok baru, dibulatkan ke rupiah terdekat. Kalau stok lama 0 atau minus, modal baru = harga yang masuk saja. Buah terbuang menurunkan stok tanpa mengubah modal rata-rata.
 8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.
@@ -458,6 +460,14 @@ Aturan pelunasan:
 - Pembayaran muncul sebagai uang masuk di Laporan dan Beranda pada hari dibayar, ditambahkan ke metode bayarnya, dengan baris "Termasuk pelunasan bon". Pembayaran bukan penjualan, jadi penjualan dan laba tidak berubah. Karyawan hanya melihat pembayaran yang mereka terima sendiri.
 - Karyawan bisa membuka daftar dan rincian pelanggan untuk melihat sisa utang dan mencatat pembayaran, tapi tanpa nomor HP dan catatan pelanggan.
 - Pembatalan pembayaran mengikuti pembatalan transaksi: pemilik bisa membatalkan kapan saja, karyawan hanya pembayaran dari shift-nya yang masih terbuka. Alasan wajib diisi, tampil di struk bersama nama yang membatalkan dan waktunya, dan pembatalan tidak bisa diurungkan. Sisa utang naik lagi, dan pembayaran tunai keluar lagi dari hitungan laci.
+
+Diputuskan 22 Desember 2026, stok opname:
+- Hanya pemilik, karena selisihnya mengubah laba. Halamannya Stok opname di menu Stok.
+- Satu halaman berisi semua produk aktif beserta stok tercatat. Pemilik mengisi hasil timbang (gram untuk buah timbang, jumlah untuk paket) hanya untuk produk yang ditimbang. Produk yang dikosongkan tidak berubah. Semua disimpan sekali.
+- Stok diganti dengan hasil timbang. Selisihnya dicatat sebagai `opname`, dinilai dengan modal rata-rata. Modal rata-rata tidak berubah.
+- Selisih masuk laba di hari opname: kurang mengurangi laba seperti buah terbuang, lebih menambah laba. Laporan menampilkan baris "Selisih stok opname", dan catatan stok menampilkan setiap selisih.
+- Kalau stok produk berubah sejak halaman dibuka (ada penjualan, stok masuk, atau lainnya), produk itu tidak disimpan dan ditandai merah untuk ditimbang ulang. Produk lain tetap disimpan.
+- Kirim dulu penjualan offline yang tertunda sebelum opname. Penjualan offline yang terkirim setelah opname mengurangi stok lagi, padahal buahnya sudah tidak ikut ditimbang.
 
 ## 8. Risiko
 

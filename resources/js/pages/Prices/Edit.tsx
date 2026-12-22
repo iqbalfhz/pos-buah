@@ -1,6 +1,5 @@
 import { Form } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import type { InputHTMLAttributes } from 'react';
 
 import ButtonLink from '@/components/ButtonLink';
 import DataTable from '@/components/DataTable';
@@ -8,6 +7,7 @@ import EmptyState from '@/components/EmptyState';
 import Notice from '@/components/Notice';
 import PageHeader from '@/components/PageHeader';
 import SubmitButton from '@/components/SubmitButton';
+import TableNumberInput from '@/components/TableNumberInput';
 import AppLayout from '@/layouts/AppLayout';
 import { PRICE_UNITS } from '@/lib/products';
 import type { Product } from '@/types';
@@ -65,7 +65,7 @@ export default function PricesEdit({ products }: Props) {
                                                     <input type="hidden" name={field('id')} value={product.id} />
                                                 </td>
                                                 <td>
-                                                    <NumberInput
+                                                    <TableNumberInput
                                                         name={field('price')}
                                                         defaultValue={product.price}
                                                         suffix={`/${PRICE_UNITS[product.sell_by]}`}
@@ -77,7 +77,7 @@ export default function PricesEdit({ products }: Props) {
                                                 {product.sell_by === 'berat' ? (
                                                     <>
                                                         <td>
-                                                            <NumberInput
+                                                            <TableNumberInput
                                                                 name={field('wholesale_price')}
                                                                 defaultValue={product.wholesale_price ?? ''}
                                                                 suffix="/kg"
@@ -86,7 +86,7 @@ export default function PricesEdit({ products }: Props) {
                                                             />
                                                         </td>
                                                         <td>
-                                                            <NumberInput
+                                                            <TableNumberInput
                                                                 name={field('wholesale_min_gram')}
                                                                 defaultValue={product.wholesale_min_gram ?? ''}
                                                                 suffix="g"
@@ -116,31 +116,5 @@ export default function PricesEdit({ products }: Props) {
                 </Form>
             )}
         </AppLayout>
-    );
-}
-
-interface NumberInputProps extends InputHTMLAttributes<HTMLInputElement> {
-    suffix: string;
-    error?: string;
-}
-
-function NumberInput({ suffix, error, ...input }: NumberInputProps) {
-    return (
-        <div className="flex flex-col gap-1">
-            <span className="flex items-center gap-1.5">
-                <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    aria-invalid={error ? true : undefined}
-                    className={`w-32 rounded-md px-3 py-2 tabular-nums outline-none focus:ring-2 focus:ring-pine/40 ${
-                        error ? 'bg-brick/10' : 'bg-ink/[0.06] focus:bg-ink/[0.09]'
-                    }`}
-                    {...input}
-                />
-                <span className="text-ink/50">{suffix}</span>
-            </span>
-            {error && <span className="max-w-48 whitespace-normal text-brick">{error}</span>}
-        </div>
     );
 }

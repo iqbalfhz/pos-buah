@@ -127,6 +127,9 @@ function EarningsLedger({ total }: { total: Earnings }) {
             {total.tax > 0 && <LedgerRow label="Pajak untuk disetor">{formatRupiah(-total.tax)}</LedgerRow>}
             <LedgerRow label="Modal buah terjual">{formatRupiah(-total.cost)}</LedgerRow>
             <LedgerRow label="Buah terbuang">{formatRupiah(-total.discarded)}</LedgerRow>
+            {total.stock_difference !== 0 && (
+                <LedgerRow label="Selisih stok opname">{formatRupiah(total.stock_difference)}</LedgerRow>
+            )}
             <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-ink/30 pt-3">
                 <dt className="font-medium">Laba</dt>
                 <dd className={`font-serif text-3xl ${total.profit < 0 ? 'text-brick' : 'text-pine'}`}>
@@ -139,6 +142,8 @@ function EarningsLedger({ total }: { total: Earnings }) {
 
 function Days({ earnings }: { earnings: Record<string, Earnings> }) {
     const days = Object.entries(earnings);
+    // Shown only for a range that had a stock count, to keep the table narrow on a phone.
+    const hasStockCount = days.some(([, amounts]) => amounts.stock_difference !== 0);
 
     return (
         <Section title="Per hari">
@@ -152,6 +157,7 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                             <th className="text-right">Transaksi</th>
                             <th className="text-right">Penjualan</th>
                             <th className="text-right">Terbuang</th>
+                            {hasStockCount && <th className="text-right">Selisih stok</th>}
                             <th className="text-right">Laba</th>
                         </tr>
                     </thead>
@@ -169,6 +175,9 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                                 <td className="text-right">{amounts.transactions}</td>
                                 <td className="text-right">{formatRupiah(amounts.sales)}</td>
                                 <td className="text-right">{formatRupiah(amounts.discarded)}</td>
+                                {hasStockCount && (
+                                    <td className="text-right">{formatRupiah(amounts.stock_difference)}</td>
+                                )}
                                 <td className={`text-right ${amounts.profit < 0 ? 'text-brick' : ''}`}>
                                     {formatRupiah(amounts.profit)}
                                 </td>
@@ -185,7 +194,7 @@ function StockNotes({ notes }: { notes: StockNote[] }) {
     return (
         <Section title="Catatan stok">
             {notes.length === 0 ? (
-                <EmptyState>Tidak ada stok masuk, buah terbuang, atau packing.</EmptyState>
+                <EmptyState>Tidak ada stok masuk, buah terbuang, packing, atau stok opname.</EmptyState>
             ) : (
                 <DataTable>
                     <thead>

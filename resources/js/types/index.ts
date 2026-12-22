@@ -242,6 +242,8 @@ export type Earnings = {
     tax: number;
     cost: number;
     discarded: number;
+    /** Minus when stock counts found less fruit than recorded, plus when they found more. */
+    stock_difference: number;
     profit: number;
 };
 
@@ -260,7 +262,7 @@ export type BestSeller = {
 
 export type StockNote = {
     id: number;
-    kind: 'masuk' | 'terbuang' | 'packing';
+    kind: 'masuk' | 'terbuang' | 'packing' | 'opname';
     quantity: number;
     cost: number;
     supplier_name: string | null;

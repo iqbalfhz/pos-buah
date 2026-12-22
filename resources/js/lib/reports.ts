@@ -16,6 +16,7 @@ export const STOCK_NOTE_LABELS: Record<StockNote['kind'], string> = {
     masuk: 'Stok masuk',
     terbuang: 'Terbuang',
     packing: 'Packing',
+    opname: 'Stok opname',
 };
 
 export function formatDay(date: string): string {

@@ -139,7 +139,8 @@ impl PaymentTotals {
     }
 }
 
-/// Profit is what sales leave after tax and the cost of the fruit sold and of the fruit thrown away.
+/// Profit is what sales leave after tax and the cost of the fruit sold and of the fruit thrown away,
+/// corrected by what stock counts found missing or extra.
 #[derive(Default, Serialize)]
 pub struct Earnings {
     transactions: u32,
@@ -147,6 +148,8 @@ pub struct Earnings {
     tax: i64,
     cost: i64,
     discarded: i64,
+    /// Minus when counts found less fruit than recorded, plus when they found more.
+    stock_difference: i64,
     profit: i64,
 }
 
@@ -160,6 +163,7 @@ impl Earnings {
             total.tax += day.tax;
             total.cost += day.cost;
             total.discarded += day.discarded;
+            total.stock_difference += day.stock_difference;
             total.profit += day.profit;
         }
 
@@ -174,16 +178,19 @@ impl Earnings {
         self.profit += i64::from(sale.total) - i64::from(sale.tax) + sale.stock_value;
     }
 
-    fn add_discarded(&mut self, movement: &StockMovement) {
-        self.discarded -= movement.cost;
+    fn add_movement(&mut self, movement: &StockMovement) {
+        match movement.kind {
+            MovementKind::Opname => self.stock_difference += movement.cost,
+            _ => self.discarded -= movement.cost,
+        }
         self.profit += movement.cost;
     }
 }
 
-/// Earnings of each store day that sold or threw away fruit.
+/// Earnings of each store day that sold fruit, threw it away, or counted stock.
 pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::Result<BTreeMap<Date, Earnings>> {
-    let discarded = StockMovement::query()
-        .filter(StockMovement::kind.eq(MovementKind::Terbuang))
+    let movements = StockMovement::query()
+        .filter(StockMovement::kind.is_in([MovementKind::Terbuang, MovementKind::Opname]))
         .filter(days.include(StockMovement::created_at)?)
         .get()
         .await?;
@@ -192,11 +199,11 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
     for sale in sales {
         earnings.entry(store_date(sale.created_at)?).or_default().add_sale(sale);
     }
-    for movement in &discarded {
+    for movement in &movements {
         earnings
             .entry(store_date(movement.created_at)?)
             .or_default()
-            .add_discarded(movement);
+            .add_movement(movement);
     }
 
     Ok(earnings)
@@ -310,7 +317,7 @@ fn store_date(time: Timestamp) -> laravel::Result<Date> {
     Ok(time.in_tz(STORE_TIMEZONE)?.date())
 }
 
-/// A stock change someone typed in: stock in, fruit thrown away, or packing.
+/// A stock change someone typed in: stock in, fruit thrown away, packing, or a stock count.
 #[derive(db::FromRow, Serialize)]
 pub struct StockNote {
     id: u64,
@@ -331,7 +338,12 @@ impl StockNote {
         db::table("stock_movements")
             .join("products", Product::id.eq(StockMovement::product_id))
             .join("users", User::id.eq(StockMovement::user_id))
-            .filter(StockMovement::kind.is_in([MovementKind::Masuk, MovementKind::Terbuang, MovementKind::Packing]))
+            .filter(StockMovement::kind.is_in([
+                MovementKind::Masuk,
+                MovementKind::Terbuang,
+                MovementKind::Packing,
+                MovementKind::Opname,
+            ]))
             .filter(days.include(StockMovement::created_at)?)
             .select([
                 "stock_movements.*",
