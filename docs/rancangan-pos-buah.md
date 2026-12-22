@@ -109,7 +109,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 
 1. Perhitungan gaji karyawan di halaman admin, memakai data shift dan lembur. Selesai 21 Desember 2026.
 2. Bon untuk pelanggan langganan yang dikenal: daftar pelanggan, sisa utang, pelunasan. Aturan dibahas nanti.
-3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API).
+3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API). Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -391,6 +391,14 @@ Diputuskan 22 Desember 2026, lembur disetujui pemilik:
 - Di Rincian shift, pemilik memilih "Setujui lembur" atau "Tolak lembur". Lembur yang ditolak masih bisa disetujui lewat "Setujui juga" selama gajinya belum dibayar. Lembur yang sudah disetujui tidak bisa ditolak lagi, kekeliruannya diperbaiki lewat potongan.
 - Shift offline dengan lembur butuh dua keputusan: shift-nya dicek, lalu lemburnya disetujui atau ditolak.
 - Lembur yang belum dibayar sebelum aturan ini ikut menunggu persetujuan.
+
+Diputuskan 22 Desember 2026, kirim struk lewat WhatsApp:
+- Di halaman struk ada kotak "WhatsApp pembeli". Kasir mengetik nomor HP pembeli lalu menekan "Kirim struk". WhatsApp terbuka di tab baru (aplikasi WhatsApp kalau terpasang di PC, kalau tidak WhatsApp Web) dengan teks struk yang sudah terisi, lalu kasir menekan kirim sendiri.
+- Nomor yang diterima hanya nomor Indonesia: 08…, 62…, atau +62…, boleh memakai spasi atau tanda strip.
+- Nomor pembeli tidak dikirim ke server dan tidak disimpan. Teks struk disusun di browser dari struk yang tampil, isinya sama dengan struk cetak.
+- Struk tetap dicetak di setiap transaksi. Transaksi yang dibatalkan tidak bisa dikirim.
+- Layar kasir offline tidak punya tombol ini, karena WhatsApp butuh internet. Setelah transaksi offline terkirim, struknya bisa dikirim dari Riwayat.
+- PC kasir perlu WhatsApp yang sudah login dengan nomor toko.
 
 ## 8. Risiko
 

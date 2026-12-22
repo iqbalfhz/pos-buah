@@ -7,6 +7,7 @@ import ButtonLink from '@/components/ButtonLink';
 import PageHeader from '@/components/PageHeader';
 import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
+import WhatsAppReceipt from '@/components/WhatsAppReceipt';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { rememberReceipt } from '@/lib/offlineCashier';
@@ -83,6 +84,15 @@ export default function SalesShow(props: Props) {
                         <Printer size={16} aria-hidden />
                         Cetak ulang
                     </button>
+                    {!sale.voided_at && (
+                        <WhatsAppReceipt
+                            sale={sale}
+                            items={items}
+                            itemsTotal={items_total}
+                            cashier={cashier}
+                            settings={settings}
+                        />
+                    )}
                     {can_void && (
                         <Link
                             href={`/sales/${sale.id}/voids/create`}

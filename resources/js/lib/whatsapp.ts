@@ -1,0 +1,74 @@
+// Turns a receipt into a WhatsApp chat the cashier sends by hand. The buyer's number never reaches the server.
+import { formatRupiah } from '@/lib/products';
+import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
+import { formatStoreTime } from '@/lib/shifts';
+import type { ReceiptSale, SaleItem, Settings } from '@/types';
+
+const INDONESIA = '62';
+const WHATSAPP_CHAT = 'https://wa.me/';
+const PHONE_SEPARATORS = /[\s().-]/g;
+/** 0 or 62, then 8 to 12 digits that don't start with 0, like 0812 3456 7890. */
+const INDONESIAN_PHONE = new RegExp(`^(?:\\+?${INDONESIA}|0)([1-9]\\d{7,11})$`);
+
+export interface ReceiptContent {
+    sale: ReceiptSale;
+    items: SaleItem[];
+    itemsTotal: number;
+    cashier: string;
+    settings: Settings;
+}
+
+/** The number as WhatsApp links want it, like 6281234567890, or `null` when it isn't an Indonesian number. */
+export function whatsappNumber(typed: string): string | null {
+    const match = INDONESIAN_PHONE.exec(typed.replace(PHONE_SEPARATORS, ''));
+
+    return match ? `${INDONESIA}${match[1]}` : null;
+}
+
+export function whatsappLink(number: string, message: string): string {
+    return `${WHATSAPP_CHAT}${number}?text=${encodeURIComponent(message)}`;
+}
+
+/** The printed receipt as a message. WhatsApp shows text between stars in bold. */
+export function receiptText({ sale, items, itemsTotal, cashier, settings }: ReceiptContent): string {
+    const sections = [
+        storeLines(settings),
+        [`Struk ${sale.number}`, formatStoreTime(sale.created_at), `Kasir: ${cashier}`],
+        items.flatMap(itemLines),
+        totalLines(sale, itemsTotal),
+        settings.receipt_footer ? [settings.receipt_footer] : [],
+    ];
+
+    return sections
+        .filter((lines) => lines.length > 0)
+        .map((lines) => lines.join('\n'))
+        .join('\n\n');
+}
+
+function storeLines(settings: Settings): string[] {
+    const lines = [
+        `*${settings.business_name}*`,
+        settings.address,
+        settings.phone && `Telp/WA ${settings.phone}`,
+        settings.social_media,
+    ];
+
+    return lines.filter((line): line is string => Boolean(line));
+}
+
+function itemLines(item: SaleItem): string[] {
+    const lines = [item.product_name, `${formatItemPrice(item)} = ${formatRupiah(amountBeforeDiscount(item))}`];
+
+    return item.discount > 0 ? [...lines, `Diskon: ${formatRupiah(-item.discount)}`] : lines;
+}
+
+function totalLines(sale: ReceiptSale, itemsTotal: number): string[] {
+    return [
+        `Jumlah: ${formatRupiah(itemsTotal)}`,
+        ...(sale.tax > 0 ? [`Pajak ${sale.tax_percent}%: ${formatRupiah(sale.tax)}`] : []),
+        `Pembulatan: ${formatRounding(roundingOf(sale, itemsTotal))}`,
+        `*Total: ${formatRupiah(sale.total)}*`,
+        `${PAYMENT_LABELS[sale.payment_method]}: ${formatRupiah(sale.paid_amount)}`,
+        `Kembalian: ${formatRupiah(sale.change_amount)}`,
+    ];
+}

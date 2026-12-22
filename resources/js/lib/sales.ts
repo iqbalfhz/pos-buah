@@ -1,5 +1,5 @@
-import { formatRupiah } from '@/lib/products';
-import type { PaymentMethod } from '@/types';
+import { formatQuantity, formatRupiah } from '@/lib/products';
+import type { PaymentMethod, ReceiptSale, SaleItem } from '@/types';
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
     cash: 'Tunai',
@@ -10,6 +10,21 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 /** The Rp500 rounding as a signed amount, like +Rp103 or −Rp200. */
 export function formatRounding(amount: number): string {
     return amount > 0 ? `+${formatRupiah(amount)}` : formatRupiah(amount);
+}
+
+/** What the Rp500 rounding added to the sale, or took off it. */
+export function roundingOf(sale: ReceiptSale, itemsTotal: number): number {
+    return sale.total - itemsTotal - sale.tax;
+}
+
+/** Like "1,25 kg × Rp40.000". */
+export function formatItemPrice(item: SaleItem): string {
+    return `${formatQuantity(item.sell_by, item.quantity)} × ${formatRupiah(item.price)}`;
+}
+
+/** A receipt line before its discount. */
+export function amountBeforeDiscount(item: SaleItem): number {
+    return item.subtotal + item.discount;
 }
 
 /** Tags the cashier screen kept for "Transaksi baru", so each new sale throws away the old copy. */

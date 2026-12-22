@@ -1,0 +1,109 @@
+import { expect, test } from 'vite-plus/test';
+
+import { receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
+import type { ReceiptSale, SaleItem, Settings } from '@/types';
+
+const sale: ReceiptSale = {
+    number: '22-12-26-1030-0003',
+    tax_percent: 11,
+    tax: 8_250,
+    total: 83_000,
+    payment_method: 'cash',
+    paid_amount: 100_000,
+    change_amount: 17_000,
+    created_at: '2026-12-22T03:30:00Z',
+};
+
+const items: SaleItem[] = [
+    {
+        id: 1,
+        product_name: 'Apel Fuji',
+        sell_by: 'berat',
+        price: 40_000,
+        quantity: 1_250,
+        discount: 5_000,
+        subtotal: 45_000,
+    },
+    { id: 2, product_name: 'Pisang', sell_by: 'paket', price: 15_000, quantity: 2, discount: 0, subtotal: 30_000 },
+];
+
+const settings: Settings = {
+    business_name: 'Buah Bang Iqbal',
+    address: 'Jl. Melati 3\nBekasi',
+    phone: '0812 0000 1111',
+    social_media: null,
+    receipt_footer: 'Terima kasih',
+    receipt_paper_width: '58',
+    tax_percent: 11,
+    max_discount_percent: 0,
+};
+
+test('indonesian numbers become the international form WhatsApp links use', () => {
+    expect(whatsappNumber('0812-3456-7890')).toBe('6281234567890');
+    expect(whatsappNumber('+62 812 3456 7890')).toBe('6281234567890');
+    expect(whatsappNumber('62 812.3456.7890')).toBe('6281234567890');
+    expect(whatsappNumber(' (0812) 3456 7890 ')).toBe('6281234567890');
+});
+
+test('other numbers are refused rather than guessed', () => {
+    const refused = [
+        '',
+        '0812',
+        '812 3456 7890',
+        '+65 9123 4567',
+        '+62 0812 3456 7890',
+        '0812 3456 7890 1234',
+        '0812 abc 7890',
+    ];
+
+    for (const typed of refused) {
+        expect(whatsappNumber(typed), typed).toBeNull();
+    }
+});
+
+test('the message says what the printed receipt says', () => {
+    expect(receiptText({ sale, items, itemsTotal: 75_000, cashier: 'Rina', settings })).toBe(
+        [
+            '*Buah Bang Iqbal*',
+            'Jl. Melati 3\nBekasi',
+            'Telp/WA 0812 0000 1111',
+            '',
+            'Struk 22-12-26-1030-0003',
+            '22 Des 2026, 10.30',
+            'Kasir: Rina',
+            '',
+            'Apel Fuji',
+            '1,25 kg × Rp40.000 = Rp50.000',
+            'Diskon: −Rp5.000',
+            'Pisang',
+            '2 paket × Rp15.000 = Rp30.000',
+            '',
+            'Jumlah: Rp75.000',
+            'Pajak 11%: Rp8.250',
+            'Pembulatan: −Rp250',
+            '*Total: Rp83.000*',
+            'Tunai: Rp100.000',
+            'Kembalian: Rp17.000',
+            '',
+            'Terima kasih',
+        ].join('\n'),
+    );
+});
+
+test('lines the store left empty are left out', () => {
+    const plainSale = { ...sale, tax_percent: 0, tax: 0, total: 75_000, change_amount: 25_000 };
+    const plainSettings = { ...settings, address: null, phone: null, receipt_footer: null };
+
+    const text = receiptText({ sale: plainSale, items, itemsTotal: 75_000, cashier: 'Rina', settings: plainSettings });
+
+    expect(text.startsWith('*Buah Bang Iqbal*\n\nStruk')).toBe(true);
+    expect(text).not.toContain('Pajak');
+    expect(text.endsWith('Kembalian: Rp25.000')).toBe(true);
+});
+
+test('the link opens a chat with that number and the receipt already typed', () => {
+    const link = new URL(whatsappLink('6281234567890', '*Total: Rp83.000*\nTerima kasih & sampai jumpa'));
+
+    expect(`${link.origin}${link.pathname}`).toBe('https://wa.me/6281234567890');
+    expect(link.searchParams.get('text')).toBe('*Total: Rp83.000*\nTerima kasih & sampai jumpa');
+});

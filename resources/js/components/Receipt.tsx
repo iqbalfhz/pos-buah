@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
-import { formatQuantity, formatRupiah } from '@/lib/products';
-import { formatRounding, PAYMENT_LABELS } from '@/lib/sales';
+import { formatRupiah } from '@/lib/products';
+import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { ReceiptSale, SaleItem, Settings } from '@/types';
 
@@ -37,10 +37,8 @@ export default function Receipt({ sale, items, itemsTotal, cashier, settings, ch
                 {items.map((item) => (
                     <li key={item.id} className="py-0.5">
                         <p>{item.product_name}</p>
-                        <ReceiptRow
-                            label={`${formatQuantity(item.sell_by, item.quantity)} × ${formatRupiah(item.price)}`}
-                        >
-                            {formatRupiah(item.subtotal + item.discount)}
+                        <ReceiptRow label={formatItemPrice(item)}>
+                            {formatRupiah(amountBeforeDiscount(item))}
                         </ReceiptRow>
                         {item.discount > 0 && <ReceiptRow label="Diskon">{formatRupiah(-item.discount)}</ReceiptRow>}
                     </li>
@@ -50,7 +48,7 @@ export default function Receipt({ sale, items, itemsTotal, cashier, settings, ch
             <div className="mt-1.5">
                 <ReceiptRow label="Jumlah">{formatRupiah(itemsTotal)}</ReceiptRow>
                 {sale.tax > 0 && <ReceiptRow label={`Pajak ${sale.tax_percent}%`}>{formatRupiah(sale.tax)}</ReceiptRow>}
-                <ReceiptRow label="Pembulatan">{formatRounding(sale.total - itemsTotal - sale.tax)}</ReceiptRow>
+                <ReceiptRow label="Pembulatan">{formatRounding(roundingOf(sale, itemsTotal))}</ReceiptRow>
                 <p className="my-1 flex justify-between text-[13px] font-semibold tabular-nums">
                     <span>Total</span>
                     <span>{formatRupiah(sale.total)}</span>
