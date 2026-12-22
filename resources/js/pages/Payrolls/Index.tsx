@@ -73,7 +73,7 @@ function UnpaidCard({ karyawan }: { karyawan: UnpaidKaryawan }) {
                 {karyawan.shift_count > 0 && <p>{describeShiftPay(karyawan)}</p>}
                 {karyawan.overtime_minutes > 0 && <p>{describeOvertimePay(karyawan)}</p>}
                 {karyawan.waiting_shifts > 0 && (
-                    <p className="text-brick">{karyawan.waiting_shifts} shift offline menunggu dicek</p>
+                    <p className="text-brick">{karyawan.waiting_shifts} shift menunggu dicek</p>
                 )}
             </div>
             <UnpaidCardAction karyawan={karyawan} />
@@ -91,7 +91,7 @@ function UnpaidCardAction({ karyawan }: { karyawan: UnpaidKaryawan }) {
             </div>
         );
     }
-    // Only offline shifts that wait for pemilik, so nothing can be paid yet.
+    // Every shift waits for pemilik, so nothing can be paid yet.
     if (karyawan.shift_count === 0) {
         return (
             <div className="mt-5">

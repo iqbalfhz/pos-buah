@@ -1,8 +1,9 @@
-import { CircleCheck, type LucideIcon, PackageX, Wallet, WifiOff } from 'lucide-react';
+import { CircleCheck, Clock, type LucideIcon, PackageX, Wallet, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import TextLink from '@/components/TextLink';
 import { formatQuantity } from '@/lib/products';
+import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { Product, Sale, ShiftSummary } from '@/types';
 
@@ -11,7 +12,7 @@ interface Props {
     salesToReview: Sale[];
     /** Shifts closed without counting the drawer. */
     uncountedShifts: ShiftSummary[];
-    /** Offline shifts that wait for pemilik before they're paid. */
+    /** Shifts that wait for pemilik before they're paid: offline ones, and overtime nobody answered. */
     shiftsToReview: ShiftSummary[];
 }
 
@@ -56,17 +57,29 @@ export default function ToCheck({ negativeStock, salesToReview, uncountedShifts,
                             Transaksi offline {sale.number} perlu dicek
                         </CheckItem>
                     ))}
-                    {shiftsToReview.map((shift) => (
-                        <CheckItem
-                            key={`offline-shift-${shift.id}`}
-                            icon={WifiOff}
-                            href={`/shifts/${shift.id}`}
-                            action="Cek shift"
-                        >
-                            {SHIFT_LABELS[shift.kind]} offline {shift.cashier}, {formatStoreTime(shift.opened_at)},
-                            dicek dulu sebelum dibayar
-                        </CheckItem>
-                    ))}
+                    {shiftsToReview.map((shift) =>
+                        shift.needs_review ? (
+                            <CheckItem
+                                key={`offline-shift-${shift.id}`}
+                                icon={WifiOff}
+                                href={`/shifts/${shift.id}`}
+                                action="Cek shift"
+                            >
+                                {SHIFT_LABELS[shift.kind]} offline {shift.cashier}, {formatStoreTime(shift.opened_at)},
+                                dicek dulu sebelum dibayar
+                            </CheckItem>
+                        ) : (
+                            <CheckItem
+                                key={`overtime-${shift.id}`}
+                                icon={Clock}
+                                href={`/shifts/${shift.id}`}
+                                action="Cek lembur"
+                            >
+                                Lembur {shift.cashier} {formatDuration(shift.overtime_minutes ?? 0)},{' '}
+                                {SHIFT_LABELS[shift.kind]} {formatStoreTime(shift.opened_at)}, menunggu persetujuan
+                            </CheckItem>
+                        ),
+                    )}
                     {uncountedShifts.map((shift) => (
                         <CheckItem
                             key={`shift-${shift.id}`}

@@ -15,7 +15,8 @@ pub struct UnpaidWork {
     /// Closing a shift and opening it again on the same day still counts as one.
     pub shift_count: u32,
     pub overtime_minutes: u32,
-    /// Offline shifts that pemilik haven't checked yet. They're paid once checked.
+    /// Offline shifts that pemilik haven't checked yet, and overtime they haven't decided on. They're
+    /// paid once pemilik do.
     pub waiting: Vec<Shift>,
 }
 
@@ -38,10 +39,16 @@ impl UnpaidWork {
             .order_by(Shift::opened_at)
             .get()
             .await?;
-        let (waiting, shifts): (Vec<Shift>, Vec<Shift>) = unpaid.into_iter().partition(|shift| shift.needs_review);
+        let mut waiting = Vec::new();
+        let mut shifts = Vec::new();
         let mut overtime_minutes = 0;
-        for shift in &shifts {
-            overtime_minutes += shift.overtime_minutes()?.unwrap_or(0);
+        for shift in unpaid {
+            if shift.needs_review || shift.overtime_waits(karyawan)? {
+                waiting.push(shift);
+                continue;
+            }
+            overtime_minutes += shift.approved_overtime_minutes()?;
+            shifts.push(shift);
         }
 
         Ok(UnpaidWork {

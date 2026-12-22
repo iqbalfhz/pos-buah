@@ -32,6 +32,8 @@ export type Shift = {
     needs_review: boolean;
     /** Pemilik judged it made up, so it's never paid. */
     pay_refused: boolean;
+    /** Pemilik's answer to the overtime, `null` until they give one. Only approved overtime is paid. */
+    overtime_approved: boolean | null;
 };
 
 export type CurrentShift = Pick<Shift, 'id' | 'uuid' | 'kind' | 'opening_cash' | 'opened_at'> & {
@@ -223,6 +225,8 @@ export type ShiftSummary = Shift & {
     is_uncounted: boolean;
     cash_difference: number | null;
     overtime_minutes: number | null;
+    /** A karyawan's overtime nobody answered yet, which holds the shift back from payment. */
+    overtime_waits: boolean;
 };
 
 export type Payroll = {
@@ -247,7 +251,7 @@ export type UnpaidKaryawan = Pick<Payroll, 'shift_count' | 'shift_wage' | 'overt
     id: number;
     name: string;
     wages: number;
-    /** Offline shifts that are paid once pemilik check them. */
+    /** Shifts paid once pemilik check them or answer their overtime. */
     waiting_shifts: number;
 };
 

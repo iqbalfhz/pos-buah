@@ -15,7 +15,8 @@ async fn wages_come_from_shifts_and_overtime(app: Application) -> laravel::Resul
     let pemilik = User::factory().pemilik().create().await?;
     let rina = karyawan().await?;
     work(&app, &rina, ShiftKind::Shift1, (21, 8, 0), (21, 14, 50)).await?;
-    work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+    let late = work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+    approve_overtime(&app, &pemilik, &late, "1").await.assert_redirect();
 
     app.get("/payrolls")
         .acting_as(&pemilik)
@@ -94,7 +95,8 @@ async fn a_payment_covers_its_shifts_once_and_keeps_its_numbers(app: Application
     let pemilik = User::factory().pemilik().create().await?;
     let mut rina = karyawan().await?;
     work(&app, &rina, ShiftKind::Shift1, (20, 8, 0), (20, 14, 50)).await?;
-    work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+    let late = work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+    approve_overtime(&app, &pemilik, &late, "1").await.assert_redirect();
     let payment = json!({
         "last_day": "2026-12-21",
         "bonus": 50_000,
@@ -227,6 +229,13 @@ async fn offline_shifts_are_paid_once_pemilik_check_them(app: Application) -> la
     review(&app, &pemilik, &offline, "1")
         .await
         .assert_redirect_to(format!("/shifts/{}", offline.id));
+    // ...and its overtime waits for an answer of its own.
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("waiting_shifts", 1);
+    approve_overtime(&app, &pemilik, &offline, "1").await.assert_redirect();
 
     app.get(payrolls_url(&rina, "/create"))
         .acting_as(&pemilik)
@@ -279,7 +288,8 @@ async fn a_shift_pemilik_refuse_is_never_paid(app: Application) -> laravel::Resu
         .acting_as(&pemilik)
         .await
         .assert_inertia()
-        .has_count("shifts", 1);
+        .has_count("waiting_shifts", 1)
+        .equals("waiting_shifts.0.overtime_waits", true);
 
     Ok(())
 }
@@ -311,6 +321,144 @@ async fn only_pemilik_check_shifts_and_only_before_paying(app: Application) -> l
 
     review(&app, &pemilik, &offline, "0").await.assert_forbidden();
     assert!(!Shift::find_or_fail(offline.id).await?.pay_refused);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn overtime_is_paid_once_pemilik_approve_it(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let own = work(&app, &pemilik, ShiftKind::Reguler, (20, 15, 0), (20, 23, 0)).await?;
+    work(&app, &rina, ShiftKind::Shift1, (21, 8, 0), (21, 14, 50)).await?;
+    let late = work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+
+    app.get("/payrolls")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("unpaid.0.wages", 80_000)
+        .equals("unpaid.0.overtime_minutes", 0)
+        .equals("unpaid.0.waiting_shifts", 1);
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts", 1)
+        .has_count("waiting_shifts", 1)
+        .equals("waiting_shifts.0.overtime_waits", true);
+    // Pemilik's own overtime isn't paid, so it waits for nobody.
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts_to_review", 1)
+        .equals("shifts_to_review.0.id", late.id);
+    app.get(format!("/shifts/{}", own.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("can_review_overtime", false);
+    app.get(format!("/shifts/{}", late.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("can_review_overtime", true)
+        .equals("can_review", false);
+
+    approve_overtime(&app, &pemilik, &late, "1")
+        .await
+        .assert_redirect_to(format!("/shifts/{}", late.id));
+
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts", 2)
+        .has_count("waiting_shifts", 0)
+        .equals("overtime_minutes", 90)
+        .equals("wages", 2 * 80_000 + 22_500);
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts_to_review", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejected_overtime_leaves_the_shift_wage_only(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let late = work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+
+    approve_overtime(&app, &pemilik, &late, "0")
+        .await
+        .assert_redirect_to(format!("/shifts/{}", late.id));
+
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts", 1)
+        .equals("shifts.0.overtime_approved", false)
+        .equals("overtime_minutes", 0)
+        .equals("wages", 80_000);
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts_to_review", 0);
+
+    // Until the shift is paid, pemilik may change their mind...
+    app.get(format!("/shifts/{}", late.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("can_review_overtime", true);
+    approve_overtime(&app, &pemilik, &late, "1").await.assert_redirect();
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("wages", 80_000 + 22_500);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_pemilik_decide_overtime_and_only_before_paying(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let early = work(&app, &rina, ShiftKind::Shift1, (20, 8, 0), (20, 14, 50)).await?;
+    let late = work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 23, 30)).await?;
+    actions::shifts::open(&rina, ShiftKind::Shift2, 0).await?;
+
+    approve_overtime(&app, &rina, &late, "1").await.assert_forbidden();
+    assert_eq!(Shift::find_or_fail(late.id).await?.overtime_approved, None);
+    app.get(format!("/shifts/{}", late.id))
+        .acting_as(&rina)
+        .await
+        .assert_inertia()
+        .equals("can_review_overtime", false);
+    approve_overtime(&app, &pemilik, &early, "1")
+        .await
+        .assert_invalid(&["is_approved"]);
+    assert_eq!(Shift::find_or_fail(early.id).await?.overtime_approved, None);
+
+    approve_overtime(&app, &pemilik, &late, "1").await.assert_redirect();
+    pay(
+        &app,
+        &pemilik,
+        &rina,
+        json!({ "last_day": "2026-12-21", "total": 2 * 80_000 + 22_500 }),
+    )
+    .await
+    .assert_redirect_to("/payrolls");
+
+    approve_overtime(&app, &pemilik, &late, "0").await.assert_forbidden();
+    assert_eq!(Shift::find_or_fail(late.id).await?.overtime_approved, Some(true));
 
     Ok(())
 }
@@ -369,12 +517,13 @@ async fn work(
     kind: ShiftKind,
     opened_at: (i8, i8, i8),
     closed_at: (i8, i8, i8),
-) -> laravel::Result<()> {
+) -> laravel::Result<Shift> {
     app.travel_to(store_time(opened_at));
     let mut shift = actions::shifts::open(user, kind, 0).await?;
     app.travel_to(store_time(closed_at));
+    actions::shifts::close(&mut shift, Some(0)).await?;
 
-    actions::shifts::close(&mut shift, Some(0)).await
+    Ok(shift)
 }
 
 /// Works one Shift 2 that the cashier PC opened and closed without internet.
@@ -408,6 +557,14 @@ async fn review(app: &Application, user: &User, shift: &Shift, is_paid: &str) ->
     app.post(format!("/shifts/{}/reviews", shift.id))
         .acting_as(user)
         .json(json!({ "is_paid": is_paid }))
+        .await
+}
+
+/// Sends what the overtime buttons send: "1" to approve it, "0" to reject it.
+async fn approve_overtime(app: &Application, user: &User, shift: &Shift, is_approved: &str) -> TestResponse {
+    app.post(format!("/shifts/{}/overtime-approvals", shift.id))
+        .acting_as(user)
+        .json(json!({ "is_approved": is_approved }))
         .await
 }
 

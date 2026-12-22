@@ -8,7 +8,7 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, StockMovement, User,
+    MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, StockMovement, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -327,6 +327,7 @@ pub struct ShiftSummary {
     is_uncounted: bool,
     cash_difference: Option<i64>,
     overtime_minutes: Option<i64>,
+    overtime_waits: bool,
 }
 
 impl ShiftSummary {
@@ -360,28 +361,42 @@ impl ShiftSummary {
         ShiftSummary::of(uncounted).await
     }
 
-    /// Offline shifts that wait for pemilik before they're paid, whatever their date.
+    /// Karyawan's shifts that wait for pemilik before they're paid, whatever their date: offline ones
+    /// nobody checked, and overtime nobody approved or rejected.
     pub async fn to_review() -> laravel::Result<Vec<ShiftSummary>> {
-        let shifts = Shift::query()
-            .filter(Shift::needs_review.eq(true))
+        let karyawan = User::query().filter(User::role.eq(Role::Karyawan)).get().await?;
+        let unpaid = Shift::query()
+            .filter(Shift::user_id.is_in(karyawan.iter().map(|user| user.id)))
+            .filter(Shift::payroll_id.is_null())
+            .filter(Shift::pay_refused.eq(false))
             .order_by(Shift::opened_at)
             .get()
             .await?;
+        let cashiers: HashMap<u64, &User> = karyawan.iter().map(|user| (user.id, user)).collect();
+        let mut waiting = Vec::new();
 
-        ShiftSummary::of(shifts).await
+        for shift in unpaid {
+            if shift.needs_review || shift.overtime_waits(cashiers[&shift.user_id])? {
+                waiting.push(shift);
+            }
+        }
+
+        ShiftSummary::of(waiting).await
     }
 
     pub async fn of(shifts: Vec<Shift>) -> laravel::Result<Vec<ShiftSummary>> {
         let users = User::query().get().await?;
-        let names: HashMap<u64, &str> = users.iter().map(|user| (user.id, user.name.as_str())).collect();
+        let cashiers: HashMap<u64, &User> = users.iter().map(|user| (user.id, user)).collect();
         let mut summaries = Vec::with_capacity(shifts.len());
 
         for shift in shifts {
+            let cashier = cashiers[&shift.user_id];
             summaries.push(ShiftSummary {
-                cashier: names[&shift.user_id].to_owned(),
+                cashier: cashier.name.clone(),
                 is_uncounted: shift.is_uncounted()?,
                 cash_difference: shift.cash_difference(shift.expected_cash().await?),
                 overtime_minutes: shift.overtime_minutes()?,
+                overtime_waits: shift.overtime_waits(cashier)?,
                 shift,
             });
         }

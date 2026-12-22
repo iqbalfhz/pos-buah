@@ -21,10 +21,12 @@ interface Props {
     overtime_minutes: number | null;
     /** Pemilik decide whether an offline shift is paid, until a payment covers it. */
     can_review: boolean;
+    /** Pemilik decide whether a karyawan's overtime is paid, until a payment covers it. */
+    can_review_overtime: boolean;
 }
 
 export default function ShiftsShow(props: Props) {
-    const { shown_shift: shift, expected_cash, cash_difference, cashier, can_review } = props;
+    const { shown_shift: shift, expected_cash, cash_difference, cashier, can_review, can_review_overtime } = props;
     const { user } = usePage<SharedProps & { user: User }>().props;
 
     return (
@@ -35,7 +37,12 @@ export default function ShiftsShow(props: Props) {
                 back={user.role === 'pemilik' ? { href: '/reports', label: 'Laporan' } : undefined}
             />
 
-            {can_review && <ReviewNotice {...props} />}
+            {(can_review || can_review_overtime) && (
+                <div className="mb-8 flex max-w-xl flex-col gap-4">
+                    {can_review && <ReviewNotice {...props} />}
+                    {can_review_overtime && <OvertimeNotice {...props} />}
+                </div>
+            )}
 
             <Panel title="Uang laci" className="max-w-md">
                 <CashDifference amount={cash_difference} />
@@ -62,17 +69,17 @@ export default function ShiftsShow(props: Props) {
 
 function ReviewNotice({ shown_shift: shift, cashier, overtime_minutes }: Props) {
     const isRefused = shift.pay_refused && !shift.needs_review;
+    const action = `/shifts/${shift.id}/reviews`;
 
     return (
-        <section className="mb-8 max-w-xl rounded-xl bg-brick/[0.06] p-5 text-sm ring-1 ring-brick/20">
-            <h2 className="font-medium text-brick">
-                {isRefused ? 'Shift ini tidak dibayar' : 'Shift offline ini dicek dulu sebelum dibayar'}
-            </h2>
-            <p className="mt-1 text-ink/70">
-                {isRefused
+        <DecisionNotice
+            title={isRefused ? 'Shift ini tidak dibayar' : 'Shift offline ini dicek dulu sebelum dibayar'}
+            description={
+                isRefused
                     ? 'Kalau ternyata keliru, shift ini masih bisa dibayar selama gajinya belum dibayar.'
-                    : `Jam buka dan tutupnya dari PC kasir, karena internet sedang putus. Pastikan ${cashier} memang bekerja di jam itu.`}
-            </p>
+                    : `Jam buka dan tutupnya dari PC kasir, karena internet sedang putus. Pastikan ${cashier} memang bekerja di jam itu.`
+            }
+        >
             <dl className="mt-3 grid max-w-xs grid-cols-[1fr_auto] gap-y-1 tabular-nums">
                 <dt className="text-ink/60">Dibuka</dt>
                 <dd className="text-right">{formatStoreTime(shift.opened_at)}</dd>
@@ -84,26 +91,72 @@ function ReviewNotice({ shown_shift: shift, cashier, overtime_minutes }: Props) 
                 <dd className="text-right">{overtime_minutes ? formatDuration(overtime_minutes) : '—'}</dd>
             </dl>
             <div className="mt-4 flex flex-wrap gap-3">
-                <ReviewButton shift={shift} isPaid>
+                <DecisionButton action={action} name="is_paid" yes>
                     {isRefused ? 'Bayar juga' : 'Sudah dicek'}
-                </ReviewButton>
+                </DecisionButton>
                 {!isRefused && (
-                    <ReviewButton shift={shift} isPaid={false}>
+                    <DecisionButton action={action} name="is_paid" yes={false}>
                         Jangan dibayar
-                    </ReviewButton>
+                    </DecisionButton>
                 )}
             </div>
+        </DecisionNotice>
+    );
+}
+
+function OvertimeNotice({ shown_shift: shift, cashier, overtime_minutes }: Props) {
+    const isRejected = shift.overtime_approved === false;
+    const duration = formatDuration(overtime_minutes ?? 0);
+    const action = `/shifts/${shift.id}/overtime-approvals`;
+
+    return (
+        <DecisionNotice
+            title={isRejected ? `Lembur ${duration} ditolak` : `Lembur ${duration} menunggu persetujuan`}
+            description={
+                isRejected
+                    ? 'Upah shift-nya tetap dibayar, lemburnya tidak. Kalau ternyata keliru, lembur ini masih bisa disetujui selama gajinya belum dibayar.'
+                    : `${cashier} bekerja lewat jam 22.00 sampai shift ditutup. Lembur ini baru ikut dibayar setelah disetujui.`
+            }
+        >
+            <div className="mt-4 flex flex-wrap gap-3">
+                <DecisionButton action={action} name="is_approved" yes>
+                    {isRejected ? 'Setujui juga' : 'Setujui lembur'}
+                </DecisionButton>
+                {!isRejected && (
+                    <DecisionButton action={action} name="is_approved" yes={false}>
+                        Tolak lembur
+                    </DecisionButton>
+                )}
+            </div>
+        </DecisionNotice>
+    );
+}
+
+function DecisionNotice({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+    return (
+        <section className="rounded-xl bg-brick/[0.06] p-5 text-sm ring-1 ring-brick/20">
+            <h2 className="font-medium text-brick">{title}</h2>
+            <p className="mt-1 text-ink/70">{description}</p>
+            {children}
         </section>
     );
 }
 
-function ReviewButton({ shift, isPaid, children }: { shift: Shift; isPaid: boolean; children: ReactNode }) {
+interface DecisionButtonProps {
+    action: string;
+    /** The field the server reads the answer from. */
+    name: string;
+    yes: boolean;
+    children: ReactNode;
+}
+
+function DecisionButton({ action, name, yes, children }: DecisionButtonProps) {
     return (
-        <Form action={`/shifts/${shift.id}/reviews`} method="post">
+        <Form action={action} method="post">
             {({ processing }) => (
                 <>
-                    <input type="hidden" name="is_paid" value={isPaid ? '1' : '0'} />
-                    <SubmitButton processing={processing} variant={isPaid ? 'primary' : 'danger'}>
+                    <input type="hidden" name={name} value={yes ? '1' : '0'} />
+                    <SubmitButton processing={processing} variant={yes ? 'primary' : 'danger'}>
                         {children}
                     </SubmitButton>
                 </>

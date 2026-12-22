@@ -38,6 +38,7 @@ pub fn routes(route: &mut Router) {
                 Action::Show,
             ]);
             resource!(shifts::reviews::{store});
+            resource!(shifts::overtime_approvals::{store});
             resource!(sales::{index, create, store, show});
             resource!(sales::voids::{create, store});
             resource!(sales::reviews::{store});

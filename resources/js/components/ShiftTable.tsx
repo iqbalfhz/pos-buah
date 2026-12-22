@@ -52,7 +52,9 @@ function ShiftRow({ shift }: { shift: ShiftSummary }) {
             <td>
                 <Drawer shift={shift} />
             </td>
-            <td>{shift.overtime_minutes ? formatDuration(shift.overtime_minutes) : '—'}</td>
+            <td>
+                <Overtime shift={shift} />
+            </td>
             <td>{formatStoreTime(shift.opened_at)}</td>
             <td>{shift.closed_at === null ? '—' : formatStoreTime(shift.closed_at)}</td>
             <td className="text-right">
@@ -62,6 +64,32 @@ function ShiftRow({ shift }: { shift: ShiftSummary }) {
             </td>
         </tr>
     );
+}
+
+function Overtime({ shift }: { shift: ShiftSummary }) {
+    if (!shift.overtime_minutes) {
+        return '—';
+    }
+
+    const duration = formatDuration(shift.overtime_minutes);
+    if (shift.overtime_waits) {
+        return (
+            <span className="flex flex-col items-start gap-1">
+                {duration}
+                <Badge tone="danger">Belum disetujui</Badge>
+            </span>
+        );
+    }
+    if (shift.overtime_approved === false) {
+        return (
+            <span className="flex flex-col items-start gap-1 text-ink/55">
+                {duration}
+                <Badge>Ditolak</Badge>
+            </span>
+        );
+    }
+
+    return duration;
 }
 
 function Drawer({ shift }: { shift: ShiftSummary }) {

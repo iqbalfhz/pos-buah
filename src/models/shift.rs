@@ -66,6 +66,8 @@ pub struct Shift {
     /// Pemilik judged the shift made up, so no payment covers it.
     #[default]
     pub pay_refused: bool,
+    /// Pemilik's answer to the overtime, `None` until they give one. Only approved overtime is paid.
+    pub overtime_approved: Option<bool>,
 }
 
 impl Shift {
@@ -135,6 +137,25 @@ impl Shift {
         let overtime_start = self.opening_day_at(CLOSING_HOUR)?.max(self.opened_at);
 
         Ok(Some(overtime_start.diff_in_minutes(&closed_at).max(0)))
+    }
+
+    /// A karyawan's overtime nobody approved or rejected yet, which holds the shift back from payment.
+    /// Pemilik aren't paid wages, and a payment or a refused shift settles it.
+    pub fn overtime_waits(&self, cashier: &User) -> laravel::Result<bool> {
+        if cashier.is_pemilik() || self.payroll_id.is_some() || self.pay_refused || self.overtime_approved.is_some() {
+            return Ok(false);
+        }
+
+        Ok(self.overtime_minutes()?.is_some_and(|minutes| minutes > 0))
+    }
+
+    /// The overtime wages pay for.
+    pub fn approved_overtime_minutes(&self) -> laravel::Result<i64> {
+        if self.overtime_approved != Some(true) {
+            return Ok(0);
+        }
+
+        Ok(self.overtime_minutes()?.unwrap_or(0))
     }
 
     /// The store day (WIB) it belongs to, even when it closes after midnight.
