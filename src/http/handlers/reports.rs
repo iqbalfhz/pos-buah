@@ -45,7 +45,7 @@ async fn store_report(period: Period, date: Date) -> laravel::Result<Page> {
             date,
             days,
             total => Earnings::total(&earnings),
-            payments => PaymentTotals::of(&sales),
+            payments => PaymentTotals::during(days, None, &sales).await?,
             discounts => discounts(days).await?,
             earnings,
             stock_notes,
@@ -66,7 +66,7 @@ async fn cashier_report(cashier: &User, today: Date) -> laravel::Result<Page> {
         "Reports/Cashier",
         props! {
             transactions => sales.len(),
-            payments => PaymentTotals::of(&sales),
+            payments => PaymentTotals::during(days, Some(cashier), &sales).await?,
             shifts => ShiftSummary::during(days, Some(cashier)).await?,
         },
     ))

@@ -57,7 +57,9 @@ export default function ShiftsShow(props: Props) {
                         {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}
                     </Row>
                 </dl>
-                <p className="mt-4 text-sm text-ink/60">Seharusnya di laci = uang awal + penjualan tunai.</p>
+                <p className="mt-4 text-sm text-ink/60">
+                    Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai.
+                </p>
             </Panel>
 
             <Link href="/logout" method="post" as="button" className={`mt-8 ${buttonClass('primary', true)}`}>

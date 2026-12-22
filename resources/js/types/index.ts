@@ -133,6 +133,31 @@ export type Voiding = {
     reason: string;
 };
 
+/** Money in by method, with the bon sold apart. `bon_paid` is bon paid off, already in its method. */
+export type Payments = Record<PaymentMethod, number> & { bon_paid: number };
+
+/** Money a customer paid off their bon. */
+export type DebtPayment = {
+    id: number;
+    customer_id: number;
+    /** Who took the money. */
+    user_id: number;
+    /** `null` when pemilik took QRIS or transfer without a shift. */
+    shift_id: number | null;
+    amount: number;
+    payment_method: Exclude<PaymentMethod, 'bon'>;
+    /** What the customer still owed after paying, as the receipt prints it. */
+    customer_debt: number;
+    cancelled_at: string | null;
+    created_at: string;
+};
+
+/** Who cancelled a payment and why. */
+export type Cancelling = {
+    by: string;
+    reason: string | null;
+};
+
 export type SaleItem = {
     id: number;
     product_name: string;

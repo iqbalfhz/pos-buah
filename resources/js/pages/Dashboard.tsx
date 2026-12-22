@@ -10,22 +10,20 @@ import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { type Change, changeFrom, greeting } from '@/lib/dashboard';
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { formatDay } from '@/lib/reports';
+import { formatDay, salesOf } from '@/lib/reports';
 import { PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreClock, SHIFT_LABELS, useNow } from '@/lib/shifts';
 import type {
     BestSeller,
     CurrentShift,
     DayEarnings,
-    PaymentMethod,
+    Payments,
     Product,
     Sale,
     SharedProps,
     ShiftSummary,
     User,
 } from '@/types';
-
-type Payments = Record<PaymentMethod, number>;
 
 interface StoreProps {
     today: string;
@@ -210,7 +208,7 @@ function CashierDashboard({
     recent_sales,
     shift,
 }: CashierProps & { shift: CurrentShift | null }) {
-    const sales = payments.cash + payments.qris + payments.transfer;
+    const sales = salesOf(payments);
 
     return (
         <>

@@ -5,16 +5,17 @@ import Section from '@/components/Section';
 import ShiftTable from '@/components/ShiftTable';
 import AppLayout from '@/layouts/AppLayout';
 import { formatRupiah } from '@/lib/products';
-import type { PaymentMethod, ShiftSummary } from '@/types';
+import { salesOf } from '@/lib/reports';
+import type { Payments, ShiftSummary } from '@/types';
 
 interface Props {
     transactions: number;
-    payments: Record<PaymentMethod, number>;
+    payments: Payments;
     shifts: ShiftSummary[];
 }
 
 export default function ReportsCashier({ transactions, payments, shifts }: Props) {
-    const sales = payments.cash + payments.qris + payments.transfer;
+    const sales = salesOf(payments);
 
     return (
         <AppLayout title="Laporan">

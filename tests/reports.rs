@@ -61,7 +61,7 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
         .equals("total.profit", 194_000 - 133_750 - 7_500)
         .equals(
             "payments",
-            json!({ "cash": 24_500, "qris": 169_500, "transfer": 0, "bon": 0 }),
+            json!({ "cash": 24_500, "qris": 169_500, "transfer": 0, "bon": 0, "bon_paid": 0 }),
         );
 
     Ok(())

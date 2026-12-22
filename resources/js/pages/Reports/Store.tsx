@@ -16,7 +16,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, formatDays, PERIOD_LABELS, STOCK_NOTE_LABELS } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Earnings, PaymentMethod, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
+import type { Earnings, Payments, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
 
 const PERIODS: Period[] = ['hari', 'minggu', 'bulan'];
 
@@ -25,7 +25,7 @@ interface Props {
     date: string;
     days: { first: string; last: string };
     total: Earnings;
-    payments: Record<PaymentMethod, number>;
+    payments: Payments;
     /** Already taken off the sales. */
     discounts: number;
     /** Keyed by store day, oldest first. */

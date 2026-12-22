@@ -1,5 +1,6 @@
 pub mod customers;
 pub mod dashboard;
+pub mod debt_payments;
 pub mod offline_logins;
 pub mod offline_sales;
 pub mod offline_shifts;

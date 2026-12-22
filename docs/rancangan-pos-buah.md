@@ -290,6 +290,22 @@ Pelanggan langganan yang boleh bon. Diisi pemilik.
 | is_active | Pelanggan nonaktif tidak bisa bon lagi, tapi masih bisa membayar sisa utangnya |
 | created_at, updated_at | |
 
+### debt_payments
+
+Pembayaran (pelunasan) bon. Tidak dihapus, hanya dibatalkan satu kali.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| customer_id | Pelanggan yang membayar |
+| user_id | Kasir yang menerima uangnya |
+| shift_id | Shift kasir itu. Kosong kalau pemilik mencatat QRIS atau transfer tanpa shift |
+| amount | Jumlah dibayar, 1 sampai sisa utang |
+| payment_method | `cash`, `qris`, atau `transfer` |
+| customer_debt | Sisa utang setelah pembayaran ini, seperti tercetak di struk |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau pembayaran sah |
+| created_at | Waktu dibayar |
+
 ## 6. Aturan
 
 1. Harga dan total dihitung di server. Angka dari browser tidak dipercaya.
@@ -418,7 +434,7 @@ Diputuskan 22 Desember 2026, kirim struk lewat WhatsApp:
 Diputuskan 22 Desember 2026, bon pelanggan, dikerjakan dalam tiga bagian:
 - A. Daftar pelanggan (selesai). Halaman Pelanggan untuk pemilik: tambah, ubah, cari, nonaktifkan, dan batas utang.
 - B. Bon di layar kasir (selesai): metode bayar "Bon", pilih pelanggan, cek batas utang, struk bon, laporan, dan pembatalan.
-- C. Pelunasan: pembayaran dicatat kasir, struk pembayaran, uang tunai masuk laci, dan laporan uang masuk.
+- C. Pelunasan (selesai): pembayaran dicatat kasir, struk pembayaran, uang tunai masuk laci, dan laporan uang masuk.
 
 Aturan bon:
 - Semua kasir (karyawan dan pemilik) boleh memberi bon, tapi hanya untuk pelanggan aktif yang sudah didaftarkan pemilik. Karyawan tidak bisa menambah atau mengubah pelanggan.
@@ -428,17 +444,20 @@ Aturan bon:
 - Bon dan pelunasan hanya bisa saat online. Di layar kasir offline, pilihan Bon tidak muncul.
 - Struk bon mencantumkan nama pelanggan dan sisa utang setelah belanja.
 - Penjualan dan laba dari bon dihitung di hari belanja. Bon tidak masuk hitungan laci, dan tampil sebagai baris sendiri di uang masuk per metode bayar.
-- Transaksi bon boleh dibatalkan selama sisa utang pelanggan masih sebesar total struk itu atau lebih. Kalau lebih kecil, artinya struk itu sudah dibayar, dan uangnya harus dikembalikan di luar aplikasi dulu. Aturan ini baru berlaku di bagian C, karena sebelum ada pembayaran sisa utang selalu cukup.
+- Transaksi bon boleh dibatalkan selama sisa utang pelanggan masih sebesar total struk itu atau lebih. Kalau lebih kecil, artinya struk itu sudah dibayar: pembayarannya dibatalkan dulu, uangnya dikembalikan ke pelanggan, baru transaksinya bisa dibatalkan.
 - Di layar kasir, pilihan pelanggan hanya berisi pelanggan aktif yang batasnya bukan 0, beserta sisa utangnya. Kasir melihat sisa utang setelah belanja, dan tombol simpan mati kalau lewat batas.
 - Kalau internet putus atau server tidak menjawab saat bon disimpan, bon tidak disimpan di PC. Kasir mencoba lagi, atau memilih cara bayar lain. Selama masih ada transaksi offline yang belum terkirim, pilihan Bon disembunyikan supaya urutan nomor struk tetap benar.
 - Kalau bon ternyata sudah tersimpan di server tapi jawabannya hilang, lalu kasir mencetak struk offline dengan cara bayar lain, struk offline itu yang berlaku dan bon-nya tidak menjadi utang.
 
 Aturan pelunasan:
 - Pembayaran dicatat per pelanggan, sejumlah berapa pun sampai sisa utangnya, dan bisa dicicil. Pelanggan yang mau bayar sebagian saat belanja: transaksinya bon penuh, lalu langsung dicatat pembayarannya.
-- Pembayaran dicatat kasir yang sedang shift, dengan tunai, QRIS, atau transfer. Pembayaran tunai masuk hitungan laci shift itu.
-- Setiap pembayaran mencetak struk kecil berisi nama pelanggan, jumlah dibayar, metode, dan sisa utang.
-- Pembayaran muncul sebagai uang masuk di Laporan dan Beranda pada hari dibayar.
-- Karyawan bisa membuka daftar pelanggan untuk melihat sisa utang dan mencatat pembayaran.
+- Pembayaran dicatat kasir yang sedang shift, dengan tunai, QRIS, atau transfer. Pembayaran tunai masuk hitungan laci shift itu (seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai).
+- Pemilik boleh mencatat pembayaran QRIS atau transfer tanpa membuka shift. Tunai tetap harus lewat kasir yang sedang shift, karena uangnya masuk laci.
+- Pembayaran dicatat di halaman rincian pelanggan, yang juga menampilkan sisa utang, batas utang, dan 30 pembayaran terakhir. Tombol "Lunas" mengisi jumlah dengan seluruh sisa utang.
+- Setiap pembayaran mencetak struk kecil berisi nama toko, waktu, kasir, nama pelanggan, jumlah dibayar, metode, dan sisa utang. Struk bisa dicetak ulang dari rincian pelanggan oleh kasir mana pun.
+- Pembayaran muncul sebagai uang masuk di Laporan dan Beranda pada hari dibayar, ditambahkan ke metode bayarnya, dengan baris "Termasuk pelunasan bon". Pembayaran bukan penjualan, jadi penjualan dan laba tidak berubah. Karyawan hanya melihat pembayaran yang mereka terima sendiri.
+- Karyawan bisa membuka daftar dan rincian pelanggan untuk melihat sisa utang dan mencatat pembayaran, tapi tanpa nomor HP dan catatan pelanggan.
+- Pembatalan pembayaran mengikuti pembatalan transaksi: pemilik bisa membatalkan kapan saja, karyawan hanya pembayaran dari shift-nya yang masih terbuka. Alasan wajib diisi, tampil di struk bersama nama yang membatalkan dan waktunya, dan pembatalan tidak bisa diurungkan. Sisa utang naik lagi, dan pembayaran tunai keluar lagi dari hitungan laci.
 
 ## 8. Risiko
 

@@ -184,6 +184,7 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
         if sale.voided_at.is_some() {
             invalid!(reason => "Transaksi ini sudah dibatalkan.");
         }
+        reject_paid_bon(&sale).await?;
         update!(sale {
             voided_at: laravel::now()
         })
@@ -201,6 +202,20 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
         Ok(())
     })
     .await
+}
+
+/// A customer owing less than this bon already paid part of it, and voiding it would leave them
+/// owing less than nothing.
+async fn reject_paid_bon(sale: &Sale) -> laravel::Result<()> {
+    let Some(customer) = sale.customer().await? else {
+        return Ok(());
+    };
+
+    if customer.debt().await? < i64::from(sale.total) {
+        invalid!(reason => "Bon ini sudah dibayar. Batalkan dulu pembayarannya, lalu kembalikan uangnya ke pelanggan.");
+    }
+
+    Ok(())
 }
 
 async fn sale_with(uuid: Uuid) -> laravel::Result<Option<Sale>> {

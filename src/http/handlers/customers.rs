@@ -2,7 +2,9 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Customer, CustomerPolicy, User};
+use crate::models::{Customer, CustomerPolicy, DebtPayment, User};
+
+const RECENT_PAYMENTS: u64 = 30;
 
 #[laravel::query]
 pub struct CustomerFilters {
@@ -44,19 +46,39 @@ pub struct EditCustomer {
     is_active: bool,
 }
 
+/// Karyawan look up debts here too, but only pemilik change customers.
 pub async fn index(user: Authenticated<User>, Query(filters): Query<CustomerFilters>) -> laravel::Result<Page> {
-    user.authorize(CustomerPolicy::manage, ()).await?;
-
+    let can_manage = user.can(CustomerPolicy::manage, ()).await?;
     let customers = Customer::query()
         .filter(Customer::name.contains(&filters.search))
         .order_by(Customer::is_active.desc())
         .order_by(Customer::name)
         .get()
-        .await?;
+        .await?
+        .into_iter()
+        .map(|customer| shown_to(can_manage, customer))
+        .collect();
 
     Ok(inertia::render(
         "Customers/Index",
-        props! { customers => Customer::with_debts(customers).await?, search => filters.search },
+        props! { customers => Customer::with_debts(customers).await?, search => filters.search, can_manage },
+    ))
+}
+
+/// What the customer owes and their latest payments, where the cashier records a new one.
+pub async fn show(user: Authenticated<User>, customer: Customer) -> laravel::Result<Page> {
+    let can_manage = user.can(CustomerPolicy::manage, ()).await?;
+    let debt = customer.debt().await?;
+    let payments = DebtPayment::query()
+        .filter(DebtPayment::customer_id.eq(customer.id))
+        .latest(DebtPayment::id)
+        .limit(RECENT_PAYMENTS)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "Customers/Show",
+        props! { customer => shown_to(can_manage, customer), debt, payments, can_manage },
     ))
 }
 
@@ -82,4 +104,14 @@ pub async fn update(mut customer: Customer, Valid(input): Valid<EditCustomer>) -
     update!(customer { ..input }).await?;
 
     Ok(redirect!(index).with("status", "Pelanggan disimpan."))
+}
+
+/// Karyawan only need who owes what, so phone numbers and notes stay with pemilik.
+fn shown_to(can_manage: bool, mut customer: Customer) -> Customer {
+    if !can_manage {
+        customer.phone = None;
+        customer.note = None;
+    }
+
+    customer
 }

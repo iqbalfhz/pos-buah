@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{PaymentMethod, Sale, User};
+use crate::models::{DebtPayment, PaymentMethod, Sale, User};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -106,7 +106,7 @@ impl Shift {
         Ok(time >= self.opened_at.checked_sub(drift)? && time <= end.checked_add(drift)?)
     }
 
-    /// Opening cash plus the shift's cash sales that weren't voided.
+    /// Opening cash plus the shift's cash sales that weren't voided and cash bon payments that weren't cancelled.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
         let cash_sales: Option<i64> = Sale::query()
             .filter(Sale::shift_id.eq(self.id))
@@ -114,8 +114,14 @@ impl Shift {
             .filter(Sale::voided_at.is_null())
             .sum(Sale::total)
             .await?;
+        let cash_payments: Option<i64> = DebtPayment::query()
+            .filter(DebtPayment::shift_id.eq(self.id))
+            .filter(DebtPayment::payment_method.eq(PaymentMethod::Cash))
+            .filter(DebtPayment::cancelled_at.is_null())
+            .sum(DebtPayment::amount)
+            .await?;
 
-        Ok(i64::from(self.opening_cash) + cash_sales.unwrap_or(0))
+        Ok(i64::from(self.opening_cash) + cash_sales.unwrap_or(0) + cash_payments.unwrap_or(0))
     }
 
     /// Minus means cash is missing from the drawer. `None` while uncounted.

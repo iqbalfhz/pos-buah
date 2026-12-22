@@ -36,7 +36,7 @@ async fn store_dashboard(today: Date) -> laravel::Result<Page> {
         props! {
             today,
             days => DayEarnings::every_day(week).await?,
-            payments => PaymentTotals::of(&ValidSale::during(today_only, None).await?),
+            payments => PaymentTotals::during(today_only, None, &ValidSale::during(today_only, None).await?).await?,
             best_sellers => BestSeller::during(today_only, BEST_SELLERS).await?,
             negative_stock => negative_stock().await?,
             sales_to_review => sales_to_review().await?,
@@ -60,7 +60,7 @@ async fn cashier_dashboard(cashier: &User, today: Date) -> laravel::Result<Page>
         props! {
             today,
             transactions => sales.len(),
-            payments => PaymentTotals::of(&sales),
+            payments => PaymentTotals::during(today_only, Some(cashier), &sales).await?,
             recent_sales => Sale::query()
                 .filter(Sale::user_id.eq(cashier.id))
                 .filter(today_only.include(Sale::created_at)?)

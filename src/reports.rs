@@ -8,7 +8,8 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift, StockMovement, User,
+    DebtPayment, MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift,
+    StockMovement, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -89,30 +90,52 @@ impl ValidSale {
     }
 }
 
-/// Bon is sold but not paid yet, so it isn't money in.
+/// Money in by method, from sales and from bon paid off. Bon is sold but not paid yet, so it isn't money in.
 #[derive(Default, Serialize)]
 pub struct PaymentTotals {
     cash: i64,
     qris: i64,
     transfer: i64,
     bon: i64,
+    /// Bon paid off, already counted in its method.
+    bon_paid: i64,
 }
 
 impl PaymentTotals {
-    pub fn of(sales: &[ValidSale]) -> PaymentTotals {
+    /// `sales` are the valid sales of the same days and cashier, which the caller already has.
+    pub async fn during(
+        days: StoreDays,
+        cashier: Option<&User>,
+        sales: &[ValidSale],
+    ) -> laravel::Result<PaymentTotals> {
+        let debt_payments = DebtPayment::query()
+            .filter(DebtPayment::cancelled_at.is_null())
+            .filter(days.include(DebtPayment::created_at)?)
+            .when_some(cashier, |query, cashier| {
+                query.filter(DebtPayment::user_id.eq(cashier.id))
+            })
+            .get()
+            .await?;
         let mut totals = PaymentTotals::default();
 
         for sale in sales {
-            let total = match sale.payment_method {
-                PaymentMethod::Cash => &mut totals.cash,
-                PaymentMethod::Qris => &mut totals.qris,
-                PaymentMethod::Transfer => &mut totals.transfer,
-                PaymentMethod::Bon => &mut totals.bon,
-            };
-            *total += i64::from(sale.total);
+            *totals.of_method(sale.payment_method) += i64::from(sale.total);
+        }
+        for payment in &debt_payments {
+            *totals.of_method(payment.payment_method) += i64::from(payment.amount);
+            totals.bon_paid += i64::from(payment.amount);
         }
 
-        totals
+        Ok(totals)
+    }
+
+    fn of_method(&mut self, method: PaymentMethod) -> &mut i64 {
+        match method {
+            PaymentMethod::Cash => &mut self.cash,
+            PaymentMethod::Qris => &mut self.qris,
+            PaymentMethod::Transfer => &mut self.transfer,
+            PaymentMethod::Bon => &mut self.bon,
+        }
     }
 }
 

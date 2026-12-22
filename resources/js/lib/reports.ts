@@ -1,4 +1,4 @@
-import type { Period, StockNote } from '@/types';
+import type { Payments, Period, StockNote } from '@/types';
 
 const MINUTES_PER_HOUR = 60;
 
@@ -31,4 +31,11 @@ export function formatDuration(minutes: number): string {
     const rest = minutes % MINUTES_PER_HOUR;
 
     return hours > 0 ? `${hours} jam ${rest} menit` : `${rest} menit`;
+}
+
+/** What was sold: money in, less bon paid off from earlier sales, plus new bon not paid yet. */
+export function salesOf(payments: Payments): number {
+    const moneyIn = payments.cash + payments.qris + payments.transfer;
+
+    return moneyIn - payments.bon_paid + payments.bon;
 }

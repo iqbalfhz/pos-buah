@@ -3,11 +3,33 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn karyawan_cannot_manage_customers(app: Application) -> laravel::Result<()> {
+async fn karyawan_see_debts_but_cannot_manage_customers(app: Application) -> laravel::Result<()> {
     let karyawan = User::factory().on_shift().create().await?;
-    let customer = Customer::factory().create().await?;
+    let customer = create!(Customer::factory() {
+        phone: Some(String::from("0812")),
+        note: Some(String::from("Warung depan pasar")),
+    })
+    .await?;
 
-    app.get("/customers").acting_as(&karyawan).await.assert_forbidden();
+    // Karyawan look up what a customer owes, without their phone or note.
+    app.get("/customers")
+        .acting_as(&karyawan)
+        .await
+        .assert_inertia()
+        .component("Customers/Index")
+        .equals("can_manage", false)
+        .equals("customers.0.debt", 0)
+        .equals("customers.0.phone", json!(null))
+        .equals("customers.0.note", json!(null));
+    app.get(format!("/customers/{}", customer.id))
+        .acting_as(&karyawan)
+        .await
+        .assert_inertia()
+        .component("Customers/Show")
+        .equals("can_manage", false)
+        .equals("customer.phone", json!(null))
+        .equals("customer.note", json!(null));
+
     app.get("/customers/create")
         .acting_as(&karyawan)
         .await
@@ -97,7 +119,7 @@ async fn customer_names_are_unique(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn pemilik_searches_customers_by_name(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
-    create!(Customer::factory() { name: "Bu Siti" }).await?;
+    create!(Customer::factory() { name: "Bu Siti", phone: Some(String::from("0812")) }).await?;
     create!(Customer::factory() { name: "Pak Darto" }).await?;
 
     app.get("/customers?search=siti")
@@ -105,8 +127,10 @@ async fn pemilik_searches_customers_by_name(app: Application) -> laravel::Result
         .await
         .assert_inertia()
         .component("Customers/Index")
+        .equals("can_manage", true)
         .has_count("customers", 1)
-        .equals("customers.0.name", "Bu Siti");
+        .equals("customers.0.name", "Bu Siti")
+        .equals("customers.0.phone", "0812");
 
     Ok(())
 }

@@ -1,16 +1,17 @@
-import { Form, Link, usePage } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import { Plus, Printer } from 'lucide-react';
 import { useEffect } from 'react';
 
 import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
 import PageHeader from '@/components/PageHeader';
-import Receipt from '@/components/Receipt';
+import Receipt, { CancelMark, ReceiptDesk } from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import WhatsAppReceipt from '@/components/WhatsAppReceipt';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { rememberReceipt } from '@/lib/offlineCashier';
+import { usePrintWhenSaved } from '@/lib/print';
 import { formatRupiah } from '@/lib/products';
 import { CASHIER_SCREEN, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
@@ -33,14 +34,7 @@ interface Props {
 
 export default function SalesShow(props: Props) {
     const { sale, items, items_total, cashier, voiding, can_void, can_review, settings, bon } = props;
-    const { flash } = usePage();
-    const shouldPrint = flash.print === true;
-
-    useEffect(() => {
-        if (shouldPrint) {
-            window.print();
-        }
-    }, [shouldPrint]);
+    const shouldPrint = usePrintWhenSaved();
 
     useEffect(() => {
         if (shouldPrint) {
@@ -65,8 +59,7 @@ export default function SalesShow(props: Props) {
             {can_review && <ReviewNotice sale={sale} />}
 
             <div className="flex flex-wrap items-start gap-x-12 gap-y-8">
-                {/* A desk under the receipt, so the white paper stands out. */}
-                <div className="rounded-xl bg-ink/[0.05] p-6 sm:p-8 print:bg-transparent print:p-0">
+                <ReceiptDesk>
                     <Receipt
                         sale={sale}
                         items={items}
@@ -75,9 +68,11 @@ export default function SalesShow(props: Props) {
                         settings={settings}
                         bon={bon}
                     >
-                        {voiding && sale.voided_at && <VoidMark voiding={voiding} voidedAt={sale.voided_at} />}
+                        {voiding && sale.voided_at && (
+                            <CancelMark at={sale.voided_at} by={voiding.by} reason={voiding.reason} />
+                        )}
                     </Receipt>
-                </div>
+                </ReceiptDesk>
 
                 <div className="flex w-full max-w-56 flex-col gap-3 print:hidden">
                     <ButtonLink
@@ -146,17 +141,5 @@ function ReviewNotice({ sale }: { sale: Sale }) {
                 {({ processing }) => <SubmitButton processing={processing}>Sudah dicek</SubmitButton>}
             </Form>
         </section>
-    );
-}
-
-function VoidMark({ voiding, voidedAt }: { voiding: Voiding; voidedAt: string }) {
-    return (
-        <div className="mt-2 border border-black p-1.5 text-center">
-            <p className="text-[13px] font-semibold">DIBATALKAN</p>
-            <p>
-                {formatStoreTime(voidedAt)} oleh {voiding.by}
-            </p>
-            <p className="break-words">Alasan: {voiding.reason}</p>
-        </div>
     );
 }

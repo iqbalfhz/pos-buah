@@ -6,7 +6,7 @@ use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Sale, User};
+use crate::models::{DebtPayment, Sale, User};
 
 /// A regular pemilik know well enough to let them pay later (bon).
 #[model]
@@ -23,7 +23,7 @@ pub struct Customer {
     pub updated_at: Timestamp,
 }
 
-/// A customer and what they owe right now, for pemilik's list.
+/// A customer and what they owe right now, for the customer list.
 #[derive(Serialize)]
 pub struct CustomerWithDebt {
     #[serde(flatten)]
@@ -41,9 +41,9 @@ pub struct BonCustomer {
 }
 
 #[derive(db::FromRow)]
-struct DebtRow {
+struct CustomerTotal {
     customer_id: u64,
-    debt: i64,
+    total: i64,
 }
 
 impl Customer {
@@ -85,21 +85,37 @@ impl Customer {
     }
 }
 
-/// What customers owe: their bon sales that weren't voided. `only` narrows it to one customer.
+/// What customers owe: their bon sales that weren't voided, minus their payments that weren't
+/// cancelled. `only` narrows it to one customer.
 async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
-    let rows: Vec<DebtRow> = db::table("sales")
+    let bon: Vec<CustomerTotal> = db::table("sales")
         .filter(Sale::customer_id.is_not_null())
         .filter(Sale::voided_at.is_null())
         .when_some(only, |query, customer_id| {
             query.filter(Sale::customer_id.eq(customer_id))
         })
         .select(["sales.customer_id"])
-        .add_select([Sale::total.sum().alias("debt")])
+        .add_select([Sale::total.sum().alias("total")])
         .group_by([Sale::customer_id])
         .get()
         .await?;
+    let paid: Vec<CustomerTotal> = db::table("debt_payments")
+        .filter(DebtPayment::cancelled_at.is_null())
+        .when_some(only, |query, customer_id| {
+            query.filter(DebtPayment::customer_id.eq(customer_id))
+        })
+        .select(["debt_payments.customer_id"])
+        .add_select([DebtPayment::amount.sum().alias("total")])
+        .group_by([DebtPayment::customer_id])
+        .get()
+        .await?;
 
-    Ok(rows.into_iter().map(|row| (row.customer_id, row.debt)).collect())
+    let mut debts: HashMap<u64, i64> = bon.into_iter().map(|row| (row.customer_id, row.total)).collect();
+    for row in paid {
+        *debts.entry(row.customer_id).or_default() -= row.total;
+    }
+
+    Ok(debts)
 }
 
 pub struct CustomerPolicy;

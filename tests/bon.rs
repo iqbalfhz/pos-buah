@@ -1,8 +1,10 @@
-use app::models::{Customer, PaymentMethod, Product, Sale, Shift, User};
-use laravel::model::create;
+use app::actions;
+use app::models::{Customer, DebtPayment, PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
+use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::{ZonedDateTime, civil};
 
 #[laravel::test]
 async fn a_bon_sale_adds_to_what_the_customer_owes(app: Application) -> laravel::Result<()> {
@@ -99,11 +101,7 @@ async fn voiding_a_bon_sale_takes_it_off_the_debt(app: Application) -> laravel::
     let sale = Sale::query().first_or_fail().await?;
     assert_eq!(siti.debt().await?, 20_000);
 
-    app.post(format!("/sales/{}/voids", sale.id))
-        .acting_as(&kasir)
-        .json(json!({ "reason": "Salah pilih pelanggan" }))
-        .await
-        .assert_redirect();
+    void(&app, &kasir, &sale).await.assert_redirect();
 
     assert_eq!(siti.debt().await?, 0);
     bon(&app, &kasir, &siti, &jeruk, 1_000).await.assert_redirect();
@@ -158,10 +156,300 @@ async fn bon_counts_as_sales_but_not_as_money_in(app: Application) -> laravel::R
         .equals("total.sales", 30_000)
         .equals(
             "payments",
-            json!({ "cash": 0, "qris": 10_000, "transfer": 0, "bon": 20_000 }),
+            json!({ "cash": 0, "qris": 10_000, "transfer": 0, "bon": 20_000, "bon_paid": 0 }),
         );
 
     Ok(())
+}
+
+#[laravel::test]
+async fn customers_pay_off_their_debt_bit_by_bit(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = create!(Customer::factory() { name: "Bu Siti" }).await?;
+    bon(&app, &kasir, &siti, &jeruk, 3_000).await;
+
+    let response = pay(&app, &kasir, &siti, 25_000, "cash").await;
+    let first = DebtPayment::query().latest(DebtPayment::id).first_or_fail().await?;
+    response.assert_redirect_to(format!("/debt-payments/{}", first.id));
+    assert_eq!((first.amount, first.customer_debt), (25_000, 35_000));
+    assert_eq!(siti.debt().await?, 35_000);
+    app.get(format!("/debt-payments/{}", first.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .component("DebtPayments/Show")
+        .equals("customer", "Bu Siti")
+        .equals("payment.payment_method", "cash")
+        .equals("payment.customer_debt", 35_000)
+        .equals("can_cancel", true);
+
+    // A customer who may no longer bon still pays off what they owe.
+    let mut siti = siti;
+    update!(siti { is_active: false }).await?;
+    pay(&app, &kasir, &siti, 35_000, "transfer").await.assert_redirect();
+    assert_eq!(siti.debt().await?, 0);
+
+    app.get(format!("/customers/{}", siti.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .component("Customers/Show")
+        .equals("debt", 0)
+        .has_count("payments", 2)
+        .equals("payments.0.amount", 35_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_payment_is_cash_qris_or_transfer_up_to_the_debt(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &kasir, &siti, &jeruk, 1_000).await;
+
+    pay(&app, &kasir, &siti, 20_001, "cash")
+        .await
+        .assert_invalid(&["amount"]);
+    pay(&app, &kasir, &siti, 0, "cash").await.assert_invalid(&["amount"]);
+    pay(&app, &kasir, &siti, 10_000, "bon")
+        .await
+        .assert_invalid(&["payment_method"]);
+    assert_eq!(DebtPayment::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_cash_payments_go_into_the_drawer(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &kasir, &siti, &jeruk, 3_000).await;
+    let shift = Shift::open_for(&kasir)
+        .await?
+        .expect("the cashier should have an open shift");
+
+    pay(&app, &kasir, &siti, 25_000, "cash").await;
+    pay(&app, &kasir, &siti, 10_000, "qris").await;
+    pay(&app, &kasir, &siti, 5_000, "transfer").await;
+
+    let payments = DebtPayment::query().get().await?;
+    assert!(payments.iter().all(|payment| payment.shift_id == Some(shift.id)));
+    assert_eq!(shift.expected_cash().await?, 25_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_without_a_shift_take_qris_and_transfer_but_not_cash(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &kasir, &siti, &jeruk, 1_000).await;
+
+    pay(&app, &pemilik, &siti, 5_000, "cash")
+        .await
+        .assert_invalid(&["payment_method"]);
+    pay(&app, &pemilik, &siti, 5_000, "qris").await.assert_redirect();
+
+    let payment = DebtPayment::query().first_or_fail().await?;
+    assert_eq!((payment.user_id, payment.shift_id), (pemilik.id, None));
+    assert_eq!(siti.debt().await?, 15_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn payments_are_money_in_on_the_day_they_are_paid(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &pemilik, &siti, &jeruk, 1_000).await;
+
+    app.travel_to(store_time(22, 10, 0));
+    let kasir = User::factory().on_shift().create().await?;
+    pay(&app, &pemilik, &siti, 15_000, "qris").await;
+    pay(&app, &kasir, &siti, 5_000, "cash").await;
+
+    app.get("/reports?date=2026-12-22")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.sales", 0)
+        .equals(
+            "payments",
+            json!({ "cash": 5_000, "qris": 15_000, "transfer": 0, "bon": 0, "bon_paid": 20_000 }),
+        );
+    app.get("/reports?date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.sales", 20_000)
+        .equals(
+            "payments",
+            json!({ "cash": 0, "qris": 0, "transfer": 0, "bon": 20_000, "bon_paid": 0 }),
+        );
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("payments.bon_paid", 20_000);
+
+    // Karyawan count only the money they took themselves.
+    app.get("/reports").acting_as(&kasir).await.assert_inertia().equals(
+        "payments",
+        json!({ "cash": 5_000, "qris": 0, "transfer": 0, "bon": 0, "bon_paid": 5_000 }),
+    );
+    app.get("/")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("payments.cash", 5_000)
+        .equals("payments.bon_paid", 5_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cancelling_a_payment_puts_it_back_on_the_debt(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &kasir, &siti, &jeruk, 1_000).await;
+    pay(&app, &kasir, &siti, 20_000, "cash").await;
+    let payment = DebtPayment::query().first_or_fail().await?;
+    let shift = Shift::open_for(&kasir)
+        .await?
+        .expect("the cashier should have an open shift");
+
+    let other = User::factory().on_shift().create().await?;
+    cancel(&app, &other, &payment, "Salah catat").await.assert_forbidden();
+    cancel(&app, &kasir, &payment, "  ").await.assert_invalid(&["reason"]);
+    assert_eq!(siti.debt().await?, 0);
+
+    cancel(&app, &kasir, &payment, "Uangnya belum diterima")
+        .await
+        .assert_redirect();
+
+    let payment = DebtPayment::find_or_fail(payment.id).await?;
+    assert!(payment.cancelled_at.is_some());
+    assert_eq!(payment.cancelled_by, Some(kasir.id));
+    assert_eq!(payment.cancel_reason.as_deref(), Some("Uangnya belum diterima"));
+    assert_eq!(siti.debt().await?, 20_000);
+    assert_eq!(shift.expected_cash().await?, 0);
+    app.get("/reports")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("payments.cash", 0)
+        .equals("payments.bon_paid", 0);
+    // A payment is cancelled once.
+    cancel(&app, &kasir, &payment, "Lagi").await.assert_invalid(&["reason"]);
+    app.get(format!("/debt-payments/{}", payment.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("can_cancel", false)
+        .equals("cancelling.by", kasir.name.as_str())
+        .equals("cancelling.reason", "Uangnya belum diterima");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn karyawan_cancel_payments_only_while_that_shift_is_open(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &kasir, &siti, &jeruk, 1_000).await;
+    pay(&app, &kasir, &siti, 10_000, "qris").await;
+    let payment = DebtPayment::query().first_or_fail().await?;
+
+    let mut shift = Shift::open_for(&kasir)
+        .await?
+        .expect("the cashier should have an open shift");
+    actions::shifts::close(&mut shift, None).await?;
+    actions::shifts::open(&kasir, ShiftKind::Shift2, 0).await?;
+
+    app.get(format!("/debt-payments/{}", payment.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("can_cancel", false);
+    cancel(&app, &kasir, &payment, "Salah catat").await.assert_forbidden();
+
+    cancel(&app, &pemilik, &payment, "Salah catat").await.assert_redirect();
+    assert_eq!(siti.debt().await?, 20_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_paid_bon_is_voided_only_after_its_payment_is_cancelled(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    bon(&app, &kasir, &siti, &jeruk, 1_000).await;
+    let small = Sale::query().latest(Sale::id).first_or_fail().await?;
+    bon(&app, &kasir, &siti, &jeruk, 2_000).await;
+    let big = Sale::query().latest(Sale::id).first_or_fail().await?;
+    pay(&app, &kasir, &siti, 30_000, "cash").await;
+    let payment = DebtPayment::query().first_or_fail().await?;
+
+    // Bu Siti owes Rp30.000, less than the Rp40.000 bon, so part of it was paid.
+    void(&app, &kasir, &big).await.assert_invalid(&["reason"]);
+    assert!(Sale::find_or_fail(big.id).await?.voided_at.is_none());
+    void(&app, &kasir, &small).await.assert_redirect();
+    assert_eq!(siti.debt().await?, 10_000);
+
+    cancel(&app, &kasir, &payment, "Uangnya dikembalikan").await;
+    void(&app, &kasir, &big).await.assert_redirect();
+    assert_eq!(siti.debt().await?, 0);
+
+    Ok(())
+}
+
+async fn pay(
+    app: &Application,
+    cashier: &User,
+    customer: &Customer,
+    amount: u32,
+    payment_method: &str,
+) -> TestResponse {
+    app.post("/debt-payments")
+        .acting_as(cashier)
+        .json(json!({
+            "customer_id": customer.id,
+            "amount": amount,
+            "payment_method": payment_method,
+        }))
+        .await
+}
+
+async fn cancel(app: &Application, cashier: &User, payment: &DebtPayment, reason: &str) -> TestResponse {
+    app.post(format!("/debt-payments/{}/cancellations", payment.id))
+        .acting_as(cashier)
+        .json(json!({ "reason": reason }))
+        .await
+}
+
+async fn void(app: &Application, cashier: &User, sale: &Sale) -> TestResponse {
+    app.post(format!("/sales/{}/voids", sale.id))
+        .acting_as(cashier)
+        .json(json!({ "reason": "Salah pilih pelanggan" }))
+        .await
+}
+
+fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {
+    civil::date(2026, 12, day)
+        .at(hour, minute, 0, 0)
+        .in_tz(STORE_TIMEZONE)
+        .expect("the store's timezone should exist")
 }
 
 async fn bon(app: &Application, cashier: &User, customer: &Customer, product: &Product, quantity: u32) -> TestResponse {
