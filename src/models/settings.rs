@@ -36,6 +36,13 @@ impl Settings {
     pub async fn current() -> laravel::Result<Settings> {
         Settings::query().first_or_fail().await
     }
+
+    /// Holds the row until the transaction ends, so changes that take it run one at a time: no two sales
+    /// get the same receipt number, and no two changes wait on each other's rows. Take it before any read,
+    /// because MySQL keeps showing a transaction what its first read saw.
+    pub async fn hold() -> laravel::Result<Settings> {
+        Settings::query().lock_for_update().first_or_fail().await
+    }
 }
 
 pub struct SettingsPolicy;

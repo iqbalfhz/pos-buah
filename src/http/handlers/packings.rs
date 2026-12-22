@@ -12,7 +12,8 @@ pub struct NewPacking {
     product_id: u64,
     #[validate(required, min_value(1))]
     quantity: u32,
-    #[validate(required)]
+    /// Each fruit costs a few queries, like the lines of a sale.
+    #[validate(required, max_items(20).message("Satu packing paling banyak 20 buah."))]
     fruits: Vec<PackedFruit>,
 }
 

@@ -83,6 +83,7 @@ pub async fn record(
     paid_amount: Option<u32>,
 ) -> laravel::Result<Sale> {
     db::transaction(async |_| {
+        let settings = Settings::hold().await?;
         if let Some(sale) = sale_with(uuid).await? {
             return Ok(sale);
         }
@@ -91,7 +92,6 @@ pub async fn record(
         reject_inactive(&lines)?;
         let priced = price_lines(&lines, &current_prices(&lines))?;
         reject_excess_discounts(&priced)?;
-        let settings = Settings::current().await?;
         if exceeds_discount_limit(user, &settings, &priced) {
             let limit = settings.max_discount_percent;
             invalid!(items => format!("Diskon dari karyawan paling banyak {limit}% dari belanjaan."));
@@ -123,6 +123,7 @@ pub async fn record(
 /// Sending the same sale again changes nothing.
 pub async fn record_offline(shift: &Shift, offline: &OfflineSale) -> laravel::Result<()> {
     db::transaction(async |_| {
+        let settings = Settings::hold().await?;
         let saved = sale_with(offline.uuid).await?;
         if saved.as_ref().is_some_and(|sale| sale.user_id != shift.user_id) {
             invalid!(uuid => "Transaksi ini milik kasir lain.");
@@ -138,7 +139,7 @@ pub async fn record_offline(shift: &Shift, offline: &OfflineSale) -> laravel::Re
 
         match saved {
             Some(sale) => take_offline_receipt(sale, offline, number).await,
-            None => save_offline(shift, offline, number).await,
+            None => save_offline(shift, offline, number, &settings).await,
         }
     })
     .await
@@ -160,6 +161,7 @@ pub async fn last_receipt(now: &ZonedDateTime) -> laravel::Result<LastReceipt> {
 /// Puts back the stock a sale took, at the value it left with. A sale can only be voided once.
 pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()> {
     db::transaction(async |_| {
+        Settings::hold().await?;
         let mut sale = Sale::query().lock_for_update().find_or_fail(sale.id).await?;
         if sale.voided_at.is_some() {
             invalid!(reason => "Transaksi ini sudah dibatalkan.");
@@ -187,9 +189,13 @@ async fn sale_with(uuid: Uuid) -> laravel::Result<Option<Sale>> {
     Sale::query().filter(Sale::uuid.eq(uuid)).first().await
 }
 
-async fn save_offline(shift: &Shift, offline: &OfflineSale, number: String) -> laravel::Result<()> {
+async fn save_offline(
+    shift: &Shift,
+    offline: &OfflineSale,
+    number: String,
+    settings: &Settings,
+) -> laravel::Result<()> {
     let cashier = User::find_or_fail(shift.user_id).await?;
-    let settings = Settings::current().await?;
     let lines = lock_lines(&offline.lines).await?;
     let printed = price_lines(&lines, &offline.prices)?;
     reject_excess_discounts(&printed)?;
@@ -197,7 +203,7 @@ async fn save_offline(shift: &Shift, offline: &OfflineSale, number: String) -> l
     let recalculated_total = bill_for(&current, settings.tax_percent)?.total;
     // The customer already left with the fruit, so pemilik only get to look at these.
     let needs_review = offline.total != recalculated_total
-        || exceeds_discount_limit(&cashier, &settings, &current)
+        || exceeds_discount_limit(&cashier, settings, &current)
         || !shift.covers(offline.sold_at)?;
     let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
 

@@ -126,6 +126,48 @@ async fn a_shift_never_reaches_into_the_future(app: Application) -> laravel::Res
     Ok(())
 }
 
+/// Otherwise a count sent hours later adds overtime after someone else took over the drawer.
+#[laravel::test]
+async fn a_late_count_keeps_the_time_the_server_ended_the_shift(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    app.travel_to(store_time(15, 0));
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 300_000).await?;
+    app.travel_to(store_time(21, 0));
+    actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+
+    let mut counted = offline_shift(&kasir, "shift_2", store_time(15, 0))?;
+    counted["uuid"] = json!(shift.uuid);
+    counted["closed_at"] = json!(store_time(23, 30).timestamp());
+    counted["counted_cash"] = json!(300_000);
+    app.travel_to(store_time(23, 45));
+    send(&app, &kasir, &counted).await.assert_no_content();
+
+    let shift = Shift::find_or_fail(shift.id).await?;
+    assert_eq!(shift.closed_at, Some(store_time(21, 0).timestamp()));
+    assert_eq!(shift.counted_cash, Some(300_000));
+    assert_eq!(shift.overtime_minutes()?, Some(0));
+
+    Ok(())
+}
+
+/// A PC clock set back while the shift ran can't close it before it opened.
+#[laravel::test]
+async fn a_shift_never_closes_before_it_opened(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+    app.travel_to(store_time(22, 0));
+    let mut shift = offline_shift(&kasir, "shift_2", store_time(21, 0))?;
+    shift["closed_at"] = json!(store_time(20, 0).timestamp());
+    shift["counted_cash"] = json!(300_000);
+
+    send(&app, &kasir, &shift).await.assert_no_content();
+
+    let shift = latest_shift_of(&kasir).await?;
+    assert_eq!(shift.closed_at, Some(store_time(21, 0).timestamp()));
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn offline_shifts_follow_the_same_rules(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().create().await?;

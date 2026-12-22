@@ -30,7 +30,8 @@ pub struct NewSale {
     #[validate(required)]
     payment_method: PaymentMethod,
     paid_amount: Option<u32>,
-    #[validate(required)]
+    /// Each line costs a few queries, so a made-up list of thousands can't hold up the store.
+    #[validate(required, max_items(100).message("Satu transaksi paling banyak 100 baris."))]
     items: Vec<NewSaleItem>,
 }
 

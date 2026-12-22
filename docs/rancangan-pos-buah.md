@@ -369,6 +369,12 @@ Aturan Profil:
 - Karyawan yang mengganti PIN sendiri membuat pemilik tidak lagi tahu PIN itu. Kalau karyawan lupa, pemilik tetap bisa memasang PIN baru di halaman Karyawan.
 - Setelah PIN diganti, ketik PIN baru sekali di halaman Kasir saat online supaya login offline tetap bisa dipakai.
 
+Diputuskan 22 Desember 2026, dari audit keamanan dan bug:
+- Transaksi online dan offline, pembatalan, packing, simpan harga, dan buka shift diproses server satu per satu. Transaksi yang masuk bersamaan tidak lagi gagal, dan nomor struknya tidak pernah ganda.
+- Satu transaksi paling banyak 100 baris, dan satu packing paling banyak 20 buah, supaya kiriman buatan yang sangat panjang tidak bisa memperlambat server.
+- Hitungan laci offline yang datang terlambat tidak menggeser jam tutup shift melewati saat server mengakhirinya, jadi tidak menambah lembur. Jam tutup juga tidak pernah lebih awal dari jam buka.
+- Angka yang terlalu besar untuk disimpan menghentikan permintaan, bukan tersimpan sebagai angka yang salah.
+
 ## 8. Risiko
 
 - Laravel Rust masih beta, jadi update bisa merusak kode lama. Pakai data contoh dulu sampai stabil.

@@ -30,7 +30,8 @@ pub struct NewOfflineSale {
     tax_percent: Option<u32>,
     #[validate(required)]
     total: u32,
-    #[validate(required)]
+    /// The same limit as an online sale.
+    #[validate(required, max_items(100).message("Satu transaksi paling banyak 100 baris."))]
     items: Vec<NewOfflineSaleItem>,
 }
 

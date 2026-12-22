@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
 
-use crate::models::{Shift, ShiftKind, User};
+use crate::models::{Settings, Shift, ShiftKind, User};
 
 /// A shift as the cashier PC knows it, after opening or closing it while the connection was down.
 pub struct OfflineShift {
@@ -22,6 +22,7 @@ pub struct OfflineClosing {
 
 pub async fn open(user: &User, kind: ShiftKind, opening_cash: u32) -> laravel::Result<Shift> {
     db::transaction(async |_| {
+        Settings::hold().await?;
         // The store has one drawer, so a shift someone left open ends uncounted.
         let left_open = Shift::query().filter(Shift::closed_at.is_null());
         update!(left_open {
@@ -55,6 +56,7 @@ pub async fn close(shift: &mut Shift, counted_cash: Option<u32>) -> laravel::Res
 /// Brings the server up to date with the cashier PC. Sending the same shift again changes nothing.
 pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::Result<()> {
     db::transaction(async |_| {
+        Settings::hold().await?;
         let saved = Shift::query()
             .filter(Shift::uuid.eq(offline.uuid))
             .lock_for_update()
@@ -70,7 +72,7 @@ pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::
             && shift.counted_cash.is_none()
         {
             update!(shift {
-                closed_at: closing.closed_at,
+                closed_at: closing_time(&shift, closing.closed_at),
                 counted_cash: closing.counted_cash,
                 is_offline: true,
             })
@@ -80,6 +82,14 @@ pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::
         Ok(())
     })
     .await
+}
+
+/// The PC's closing time, kept between the opening and the moment the server ended the shift, so a count
+/// that arrives late can't add overtime after someone else took over the drawer.
+fn closing_time(shift: &Shift, closed_at: Timestamp) -> Timestamp {
+    let closed_at = shift.closed_at.map_or(closed_at, |ended| ended.min(closed_at));
+
+    closed_at.max(shift.opened_at)
 }
 
 /// Takes the shift's place among the others by its opening time, since it may arrive hours later.

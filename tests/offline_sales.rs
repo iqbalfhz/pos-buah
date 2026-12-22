@@ -7,6 +7,8 @@ use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 use serde_json::Value;
 
+const MAX_SALE_LINES: usize = 100;
+
 #[laravel::test]
 async fn an_offline_sale_is_saved_as_printed(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(10, 0));
@@ -263,6 +265,20 @@ async fn a_sale_must_come_from_the_cashier_of_its_shift(app: Application) -> lar
 
     assert_eq!(Sale::query().count().await?, 0);
     assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 10_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_offline_sale_holds_at_most_100_lines(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+    sale["items"] = json!(vec![sale["items"][0].clone(); MAX_SALE_LINES + 1]);
+
+    send(&app, &kasir, &sale).await.assert_invalid(&["items"]);
+
+    assert_eq!(Sale::query().count().await?, 0);
 
     Ok(())
 }

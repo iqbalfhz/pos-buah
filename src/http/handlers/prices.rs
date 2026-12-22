@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::models::{Product, ProductPolicy, SellBy, User};
+use crate::models::{Product, ProductPolicy, SellBy, Settings, User};
 
 #[laravel::input]
 #[validate(authorize(ProductPolicy::manage))]
@@ -41,7 +41,11 @@ pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
 }
 
 pub async fn update(Valid(input): Valid<NewPrices>) -> laravel::Result<Redirect> {
-    db::transaction(async |_| save(&input.products).await).await?;
+    db::transaction(async |_| {
+        Settings::hold().await?;
+        save(&input.products).await
+    })
+    .await?;
 
     Ok(redirect!(edit).with("status", "Harga disimpan."))
 }

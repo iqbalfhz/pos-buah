@@ -10,6 +10,8 @@ use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 use serde_json::Value;
 
+const MAX_SALE_LINES: usize = 100;
+
 #[test]
 fn totals_round_to_the_nearest_500_with_halves_going_down() {
     assert_eq!(round_total(24_375), 24_500);
@@ -214,6 +216,12 @@ async fn a_failed_sale_saves_nothing(app: Application) -> laravel::Result<()> {
     app.post("/sales")
         .acting_as(&kasir)
         .json(qris(&[]))
+        .await
+        .assert_invalid(&["items"]);
+
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(qris(&vec![(&jeruk, 1_000); MAX_SALE_LINES + 1]))
         .await
         .assert_invalid(&["items"]);
 

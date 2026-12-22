@@ -3,6 +3,8 @@ use app::models::{MovementKind, Product, StockMovement, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
+const MAX_PACKED_FRUITS: usize = 20;
+
 #[laravel::test]
 async fn karyawan_see_active_products_without_their_cost(app: Application) -> laravel::Result<()> {
     let karyawan = User::factory().on_shift().create().await?;
@@ -232,6 +234,28 @@ async fn packing_needs_a_paket_and_weighed_fruit(app: Application) -> laravel::R
         .assert_invalid(&["fruits.1.product_id"]);
 
     assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 0);
+    assert!(movements_of(&jeruk).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn packing_takes_at_most_20_fruits(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let fruit = json!({ "product_id": jeruk.id, "grams": 100 });
+
+    app.post("/packings")
+        .acting_as(&pemilik)
+        .json(json!({
+            "product_id": parsel.id,
+            "quantity": 1,
+            "fruits": vec![fruit; MAX_PACKED_FRUITS + 1],
+        }))
+        .await
+        .assert_invalid(&["fruits"]);
+
     assert!(movements_of(&jeruk).await?.is_empty());
 
     Ok(())

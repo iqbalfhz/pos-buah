@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::validation::invalid;
 
-use crate::models::{MovementKind, Product, SellBy, StockMovement, User};
+use crate::models::{MovementKind, Product, SellBy, Settings, StockMovement, User};
 
 const COST_TOO_LARGE: &str = "Modal per satuan jadi terlalu besar. Periksa lagi angkanya.";
 
@@ -67,6 +67,7 @@ pub async fn discard(user: &User, product_id: u64, quantity: u32, reason: &str) 
 /// cost per kg stays the same.
 pub async fn pack(user: &User, paket_id: u64, count: u32, fruits: &[FruitPortion]) -> laravel::Result<()> {
     db::transaction(async |_| {
+        Settings::hold().await?;
         let mut paket = lock(paket_id).await?;
         if paket.sell_by != SellBy::Paket {
             invalid!(product_id => "Pilih produk paket.");
