@@ -176,6 +176,98 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
     Ok(earnings)
 }
 
+/// One store day's earnings, also for a day that sold nothing.
+#[derive(Serialize)]
+pub struct DayEarnings {
+    date: Date,
+    #[serde(flatten)]
+    earnings: Earnings,
+}
+
+impl DayEarnings {
+    pub async fn every_day(days: StoreDays) -> laravel::Result<Vec<DayEarnings>> {
+        let sales = ValidSale::during(days, None).await?;
+        let mut earnings = earnings_by_day(days, &sales).await?;
+        let mut every_day = Vec::new();
+        let mut date = days.first;
+
+        while date <= days.last {
+            every_day.push(DayEarnings {
+                date,
+                earnings: earnings.remove(&date).unwrap_or_default(),
+            });
+            date = date.tomorrow()?;
+        }
+
+        Ok(every_day)
+    }
+}
+
+/// A product by how much it sold, counting the money after discounts.
+#[derive(Serialize)]
+pub struct BestSeller {
+    product_id: u64,
+    product_name: String,
+    sell_by: SellBy,
+    quantity: u64,
+    sales: u64,
+}
+
+impl BestSeller {
+    pub async fn during(days: StoreDays, limit: usize) -> laravel::Result<Vec<BestSeller>> {
+        let valid_sales = Sale::query()
+            .filter(Sale::voided_at.is_null())
+            .filter(days.include(Sale::created_at)?)
+            .select_column(Sale::id);
+        let items = SaleItem::query()
+            .filter(SaleItem::sale_id.is_in(valid_sales))
+            .get()
+            .await?;
+        let mut by_product: HashMap<u64, BestSeller> = HashMap::new();
+
+        for item in items {
+            let seller = by_product.entry(item.product_id).or_insert_with(|| BestSeller {
+                product_id: item.product_id,
+                product_name: item.product_name.clone(),
+                sell_by: item.sell_by,
+                quantity: 0,
+                sales: 0,
+            });
+            seller.quantity += u64::from(item.quantity);
+            seller.sales += u64::from(item.subtotal);
+        }
+
+        let mut best: Vec<BestSeller> = by_product.into_values().collect();
+        best.sort_by(|first, second| {
+            second
+                .sales
+                .cmp(&first.sales)
+                .then_with(|| first.product_name.cmp(&second.product_name))
+        });
+        best.truncate(limit);
+
+        Ok(best)
+    }
+}
+
+pub async fn negative_stock() -> laravel::Result<Vec<Product>> {
+    Product::query()
+        .filter(Product::stock.lt(0))
+        .order_by(Product::name)
+        .get()
+        .await
+}
+
+/// Offline sales whose numbers didn't match the server's, until pemilik check them, whatever their date.
+pub async fn sales_to_review() -> laravel::Result<Vec<Sale>> {
+    Sale::query()
+        .filter(Sale::needs_review.eq(true))
+        .filter(Sale::voided_at.is_null())
+        .order_by(Sale::id)
+        .get()
+        .await
+}
+
 /// Discounts on sales that weren't voided, which those sales already left out of their totals.
 pub async fn discounts(days: StoreDays) -> laravel::Result<i64> {
     let total: Option<i64> = db::table("sale_items")
@@ -248,6 +340,24 @@ impl ShiftSummary {
             .await?;
 
         ShiftSummary::of(shifts).await
+    }
+
+    /// Shifts opened on these days that ended without anyone counting the drawer.
+    pub async fn uncounted_during(days: StoreDays) -> laravel::Result<Vec<ShiftSummary>> {
+        let mut uncounted = Vec::new();
+
+        for shift in Shift::query()
+            .filter(days.include(Shift::opened_at)?)
+            .order_by(Shift::opened_at)
+            .get()
+            .await?
+        {
+            if shift.is_uncounted()? {
+                uncounted.push(shift);
+            }
+        }
+
+        ShiftSummary::of(uncounted).await
     }
 
     pub async fn of(shifts: Vec<Shift>) -> laravel::Result<Vec<ShiftSummary>> {

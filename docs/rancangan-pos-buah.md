@@ -349,6 +349,17 @@ Diputuskan 21 Desember 2026, untuk keamanan dan backup (langkah 11, selesai). Ri
 - Browser tidak menyimpan halaman yang sudah dibuka, dan hanya menjalankan file dari server ini.
 - Jam shift dan transaksi offline tidak bisa melewati jam server.
 
+Diputuskan 22 Desember 2026, untuk desain ulang tampilan, dikerjakan dalam tiga bagian:
+- A. Kerangka, Beranda, dan Login (selesai). Sidebar hijau pinus dengan menu Jualan, Stok, dan Toko, tombol Buka kasir di atasnya, dan akun di bawahnya. Di HP, sidebar menjadi menu geser.
+- B. Halaman Profil. Setiap akun boleh mengganti nama, password, dan PIN sendiri.
+- C. Semua halaman lain dirapikan mengikuti gaya baru.
+
+Aturan Beranda:
+- Pemilik melihat penjualan, transaksi, dan laba hari ini dibanding kemarin, uang masuk per metode bayar, grafik penjualan dan laba 7 hari terakhir (bisa dilihat sebagai tabel), daftar perlu dicek, lima produk terlaris hari ini, dan stok tiap produk aktif.
+- Daftar perlu dicek berisi stok minus, transaksi offline yang perlu dicek, dan shift 7 hari terakhir yang ditutup tanpa hitung laci.
+- Karyawan melihat shift-nya, penjualannya sendiri hari ini tanpa modal dan laba, dan lima transaksi terakhirnya.
+- Halaman login menampilkan nama toko, alamat, dan telepon dari Pengaturan.
+
 ## 8. Risiko
 
 - Laravel Rust masih beta, jadi update bisa merusak kode lama. Pakai data contoh dulu sampai stabil.

@@ -20,6 +20,12 @@
     --color-ink: #23201a;
     --color-pine: #2f5641;
     --color-brick: #a4442c;
+    --color-pine-deep: #1c3528;
+    --color-mint: #a8d5b9;
+
+    /* Chart series, checked for colour blindness against the paper surface. */
+    --color-chart-sales: #2e7a4f;
+    --color-chart-profit: #c9861a;
 }
 
 /* Receipt printers set their own paper size; the page itself adds no margin. */

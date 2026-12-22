@@ -188,6 +188,19 @@ export type Earnings = {
     profit: number;
 };
 
+export type DayEarnings = Earnings & {
+    date: string;
+};
+
+/** A product by how much it sold, counting the money after discounts. */
+export type BestSeller = {
+    product_id: number;
+    product_name: string;
+    sell_by: SellBy;
+    quantity: number;
+    sales: number;
+};
+
 export type StockNote = {
     id: number;
     kind: 'masuk' | 'terbuang' | 'packing';

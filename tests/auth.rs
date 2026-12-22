@@ -1,10 +1,26 @@
-use app::models::{Role, User};
-use laravel::model::create;
+use app::models::{Role, Settings, User};
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn guests_see_the_login_page(app: Application) {
-    app.get("/login").await.assert_inertia().component("auth/Login");
+async fn guests_see_where_the_store_is_on_the_login_page(app: Application) -> laravel::Result<()> {
+    let mut settings = Settings::current().await?;
+    update!(settings {
+        address: "Jl. Pasar Minggu No. 8",
+        phone: "0812-0000-0000",
+        tax_percent: 11_u32,
+    })
+    .await?;
+
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .component("auth/Login")
+        .equals("store.address", "Jl. Pasar Minggu No. 8")
+        .equals("store.phone", "0812-0000-0000")
+        .missing("store.tax_percent");
+
+    Ok(())
 }
 
 #[laravel::test]

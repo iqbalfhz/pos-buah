@@ -149,7 +149,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
     }
 
     return (
-        <div className="grid items-start gap-10 lg:grid-cols-[1fr_28rem]">
+        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-10">
             <section>
                 <h1 className="font-serif text-4xl">Kasir</h1>
                 <input
@@ -167,7 +167,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
                 {matches.length === 0 ? (
                     <p className="mt-6 text-ink/60">Tidak ada produk aktif bernama "{search.trim()}".</p>
                 ) : (
-                    <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
                         {matches.map((product) => (
                             <li key={product.id}>
                                 <button
@@ -189,7 +189,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, onSoldOffline }
             <Form
                 action="/sales"
                 method="post"
-                className="rounded-lg bg-white/60 p-6 ring-1 ring-ink/10 lg:sticky lg:top-6"
+                className="rounded-lg bg-white/60 p-6 ring-1 ring-ink/10 lg:sticky lg:top-24"
                 invalidateCacheTags={CASHIER_SCREEN}
                 onBefore={() => {
                     if (isKeptHere) {

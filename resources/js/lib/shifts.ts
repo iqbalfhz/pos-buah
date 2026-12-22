@@ -17,8 +17,21 @@ export const SHIFT_LABELS: Record<ShiftKind, string> = {
     shift_2: 'Shift 2',
 };
 
+const storeClockFormat = new Intl.DateTimeFormat('id-ID', { timeStyle: 'short', timeZone: STORE_TIME_ZONE });
+const storeDateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: STORE_TIME_ZONE });
+
 export function formatStoreTime(timestamp: string): string {
     return storeTimeFormat.format(new Date(timestamp));
+}
+
+/** Like "14.02". */
+export function formatStoreClock(timestamp: string): string {
+    return storeClockFormat.format(new Date(timestamp));
+}
+
+/** Like "Selasa, 22 Desember 2026". */
+export function formatStoreDate(time: number): string {
+    return storeDateFormat.format(time);
 }
 
 /** The current time in ms, for rules that depend on the clock while a page stays open. */
