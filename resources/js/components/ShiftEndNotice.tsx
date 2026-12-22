@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import Notice from '@/components/Notice';
 import type { CurrentShift } from '@/types';
 
 const REMINDER_BEFORE_END_MS = 15 * 60_000;
@@ -18,8 +19,8 @@ export default function ShiftEndNotice({ shift, now, children }: Props) {
     }
 
     return (
-        <p className="mb-6 rounded-md bg-brick/10 px-4 py-3 text-sm text-brick">
+        <Notice tone="danger" className="mb-6">
             Shift 1 berakhir jam 15.00 dan akun akan keluar otomatis. {children}
-        </p>
+        </Notice>
     );
 }

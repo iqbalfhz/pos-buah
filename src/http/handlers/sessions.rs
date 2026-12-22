@@ -2,13 +2,15 @@ use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
-use laravel::rate_limit::Limit;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 
-use crate::http::handlers::dashboard;
+use crate::http::handlers::{TOO_MANY_ATTEMPTS, dashboard};
 use crate::models::{Settings, User};
 
 const LOGIN_ATTEMPTS_PER_MINUTE: u32 = 5;
+const WRONG_LOGIN: &str = "Username atau password salah.";
 
 #[laravel::input]
 #[validate(anyone)]
@@ -37,10 +39,26 @@ pub async fn create() -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(auth: Auth<User>, form: Valid<Login>) -> laravel::Result<Redirect> {
-    auth.attempt(&form.username, &form.password)
-        .throttle(Limit::per_minute(LOGIN_ATTEMPTS_PER_MINUTE))
-        .await?;
+/// Does what `auth.attempt(..).throttle(..)` does, with the messages in Indonesian.
+pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
+    // Counted before the password check, so guesses sent at once can't slip past the limit.
+    let key = format!(
+        "login:{}|{}",
+        login.username.trim().ascii().to_lowercase(),
+        login.request().ip()
+    );
+    if rate_limit::attempt(&key, Limit::per_minute(LOGIN_ATTEMPTS_PER_MINUTE))
+        .await?
+        .is_err()
+    {
+        invalid!(username => TOO_MANY_ATTEMPTS);
+    }
+
+    let Some(user) = auth.validate(&login.username, &login.password).await? else {
+        invalid!(username => WRONG_LOGIN);
+    };
+    auth.login(&user).await?;
+    rate_limit::clear(&key).await?;
 
     Ok(Redirect::intended(dashboard::show, ()))
 }

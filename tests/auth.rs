@@ -1,6 +1,10 @@
 use app::models::{Role, Settings, User};
 use laravel::model::{create, update};
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+
+const LOGIN_ATTEMPTS_PER_MINUTE: usize = 5;
+const WRONG_LOGIN: &str = "Username atau password salah.";
 
 #[laravel::test]
 async fn guests_see_where_the_store_is_on_the_login_page(app: Application) -> laravel::Result<()> {
@@ -59,6 +63,48 @@ async fn a_wrong_password_is_rejected(app: Application) -> laravel::Result<()> {
         .await
         .assert_redirect_back_with_errors(&["username"])
         .assert_guest();
+    log_in(&app, "salah")
+        .await
+        .assert_invalid_messages(&[("username", WRONG_LOGIN)]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guessing_a_password_is_limited(app: Application) -> laravel::Result<()> {
+    create!(User::factory() {
+        username: "rina",
+        password: "rahasia123",
+    })
+    .await?;
+
+    for _ in 0..LOGIN_ATTEMPTS_PER_MINUTE {
+        log_in(&app, "salah")
+            .await
+            .assert_invalid_messages(&[("username", WRONG_LOGIN)]);
+    }
+    log_in(&app, "rahasia123")
+        .await
+        .assert_invalid_messages(&[("username", "Terlalu banyak percobaan. Coba lagi satu menit lagi.")])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn logging_in_forgets_the_wrong_guesses(app: Application) -> laravel::Result<()> {
+    create!(User::factory() {
+        username: "rina",
+        password: "rahasia123",
+    })
+    .await?;
+
+    for _ in 0..2 {
+        for _ in 1..LOGIN_ATTEMPTS_PER_MINUTE {
+            log_in(&app, "salah").await.assert_invalid(&["username"]);
+        }
+        log_in(&app, "rahasia123").await.assert_redirect_to("/");
+    }
 
     Ok(())
 }
@@ -93,6 +139,12 @@ async fn users_can_log_out(app: Application) -> laravel::Result<()> {
         .assert_guest();
 
     Ok(())
+}
+
+async fn log_in(app: &Application, password: &str) -> TestResponse {
+    app.post("/login")
+        .json(json!({ "username": "rina", "password": password }))
+        .await
 }
 
 #[laravel::test]

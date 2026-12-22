@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import Field from '@/components/Field';
 import FormSection from '@/components/FormSection';
+import PageHeader from '@/components/PageHeader';
 import RadioPills from '@/components/RadioPills';
 import SubmitButton from '@/components/SubmitButton';
 import TextArea from '@/components/TextArea';
@@ -19,9 +20,9 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
 
     return (
         <AppLayout title="Pengaturan">
-            <h1 className="font-serif text-4xl">Pengaturan</h1>
+            <PageHeader title="Pengaturan" description="Data toko, struk, pajak, dan batas diskon karyawan." />
 
-            <Form action="/settings" method="put" className="mt-8 flex max-w-md flex-col gap-12">
+            <Form action="/settings" method="put" className="flex max-w-md flex-col gap-12">
                 {({ errors, processing }) => (
                     <>
                         <FormSection

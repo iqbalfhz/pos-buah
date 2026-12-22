@@ -1,8 +1,13 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import DateFilter from '@/components/DateFilter';
 import Field from '@/components/Field';
 import LedgerRow from '@/components/LedgerRow';
+import Notice from '@/components/Notice';
+import PageHeader from '@/components/PageHeader';
+import Panel from '@/components/Panel';
+import Section from '@/components/Section';
 import ShiftTable from '@/components/ShiftTable';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
@@ -27,49 +32,49 @@ export default function UsersPayrollsCreate(props: Props) {
     const { errors } = usePage().props;
 
     return (
-        <AppLayout title={`Gaji ${account.name}`}>
-            <h1 className="font-serif text-4xl">Gaji {account.name}</h1>
-            <Form
-                key={last_day}
-                action={`/users/${account.id}/payrolls/create`}
-                method="get"
-                className="mt-6 flex items-end gap-3"
-            >
-                {({ processing }) => (
-                    <>
-                        <Field
-                            label="Dihitung sampai tanggal"
-                            name="last_day"
-                            type="date"
-                            defaultValue={last_day}
-                            required
-                        />
-                        <SubmitButton processing={processing} busyLabel="Menghitung...">
-                            Hitung
-                        </SubmitButton>
-                    </>
-                )}
-            </Form>
+        <AppLayout title={`Gaji ${account.name}`} wide>
+            <PageHeader
+                title={`Gaji ${account.name}`}
+                description="Semua shift yang belum dibayar sampai tanggal yang dipilih."
+                back={{ href: '/payrolls', label: 'Gaji' }}
+                actions={
+                    <DateFilter
+                        action={`/users/${account.id}/payrolls/create`}
+                        label="Dihitung sampai tanggal"
+                        name="last_day"
+                        value={last_day}
+                        button="Hitung"
+                        busyLabel="Menghitung..."
+                    />
+                }
+            />
 
             {/* Up here, because the form is gone when someone else just paid these shifts. */}
-            {errors.total && <p className="mt-8 border-l-2 border-brick pl-4 text-sm text-brick">{errors.total}</p>}
+            {errors.total && (
+                <Notice tone="danger" className="mb-6">
+                    {errors.total}
+                </Notice>
+            )}
             {shift_wage === 0 && (
-                <p className="mt-8 border-l-2 border-brick pl-4 text-sm text-brick">
+                <Notice tone="danger" className="mb-6">
                     Upah per shift belum diisi.{' '}
                     <Link href={`/users/${account.id}/edit`} className="font-medium underline">
                         Isi di akunnya
                     </Link>
-                </p>
+                </Notice>
             )}
             {shift_wage > 0 && shifts.length > 0 && <Payment {...props} />}
 
-            <h2 className="mt-12 font-serif text-2xl">Shift yang belum dibayar</h2>
-            {shifts.length > shift_count && (
-                <p className="mt-2 text-sm text-ink/60">
-                    Ada shift yang ditutup lalu dibuka lagi di hari yang sama. Itu dihitung satu shift.
-                </p>
-            )}
-            <ShiftTable shifts={shifts} />
+            <Section
+                title="Shift yang belum dibayar"
+                description={
+                    shifts.length > shift_count
+                        ? 'Ada shift yang ditutup lalu dibuka lagi di hari yang sama. Itu dihitung satu shift.'
+                        : undefined
+                }
+            >
+                <ShiftTable shifts={shifts} />
+            </Section>
         </AppLayout>
     );
 }
@@ -85,7 +90,7 @@ function Payment(props: Props) {
         <Form
             action={`/users/${account.id}/payrolls`}
             method="post"
-            className="mt-10 grid items-start gap-x-16 gap-y-10 sm:grid-cols-2"
+            className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,28rem)_minmax(0,24rem)]"
         >
             {({ errors, processing }) => (
                 <>
@@ -124,8 +129,8 @@ function Payment(props: Props) {
                         />
                     </div>
 
-                    <div>
-                        <dl className="text-sm tabular-nums">
+                    <Panel title="Rincian">
+                        <dl className="mt-4 text-sm tabular-nums">
                             <LedgerRow label={describeShiftPay(props)}>{formatRupiah(shiftPay)}</LedgerRow>
                             {overtime_minutes > 0 && (
                                 <LedgerRow label={describeOvertimePay(props)}>
@@ -154,7 +159,7 @@ function Payment(props: Props) {
                             Setelah ini angkanya tidak bisa diubah. Kalau ada yang keliru, perbaiki lewat bonus atau
                             potongan di gaji berikutnya.
                         </p>
-                    </div>
+                    </Panel>
                 </>
             )}
         </Form>

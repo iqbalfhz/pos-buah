@@ -1,57 +1,71 @@
 import { Link } from '@inertiajs/react';
+import { UserPlus } from 'lucide-react';
 
+import Badge from '@/components/Badge';
+import ButtonLink from '@/components/ButtonLink';
+import DataTable from '@/components/DataTable';
+import PageHeader from '@/components/PageHeader';
 import AppLayout from '@/layouts/AppLayout';
+import { initials } from '@/lib/dashboard';
 import { ROLE_LABELS } from '@/lib/users';
 import type { Account } from '@/types';
 
 export default function UsersIndex({ accounts }: { accounts: Account[] }) {
     return (
         <AppLayout title="Karyawan">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-                <h1 className="font-serif text-4xl">Karyawan</h1>
-                <Link
-                    href="/users/create"
-                    className="rounded-full bg-pine px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-pine/90"
-                >
-                    Tambah karyawan
-                </Link>
-            </div>
+            <PageHeader
+                title="Karyawan"
+                description="Akun yang bisa masuk ke kasir. Akun tidak dihapus, cukup dinonaktifkan."
+                actions={
+                    <ButtonLink href="/users/create" icon={UserPlus}>
+                        Tambah karyawan
+                    </ButtonLink>
+                }
+            />
 
-            <div className="mt-8 overflow-x-auto">
-                <table className="w-full text-left text-sm whitespace-nowrap">
-                    <thead className="border-b border-ink/15 text-ink/60">
-                        <tr>
-                            <th className="py-2 pr-4 font-medium">Nama</th>
-                            <th className="py-2 pr-4 font-medium">Username</th>
-                            <th className="py-2 pr-4 font-medium">Peran</th>
-                            <th className="py-2 font-medium">PIN offline</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {accounts.map((account) => (
-                            <AccountRow key={account.id} account={account} />
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+            <DataTable>
+                <thead>
+                    <tr>
+                        <th>Nama</th>
+                        <th>Peran</th>
+                        <th>PIN offline</th>
+                        <th />
+                    </tr>
+                </thead>
+                <tbody>
+                    {accounts.map((account) => (
+                        <AccountRow key={account.id} account={account} />
+                    ))}
+                </tbody>
+            </DataTable>
         </AppLayout>
     );
 }
 
 function AccountRow({ account }: { account: Account }) {
     return (
-        <tr className={`border-b border-ink/10 ${account.is_active ? '' : 'text-ink/45'}`}>
-            <td className="py-3 pr-4">
-                <Link href={`/users/${account.id}/edit`} className="font-medium text-pine hover:underline">
-                    {account.name}
-                </Link>
-                {!account.is_active && (
-                    <span className="ml-2 rounded-full bg-ink/[0.08] px-2 py-0.5 text-xs">Nonaktif</span>
-                )}
+        <tr className={account.is_active ? '' : 'text-ink/45'}>
+            <td>
+                <span className="flex items-center gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-pine/10 text-xs font-semibold text-pine">
+                        {initials(account.name)}
+                    </span>
+                    <span>
+                        <span className="flex items-center gap-2 font-medium">
+                            {account.name}
+                            {!account.is_active && <Badge>Nonaktif</Badge>}
+                        </span>
+                        <span className="block text-ink/55">@{account.username}</span>
+                    </span>
+                </span>
             </td>
-            <td className="py-3 pr-4">{account.username}</td>
-            <td className="py-3 pr-4">{ROLE_LABELS[account.role]}</td>
-            <td className="py-3">{account.has_pin ? 'Sudah diatur' : 'Belum diatur'}</td>
+            <td>{ROLE_LABELS[account.role]}</td>
+            <td>{account.has_pin ? 'Sudah diatur' : <span className="text-ink/55">Belum diatur</span>}</td>
+            <td className="text-right">
+                <Link href={`/users/${account.id}/edit`} className="font-medium text-pine hover:underline">
+                    Ubah
+                </Link>
+            </td>
         </tr>
     );
 }

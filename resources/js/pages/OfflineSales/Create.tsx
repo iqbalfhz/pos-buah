@@ -1,7 +1,9 @@
 import { Head, usePage } from '@inertiajs/react';
+import { LogOut, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import Cashier from '@/components/Cashier';
+import Notice from '@/components/Notice';
 import { CloseShiftForm, OpenShiftForm } from '@/components/OfflineShiftForms';
 import OfflineStatus from '@/components/OfflineStatus';
 import PinLogin from '@/components/PinLogin';
@@ -48,20 +50,24 @@ export default function OfflineSalesCreate() {
             <Head title="Kasir offline" />
 
             <div className="min-h-screen bg-paper text-ink print:bg-white">
-                <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink/10 px-6 py-4 text-sm print:hidden">
+                <header className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-pine-deep px-4 py-3 text-sm text-paper sm:px-6 print:hidden">
                     <span className="font-serif text-xl">{name}</span>
+                    <span className="flex items-center gap-1.5 rounded-full bg-paper/10 px-3 py-1 text-xs font-medium text-paper/80">
+                        <WifiOff size={14} aria-hidden />
+                        Kasir offline
+                    </span>
                     {login && (
                         <>
-                            <span className="ml-auto text-ink/70">{login.name}</span>
+                            <span className="ml-auto text-paper/70">{login.name}</span>
                             {shift && (
                                 <>
-                                    <span className="rounded-full bg-pine/10 px-3 py-1 font-medium text-pine">
+                                    <span className="rounded-full bg-mint/20 px-3 py-1 font-medium text-mint">
                                         {SHIFT_LABELS[shift.kind]}
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => setIsClosing(true)}
-                                        className="font-medium text-pine hover:underline"
+                                        className="rounded-full px-3 py-1.5 font-medium text-paper/80 transition-colors hover:bg-paper/10 hover:text-paper"
                                     >
                                         Tutup shift
                                     </button>
@@ -70,15 +76,17 @@ export default function OfflineSalesCreate() {
                             <button
                                 type="button"
                                 onClick={() => logOut()}
-                                className="rounded-full px-4 py-2 font-medium text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+                                aria-label="Keluar"
+                                title="Keluar"
+                                className="rounded-full p-2 text-paper/70 transition-colors hover:bg-paper/10 hover:text-paper"
                             >
-                                Keluar
+                                <LogOut size={18} aria-hidden />
                             </button>
                         </>
                     )}
                 </header>
 
-                <main className="mx-auto max-w-6xl px-6 py-10 print:p-0">
+                <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10 print:p-0">
                     <div className="print:hidden">
                         <OfflineStatus cashierId={login?.user_id} />
                         {shift && !isClosing && (
@@ -92,7 +100,11 @@ export default function OfflineSalesCreate() {
                                 </button>
                             </ShiftEndNotice>
                         )}
-                        {notice && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{notice}</p>}
+                        {notice && (
+                            <Notice tone="good" className="mb-6">
+                                {notice}
+                            </Notice>
+                        )}
                     </div>
 
                     {login === null && logins !== null && <PinLogin logins={logins} onOpen={logIn} />}

@@ -352,7 +352,8 @@ Diputuskan 21 Desember 2026, untuk keamanan dan backup (langkah 11, selesai). Ri
 Diputuskan 22 Desember 2026, untuk desain ulang tampilan, dikerjakan dalam tiga bagian:
 - A. Kerangka, Beranda, dan Login (selesai). Sidebar hijau pinus dengan menu Jualan, Stok, dan Toko, tombol Buka kasir di atasnya, dan akun di bawahnya. Di HP, sidebar menjadi menu geser.
 - B. Halaman Profil (selesai). Setiap akun boleh mengganti nama, password, dan PIN sendiri. Dibuka dari nama akun di bawah sidebar.
-- C. Semua halaman lain dirapikan mengikuti gaya baru.
+- C. Semua halaman lain dirapikan mengikuti gaya baru (selesai). Setiap halaman memakai judul yang sama, tabel di atas kartu, label status, dan pesan kosong yang sama. Laporan memakai angka utama dan daftar perlu dicek yang sama dengan Beranda. Halaman error, struk, shift, dan kasir offline ikut dirapikan.
+- Pesan login salah dan batas percobaan login sekarang berbahasa Indonesia. Batasnya tetap 5 kali per menit untuk tiap username dari satu alamat, dan hitungannya dihapus setelah login berhasil.
 
 Aturan Beranda:
 - Pemilik melihat penjualan, transaksi, dan laba hari ini dibanding kemarin, uang masuk per metode bayar, grafik penjualan dan laba 7 hari terakhir (bisa dilihat sebagai tabel), daftar perlu dicek, lima produk terlaris hari ini, dan stok tiap produk aktif.

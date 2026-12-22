@@ -1,7 +1,12 @@
-import { Form, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
+import { ShoppingBasket } from 'lucide-react';
 
-import Field from '@/components/Field';
-import SubmitButton from '@/components/SubmitButton';
+import Badge from '@/components/Badge';
+import ButtonLink from '@/components/ButtonLink';
+import DataTable from '@/components/DataTable';
+import DateFilter from '@/components/DateFilter';
+import EmptyState from '@/components/EmptyState';
+import PageHeader from '@/components/PageHeader';
 import AppLayout from '@/layouts/AppLayout';
 import { formatRupiah } from '@/lib/products';
 import { PAYMENT_LABELS } from '@/lib/sales';
@@ -17,43 +22,44 @@ interface Props {
 export default function SalesIndex({ sales, date }: Props) {
     return (
         <AppLayout title="Riwayat">
-            <h1 className="font-serif text-4xl">Riwayat transaksi</h1>
-
-            {date === null ? (
-                <p className="mt-3 text-ink/70">Transaksi selama shift ini.</p>
-            ) : (
-                <Form action="/sales" method="get" className="mt-6 flex items-end gap-3">
-                    {({ processing }) => (
-                        <>
-                            <Field label="Tanggal" name="date" type="date" defaultValue={date} required />
-                            <SubmitButton processing={processing} busyLabel="Memuat...">
-                                Tampilkan
-                            </SubmitButton>
-                        </>
-                    )}
-                </Form>
-            )}
+            <PageHeader
+                title="Riwayat transaksi"
+                description={date === null ? 'Transaksi selama shift ini.' : 'Transaksi di tanggal yang dipilih.'}
+                actions={
+                    date !== null && (
+                        <DateFilter action="/sales" label="Tanggal" name="date" value={date} button="Tampilkan" />
+                    )
+                }
+            />
 
             {sales.length === 0 ? (
-                <p className="mt-10 text-ink/60">Belum ada transaksi.</p>
+                <EmptyState
+                    action={
+                        date === null && (
+                            <ButtonLink href="/sales/create" icon={ShoppingBasket}>
+                                Buka kasir
+                            </ButtonLink>
+                        )
+                    }
+                >
+                    {date === null ? 'Belum ada transaksi di shift ini.' : 'Tidak ada transaksi di tanggal ini.'}
+                </EmptyState>
             ) : (
-                <div className="mt-8 overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="border-b border-ink/15 text-ink/60">
-                            <tr>
-                                <th className="py-2 pr-4 font-medium">Nomor struk</th>
-                                <th className="py-2 pr-4 text-right font-medium">Total</th>
-                                <th className="py-2 pr-4 font-medium">Bayar</th>
-                                <th className="py-2 font-medium">Waktu</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {sales.map((sale) => (
-                                <SaleRow key={sale.id} sale={sale} />
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                <DataTable>
+                    <thead>
+                        <tr>
+                            <th>Nomor struk</th>
+                            <th className="text-right">Total</th>
+                            <th>Bayar</th>
+                            <th>Waktu</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {sales.map((sale) => (
+                            <SaleRow key={sale.id} sale={sale} />
+                        ))}
+                    </tbody>
+                </DataTable>
             )}
         </AppLayout>
     );
@@ -63,18 +69,18 @@ function SaleRow({ sale }: { sale: Sale }) {
     const isVoided = sale.voided_at !== null;
 
     return (
-        <tr className={`border-b border-ink/10 tabular-nums ${isVoided ? 'text-ink/45' : ''}`}>
-            <td className="py-3 pr-4">
-                <Link href={`/sales/${sale.id}`} className="font-medium text-pine hover:underline">
-                    {sale.number}
-                </Link>
-                {isVoided && (
-                    <span className="ml-2 rounded-full bg-brick/10 px-2 py-0.5 text-xs text-brick">Dibatalkan</span>
-                )}
+        <tr className={isVoided ? 'text-ink/45' : ''}>
+            <td>
+                <span className="flex items-center gap-2">
+                    <Link href={`/sales/${sale.id}`} className="font-medium text-pine hover:underline">
+                        {sale.number}
+                    </Link>
+                    {isVoided && <Badge tone="danger">Dibatalkan</Badge>}
+                </span>
             </td>
-            <td className={`py-3 pr-4 text-right ${isVoided ? 'line-through' : ''}`}>{formatRupiah(sale.total)}</td>
-            <td className="py-3 pr-4">{PAYMENT_LABELS[sale.payment_method]}</td>
-            <td className="py-3">{formatStoreTime(sale.created_at)}</td>
+            <td className={`text-right ${isVoided ? 'line-through' : ''}`}>{formatRupiah(sale.total)}</td>
+            <td>{PAYMENT_LABELS[sale.payment_method]}</td>
+            <td>{formatStoreTime(sale.created_at)}</td>
         </tr>
     );
 }

@@ -1,0 +1,91 @@
+import { CircleCheck, type LucideIcon, PackageX, Wallet, WifiOff } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import TextLink from '@/components/TextLink';
+import { formatQuantity } from '@/lib/products';
+import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
+import type { Product, Sale, ShiftSummary } from '@/types';
+
+interface Props {
+    negativeStock: Product[];
+    salesToReview: Sale[];
+    /** Shifts closed without counting the drawer. */
+    uncountedShifts: ShiftSummary[];
+}
+
+export default function ToCheck({ negativeStock, salesToReview, uncountedShifts }: Props) {
+    const count = negativeStock.length + salesToReview.length + uncountedShifts.length;
+
+    return (
+        <section className="rounded-xl bg-white/70 p-5 ring-1 ring-ink/10 sm:p-6">
+            <h2 className="flex items-center gap-2 font-serif text-2xl">
+                Perlu dicek
+                {count > 0 && (
+                    <span className="rounded-full bg-brick px-2 py-0.5 font-sans text-xs font-semibold text-paper">
+                        {count}
+                    </span>
+                )}
+            </h2>
+
+            {count === 0 ? (
+                <p className="mt-4 flex items-center gap-2 text-sm text-pine">
+                    <CircleCheck size={18} aria-hidden />
+                    Tidak ada yang perlu dicek.
+                </p>
+            ) : (
+                <ul className="mt-3 divide-y divide-ink/10 text-sm">
+                    {negativeStock.map((product) => (
+                        <CheckItem
+                            key={`stock-${product.id}`}
+                            icon={PackageX}
+                            href="/stock-entries/create"
+                            action="Catat stok masuk"
+                        >
+                            Stok {product.name} minus {formatQuantity(product.sell_by, -product.stock)}
+                        </CheckItem>
+                    ))}
+                    {salesToReview.map((sale) => (
+                        <CheckItem
+                            key={`sale-${sale.id}`}
+                            icon={WifiOff}
+                            href={`/sales/${sale.id}`}
+                            action="Buka struk"
+                        >
+                            Transaksi offline {sale.number} perlu dicek
+                        </CheckItem>
+                    ))}
+                    {uncountedShifts.map((shift) => (
+                        <CheckItem
+                            key={`shift-${shift.id}`}
+                            icon={Wallet}
+                            href={`/shifts/${shift.id}`}
+                            action="Lihat shift"
+                        >
+                            {SHIFT_LABELS[shift.kind]} {shift.cashier}, {formatStoreTime(shift.opened_at)}, ditutup
+                            tanpa hitung laci
+                        </CheckItem>
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+interface CheckItemProps {
+    icon: LucideIcon;
+    href: string;
+    action: string;
+    children: ReactNode;
+}
+
+function CheckItem({ icon: Icon, href, action, children }: CheckItemProps) {
+    return (
+        <li className="flex gap-3 py-3">
+            <Icon size={18} className="mt-0.5 shrink-0 text-brick" aria-hidden />
+            <div>
+                <p>{children}</p>
+                <TextLink href={href}>{action}</TextLink>
+            </div>
+        </li>
+    );
+}

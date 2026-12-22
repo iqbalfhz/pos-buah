@@ -55,16 +55,17 @@ pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Pa
     let expected_cash = shift.expected_cash().await?;
     let cash_difference = shift.cash_difference(expected_cash);
 
+    // Not `shift`, which every page shares as the user's open shift.
     Ok(inertia::render(
         "Shifts/Show",
-        props! { shift, expected_cash, cash_difference },
+        props! { shown_shift => shift, expected_cash, cash_difference },
     ))
 }
 
 pub async fn edit(user: Authenticated<User>, shift: Shift) -> laravel::Result<Page> {
     user.authorize(ShiftPolicy::close, &shift).await?;
 
-    Ok(inertia::render("Shifts/Edit", props! { shift }))
+    Ok(inertia::render("Shifts/Edit", props! { closing_shift => shift }))
 }
 
 pub async fn update(mut shift: Shift, Valid(input): Valid<ShiftClosing>) -> laravel::Result<Redirect> {

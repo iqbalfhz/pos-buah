@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 
+import PageHeader from '@/components/PageHeader';
 import { CountedCashField, OpeningFields } from '@/components/ShiftFields';
 import SubmitButton from '@/components/SubmitButton';
 import { closeShift, openShift, shiftKindsAt } from '@/lib/offlineShifts';
@@ -40,12 +41,11 @@ export function OpenShiftForm({ cashier, now }: OpenShiftFormProps) {
 
     return (
         <section className="max-w-md">
-            <h1 className="font-serif text-4xl">Buka shift</h1>
-            <p className="mt-3 text-ink/70">
-                Hitung uang di laci sebelum mulai berjualan. Kalau shift sebelumnya belum ditutup, shift itu ditandai
-                "belum dihitung".
-            </p>
-            <form onSubmit={(event) => void open(event)} className="mt-8 flex flex-col gap-5">
+            <PageHeader
+                title="Buka shift"
+                description='Hitung uang di laci sebelum mulai berjualan. Kalau shift sebelumnya belum ditutup, shift itu ditandai "belum dihitung".'
+            />
+            <form onSubmit={(event) => void open(event)} className="flex flex-col gap-5">
                 <OpeningFields kinds={shiftKindsAt(new Date(now), cashier.role)} errors={{ kind: error }} />
                 <SubmitButton processing={isSaving}>Buka shift</SubmitButton>
             </form>
@@ -81,12 +81,11 @@ export function CloseShiftForm({ cashier, shift, onClosed, onCancel }: CloseShif
 
     return (
         <section className="max-w-md">
-            <h1 className="font-serif text-4xl">Tutup {SHIFT_LABELS[shift.kind]}</h1>
-            <p className="mt-3 text-ink/70">
-                Dibuka {formatStoreTime(shift.opened_at)}. Hitung semua uang tunai di laci, termasuk uang awal, lalu
-                tulis jumlahnya. Selisihnya tampil di Laporan setelah internet kembali.
-            </p>
-            <form onSubmit={(event) => void close(event)} className="mt-8 flex flex-col gap-5">
+            <PageHeader
+                title={`Tutup ${SHIFT_LABELS[shift.kind]}`}
+                description={`Dibuka ${formatStoreTime(shift.opened_at)}. Hitung semua uang tunai di laci, termasuk uang awal, lalu tulis jumlahnya. Selisihnya tampil di Laporan setelah internet kembali.`}
+            />
+            <form onSubmit={(event) => void close(event)} className="flex flex-col gap-5">
                 <CountedCashField error={error} />
                 <SubmitButton processing={isSaving}>Tutup shift</SubmitButton>
                 <button type="button" onClick={onCancel} className="text-sm font-medium text-pine hover:underline">

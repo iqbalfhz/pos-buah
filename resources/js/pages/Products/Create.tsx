@@ -2,6 +2,7 @@ import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Field from '@/components/Field';
+import PageHeader from '@/components/PageHeader';
 import RadioPills from '@/components/RadioPills';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
@@ -15,9 +16,13 @@ export default function ProductsCreate() {
 
     return (
         <AppLayout title="Tambah produk">
-            <h1 className="font-serif text-4xl">Tambah produk</h1>
+            <PageHeader
+                title="Tambah produk"
+                description="Stok awalnya nol. Catat lewat Stok masuk setelah produk dibuat."
+                back={{ href: '/products', label: 'Produk' }}
+            />
 
-            <Form action="/products" method="post" className="mt-8 flex max-w-md flex-col gap-5">
+            <Form action="/products" method="post" className="flex max-w-md flex-col gap-5">
                 {({ errors, processing }) => (
                     <>
                         <Field label="Nama" name="name" error={errors.name} autoFocus required />

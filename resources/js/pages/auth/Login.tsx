@@ -1,6 +1,7 @@
 import { Form, Head } from '@inertiajs/react';
 
 import Field from '@/components/Field';
+import Notice from '@/components/Notice';
 import OfflineStatus from '@/components/OfflineStatus';
 import SubmitButton from '@/components/SubmitButton';
 import { CASHIER_SCREEN } from '@/lib/sales';
@@ -35,7 +36,11 @@ export default function Login({ name, status, store }: Props) {
                         <p className="font-serif text-2xl lg:hidden">{name}</p>
                         <h1 className="mt-8 font-serif text-4xl leading-tight lg:mt-0">Masuk</h1>
                         <p className="mt-2 text-ink/60">Pakai username dan password dari pemilik toko.</p>
-                        {status && <p className="mt-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
+                        {status && (
+                            <Notice tone="good" className="mt-6">
+                                {status}
+                            </Notice>
+                        )}
 
                         <Form
                             action="/login"

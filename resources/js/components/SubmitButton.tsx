@@ -1,19 +1,24 @@
 import type { ReactNode } from 'react';
 
+import { type ButtonVariant, buttonClass } from '@/lib/buttons';
+
 interface Props {
     processing: boolean;
     busyLabel?: string;
     disabled?: boolean;
+    variant?: ButtonVariant;
     children: ReactNode;
 }
 
-export default function SubmitButton({ processing, busyLabel = 'Menyimpan...', disabled = false, children }: Props) {
+export default function SubmitButton({
+    processing,
+    busyLabel = 'Menyimpan...',
+    disabled = false,
+    variant = 'primary',
+    children,
+}: Props) {
     return (
-        <button
-            type="submit"
-            disabled={processing || disabled}
-            className="rounded-full bg-pine px-6 py-3 font-medium text-paper transition-colors hover:bg-pine/90 disabled:opacity-60"
-        >
+        <button type="submit" disabled={processing || disabled} className={buttonClass(variant, true)}>
             {processing ? busyLabel : children}
         </button>
     );

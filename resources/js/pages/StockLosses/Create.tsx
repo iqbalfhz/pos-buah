@@ -2,6 +2,7 @@ import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Field from '@/components/Field';
+import PageHeader from '@/components/PageHeader';
 import ProductSelect from '@/components/ProductSelect';
 import RadioPills from '@/components/RadioPills';
 import SubmitButton from '@/components/SubmitButton';
@@ -33,17 +34,17 @@ export default function StockLossesCreate({ products }: Props) {
 
     return (
         <AppLayout title="Buah terbuang">
-            <h1 className="font-serif text-4xl">Buah terbuang</h1>
-            <p className="mt-3 max-w-xl text-ink/70">
-                Catat buah yang dibuang atau beratnya berkurang. Stok turun, modal rata-rata tidak berubah.
-            </p>
+            <PageHeader
+                title="Buah terbuang"
+                description="Catat buah yang dibuang atau beratnya berkurang. Stok turun, modal rata-rata tidak berubah."
+            />
 
             <Form
                 action="/stock-losses"
                 method="post"
                 resetOnSuccess
                 onSuccess={resetChoices}
-                className="mt-8 flex max-w-md flex-col gap-5"
+                className="flex max-w-md flex-col gap-5"
             >
                 {({ errors, processing }) => (
                     <>

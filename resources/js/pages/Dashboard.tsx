@@ -1,26 +1,18 @@
 import { Link, usePage } from '@inertiajs/react';
-import {
-    ArrowRight,
-    CircleCheck,
-    type LucideIcon,
-    Minus,
-    PackageX,
-    TrendingDown,
-    TrendingUp,
-    WifiOff,
-    Wallet,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type LucideIcon, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
 import EarningsChart from '@/components/EarningsChart';
+import { Figure, FigureRow } from '@/components/Figures';
 import Panel from '@/components/Panel';
 import PaymentTotals from '@/components/PaymentTotals';
+import TextLink from '@/components/TextLink';
+import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { type Change, changeFrom, greeting } from '@/lib/dashboard';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay } from '@/lib/reports';
 import { PAYMENT_LABELS } from '@/lib/sales';
-import { formatStoreClock, formatStoreTime, SHIFT_LABELS, useNow } from '@/lib/shifts';
+import { formatStoreClock, SHIFT_LABELS, useNow } from '@/lib/shifts';
 import type {
     BestSeller,
     CurrentShift,
@@ -86,28 +78,22 @@ function StoreDashboard(props: StoreProps) {
 
     return (
         <>
-            <section
-                aria-label="Hari ini"
-                className="mt-8 grid gap-6 border-y border-ink/10 py-6 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-0 md:divide-x md:divide-ink/10"
-            >
-                <div className="md:pr-6">
-                    <p className="text-sm text-ink/60">Penjualan hari ini</p>
-                    <p className="mt-1 text-5xl font-semibold tracking-tight">{formatRupiah(today.sales)}</p>
+            <FigureRow label="Hari ini" className="mt-8">
+                <Figure label="Penjualan hari ini" value={formatRupiah(today.sales)} isHero>
                     <ChangeLine change={changeFrom(yesterday.sales, today.sales)} />
-                </div>
+                </Figure>
                 <Figure label="Transaksi" value={String(today.transactions)}>
                     <ChangeLine change={changeFrom(yesterday.transactions, today.transactions)} />
                 </Figure>
                 <Figure label="Laba" value={formatRupiah(today.profit)} isLoss={today.profit < 0}>
                     <ChangeLine change={changeFrom(yesterday.profit, today.profit)} />
                 </Figure>
-                <div className="md:pl-6">
-                    <p className="text-sm text-ink/60">Uang masuk</p>
+                <Figure label="Uang masuk">
                     <div className="mt-1">
                         <PaymentTotals payments={payments} />
                     </div>
-                </div>
-            </section>
+                </Figure>
+            </FigureRow>
 
             <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
                 <Panel
@@ -120,7 +106,11 @@ function StoreDashboard(props: StoreProps) {
                 >
                     <EarningsChart days={days} />
                 </Panel>
-                <ToCheck negativeStock={negative_stock} salesToReview={sales_to_review} shifts={uncounted_shifts} />
+                <ToCheck
+                    negativeStock={negative_stock}
+                    salesToReview={sales_to_review}
+                    uncountedShifts={uncounted_shifts}
+                />
             </div>
 
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
@@ -130,23 +120,6 @@ function StoreDashboard(props: StoreProps) {
                 </Panel>
             </div>
         </>
-    );
-}
-
-interface FigureProps {
-    label: string;
-    value: string;
-    isLoss?: boolean;
-    children: ReactNode;
-}
-
-function Figure({ label, value, isLoss = false, children }: FigureProps) {
-    return (
-        <div className="md:px-6">
-            <p className="text-sm text-ink/60">{label}</p>
-            <p className={`mt-1 text-3xl font-semibold tracking-tight ${isLoss ? 'text-brick' : ''}`}>{value}</p>
-            {children}
-        </div>
     );
 }
 
@@ -169,89 +142,6 @@ function ChangeLine({ change }: { change: Change }) {
             <Icon size={16} aria-hidden />
             {change.direction === 'same' ? 'Sama dengan kemarin' : `${word} ${change.percent}% dari kemarin`}
         </p>
-    );
-}
-
-interface ToCheckProps {
-    negativeStock: Product[];
-    salesToReview: Sale[];
-    shifts: ShiftSummary[];
-}
-
-function ToCheck({ negativeStock, salesToReview, shifts }: ToCheckProps) {
-    const count = negativeStock.length + salesToReview.length + shifts.length;
-
-    return (
-        <section className="rounded-xl bg-white/70 p-5 ring-1 ring-ink/10 sm:p-6">
-            <h2 className="flex items-center gap-2 font-serif text-2xl">
-                Perlu dicek
-                {count > 0 && (
-                    <span className="rounded-full bg-brick px-2 py-0.5 font-sans text-xs font-semibold text-paper">
-                        {count}
-                    </span>
-                )}
-            </h2>
-
-            {count === 0 ? (
-                <p className="mt-4 flex items-center gap-2 text-sm text-pine">
-                    <CircleCheck size={18} aria-hidden />
-                    Tidak ada yang perlu dicek.
-                </p>
-            ) : (
-                <ul className="mt-3 divide-y divide-ink/10 text-sm">
-                    {negativeStock.map((product) => (
-                        <CheckItem
-                            key={`stock-${product.id}`}
-                            icon={PackageX}
-                            href="/stock-entries/create"
-                            action="Catat stok masuk"
-                        >
-                            Stok {product.name} minus {formatQuantity(product.sell_by, -product.stock)}
-                        </CheckItem>
-                    ))}
-                    {salesToReview.map((sale) => (
-                        <CheckItem
-                            key={`sale-${sale.id}`}
-                            icon={WifiOff}
-                            href={`/sales/${sale.id}`}
-                            action="Buka struk"
-                        >
-                            Transaksi offline {sale.number} hitungannya berbeda
-                        </CheckItem>
-                    ))}
-                    {shifts.map((shift) => (
-                        <CheckItem
-                            key={`shift-${shift.id}`}
-                            icon={Wallet}
-                            href={`/shifts/${shift.id}`}
-                            action="Lihat shift"
-                        >
-                            {SHIFT_LABELS[shift.kind]} {shift.cashier}, {formatStoreTime(shift.opened_at)}, ditutup
-                            tanpa hitung laci
-                        </CheckItem>
-                    ))}
-                </ul>
-            )}
-        </section>
-    );
-}
-
-interface CheckItemProps {
-    icon: LucideIcon;
-    href: string;
-    action: string;
-    children: ReactNode;
-}
-
-function CheckItem({ icon: Icon, href, action, children }: CheckItemProps) {
-    return (
-        <li className="flex gap-3 py-3">
-            <Icon size={18} className="mt-0.5 shrink-0 text-brick" aria-hidden />
-            <div>
-                <p>{children}</p>
-                <TextLink href={href}>{action}</TextLink>
-            </div>
-        </li>
     );
 }
 
@@ -389,14 +279,5 @@ function CashierDashboard({
                 </Panel>
             </div>
         </>
-    );
-}
-
-function TextLink({ href, icon = false, children }: { href: string; icon?: boolean; children: ReactNode }) {
-    return (
-        <Link href={href} className="inline-flex items-center gap-1 text-sm font-medium text-pine hover:underline">
-            {children}
-            {icon && <ArrowRight size={14} aria-hidden />}
-        </Link>
     );
 }

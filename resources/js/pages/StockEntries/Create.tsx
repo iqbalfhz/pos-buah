@@ -2,6 +2,7 @@ import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Field from '@/components/Field';
+import PageHeader from '@/components/PageHeader';
 import ProductSelect from '@/components/ProductSelect';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
@@ -18,17 +19,17 @@ export default function StockEntriesCreate({ products }: Props) {
 
     return (
         <AppLayout title="Stok masuk">
-            <h1 className="font-serif text-4xl">Stok masuk</h1>
-            <p className="mt-3 max-w-xl text-ink/70">
-                Catat buah atau paket yang baru datang. Buah timbang ditulis dalam gram, misalnya 10000 untuk 10 kg.
-            </p>
+            <PageHeader
+                title="Stok masuk"
+                description="Catat buah atau paket yang baru datang. Buah timbang ditulis dalam gram, misalnya 10000 untuk 10 kg."
+            />
 
             <Form
                 action="/stock-entries"
                 method="post"
                 resetOnSuccess
                 onSuccess={() => setProductId('')}
-                className="mt-8 flex max-w-md flex-col gap-5"
+                className="flex max-w-md flex-col gap-5"
             >
                 {({ errors, processing }) => (
                     <>
@@ -40,24 +41,26 @@ export default function StockEntriesCreate({ products }: Props) {
                             onChange={setProductId}
                             error={errors.product_id}
                         />
-                        <Field
-                            label={`Jumlah (${quantityUnit(product)})`}
-                            name="quantity"
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            error={errors.quantity}
-                            required
-                        />
-                        <Field
-                            label="Total harga beli (Rp)"
-                            name="cost"
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            error={errors.cost}
-                            required
-                        />
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            <Field
+                                label={`Jumlah (${quantityUnit(product)})`}
+                                name="quantity"
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                error={errors.quantity}
+                                required
+                            />
+                            <Field
+                                label="Total harga beli (Rp)"
+                                name="cost"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                error={errors.cost}
+                                required
+                            />
+                        </div>
                         <Field
                             label="Nama pemasok"
                             name="supplier_name"

@@ -1,25 +1,37 @@
 import { Form } from '@inertiajs/react';
 
+import PageHeader from '@/components/PageHeader';
 import { CountedCashField } from '@/components/ShiftFields';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
+import { formatRupiah } from '@/lib/products';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { Shift } from '@/types';
 
 interface Props {
-    shift: Shift;
+    closing_shift: Shift;
 }
 
-export default function ShiftsEdit({ shift }: Props) {
+export default function ShiftsEdit({ closing_shift: shift }: Props) {
     return (
         <AppLayout title="Tutup shift">
-            <h1 className="font-serif text-4xl">Tutup {SHIFT_LABELS[shift.kind]}</h1>
-            <p className="mt-3 max-w-xl text-ink/70">
-                Dibuka {formatStoreTime(shift.opened_at)}. Hitung semua uang tunai di laci, termasuk uang awal, lalu
-                tulis jumlahnya. Selisihnya tampil setelah shift ditutup.
-            </p>
+            <PageHeader
+                title={`Tutup ${SHIFT_LABELS[shift.kind]}`}
+                description="Hitung semua uang tunai di laci, termasuk uang awal, lalu tulis jumlahnya. Selisihnya tampil setelah shift ditutup."
+            />
 
-            <Form action={`/shifts/${shift.id}`} method="put" className="mt-8 flex max-w-md flex-col gap-5">
+            <dl className="mb-8 flex max-w-md gap-10 border-y border-ink/10 py-4 text-sm tabular-nums">
+                <div>
+                    <dt className="text-ink/60">Dibuka</dt>
+                    <dd className="mt-0.5 font-medium">{formatStoreTime(shift.opened_at)}</dd>
+                </div>
+                <div>
+                    <dt className="text-ink/60">Uang awal</dt>
+                    <dd className="mt-0.5 font-medium">{formatRupiah(shift.opening_cash)}</dd>
+                </div>
+            </dl>
+
+            <Form action={`/shifts/${shift.id}`} method="put" className="flex max-w-md flex-col gap-5">
                 {({ errors, processing }) => (
                     <>
                         <CountedCashField error={errors.counted_cash} />

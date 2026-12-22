@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 
+import PageHeader from '@/components/PageHeader';
 import PinField from '@/components/PinField';
 import RadioPills from '@/components/RadioPills';
 import SubmitButton from '@/components/SubmitButton';
@@ -20,13 +21,10 @@ export default function PinLogin({ logins, onOpen }: Props) {
 
     if (logins.length === 0) {
         return (
-            <section className="max-w-xl">
-                <h1 className="font-serif text-4xl">Kasir offline</h1>
-                <p className="mt-3 text-ink/70">
-                    Belum ada akun yang bisa login tanpa internet di perangkat ini. Saat internet kembali, login lalu
-                    aktifkan PIN di halaman Kasir.
-                </p>
-            </section>
+            <PageHeader
+                title="Kasir offline"
+                description="Belum ada akun yang bisa login tanpa internet di perangkat ini. Saat internet kembali, login lalu aktifkan PIN di halaman Kasir."
+            />
         );
     }
 
@@ -53,10 +51,9 @@ export default function PinLogin({ logins, onOpen }: Props) {
 
     return (
         <section className="max-w-sm">
-            <h1 className="font-serif text-4xl">Kasir offline</h1>
-            <p className="mt-3 text-ink/70">Login dengan PIN untuk berjualan tanpa internet.</p>
+            <PageHeader title="Kasir offline" description="Login dengan PIN untuk berjualan tanpa internet." />
 
-            <form onSubmit={(event) => void open(event)} className="mt-8 flex flex-col gap-5">
+            <form onSubmit={(event) => void open(event)} className="flex flex-col gap-5">
                 <RadioPills
                     legend="Nama"
                     name="user_id"

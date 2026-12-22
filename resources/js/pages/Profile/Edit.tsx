@@ -2,6 +2,7 @@ import { Form, usePage } from '@inertiajs/react';
 
 import Field from '@/components/Field';
 import FormSection from '@/components/FormSection';
+import PageHeader from '@/components/PageHeader';
 import PinField from '@/components/PinField';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
@@ -17,9 +18,9 @@ export default function ProfileEdit() {
 
     return (
         <AppLayout title="Profil">
-            <h1 className="font-serif text-4xl">Profil</h1>
+            <PageHeader title="Profil" description="Nama, password, dan PIN akun Anda sendiri." />
 
-            <div className="mt-8 grid gap-10 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-12">
+            <div className="grid gap-10 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-12">
                 <Identity user={user} />
 
                 <Form

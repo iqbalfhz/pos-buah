@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { Menu } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
+import Notice from '@/components/Notice';
 import OfflineStatus from '@/components/OfflineStatus';
 import ShiftReminder from '@/components/ShiftReminder';
 import Sidebar from '@/components/Sidebar';
@@ -63,7 +64,11 @@ export default function AppLayout({ title, wide = false, children }: Props) {
                     <div className="print:hidden">
                         <OfflineStatus />
                         {shift && <ShiftReminder shift={shift} />}
-                        {status && <p className="mb-6 rounded-md bg-pine/10 px-4 py-3 text-sm text-pine">{status}</p>}
+                        {status && (
+                            <Notice tone="good" className="mb-6">
+                                {status}
+                            </Notice>
+                        )}
                     </div>
                     {children}
                 </main>

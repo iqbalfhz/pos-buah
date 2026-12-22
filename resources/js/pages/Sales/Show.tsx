@@ -1,12 +1,17 @@
 import { Form, Link, usePage } from '@inertiajs/react';
+import { Plus, Printer } from 'lucide-react';
 import { useEffect } from 'react';
 
+import Badge from '@/components/Badge';
+import ButtonLink from '@/components/ButtonLink';
+import PageHeader from '@/components/PageHeader';
 import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
+import { buttonClass } from '@/lib/buttons';
 import { rememberReceipt } from '@/lib/offlineCashier';
 import { formatRupiah } from '@/lib/products';
-import { CASHIER_SCREEN } from '@/lib/sales';
+import { CASHIER_SCREEN, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { Sale, SaleItem, Settings, Voiding } from '@/types';
 
@@ -43,34 +48,45 @@ export default function SalesShow(props: Props) {
 
     return (
         <AppLayout title={`Struk ${sale.number}`}>
+            <PageHeader
+                title={sale.number}
+                description={
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {formatStoreTime(sale.created_at)}, {PAYMENT_LABELS[sale.payment_method]}, kasir {cashier}
+                        {sale.voided_at && <Badge tone="danger">Dibatalkan</Badge>}
+                    </span>
+                }
+                back={{ href: '/sales', label: 'Riwayat' }}
+            />
+
             {can_review && <ReviewNotice sale={sale} />}
 
-            <div className="flex flex-wrap items-start gap-10">
-                <Receipt sale={sale} items={items} itemsTotal={items_total} cashier={cashier} settings={settings}>
-                    {voiding && sale.voided_at && <VoidMark voiding={voiding} voidedAt={sale.voided_at} />}
-                </Receipt>
+            <div className="flex flex-wrap items-start gap-x-12 gap-y-8">
+                {/* A desk under the receipt, so the white paper stands out. */}
+                <div className="rounded-xl bg-ink/[0.05] p-6 sm:p-8 print:bg-transparent print:p-0">
+                    <Receipt sale={sale} items={items} itemsTotal={items_total} cashier={cashier} settings={settings}>
+                        {voiding && sale.voided_at && <VoidMark voiding={voiding} voidedAt={sale.voided_at} />}
+                    </Receipt>
+                </div>
 
-                <div className="flex flex-col items-start gap-3 print:hidden">
-                    <Link
+                <div className="flex w-full max-w-56 flex-col gap-3 print:hidden">
+                    <ButtonLink
                         href="/sales/create"
                         prefetch="mount"
                         cacheFor={CASHIER_SCREEN_CACHE}
                         cacheTags={CASHIER_SCREEN}
-                        className="rounded-full bg-pine px-6 py-3 font-medium text-paper transition-colors hover:bg-pine/90"
+                        icon={Plus}
                     >
                         Transaksi baru
-                    </Link>
-                    <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="rounded-full px-6 py-3 font-medium text-pine hover:bg-pine/10"
-                    >
+                    </ButtonLink>
+                    <button type="button" onClick={() => window.print()} className={buttonClass('secondary')}>
+                        <Printer size={16} aria-hidden />
                         Cetak ulang
                     </button>
                     {can_void && (
                         <Link
                             href={`/sales/${sale.id}/voids/create`}
-                            className="rounded-full px-6 py-3 font-medium text-brick hover:bg-brick/10"
+                            className="mt-3 self-center text-sm font-medium text-brick hover:underline"
                         >
                             Batalkan transaksi
                         </Link>
@@ -85,7 +101,7 @@ function ReviewNotice({ sale }: { sale: Sale }) {
     const isPricedDifferently = sale.recalculated_total !== null && sale.recalculated_total !== sale.total;
 
     return (
-        <section className="mb-8 max-w-xl border-l-2 border-brick pl-4 text-sm print:hidden">
+        <section className="mb-8 max-w-xl rounded-xl bg-brick/[0.06] p-5 text-sm ring-1 ring-brick/20 print:hidden">
             <h2 className="font-medium text-brick">Transaksi offline ini perlu dicek</h2>
             {isPricedDifferently ? (
                 <>

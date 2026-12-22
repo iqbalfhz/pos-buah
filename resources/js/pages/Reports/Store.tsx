@@ -1,10 +1,17 @@
-import { Form, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 
-import Field from '@/components/Field';
+import DataTable from '@/components/DataTable';
+import DateFilter from '@/components/DateFilter';
+import EmptyState from '@/components/EmptyState';
+import { Figure, FigureRow } from '@/components/Figures';
 import LedgerRow from '@/components/LedgerRow';
+import PageHeader from '@/components/PageHeader';
+import Panel from '@/components/Panel';
 import PaymentTotals from '@/components/PaymentTotals';
+import Section from '@/components/Section';
 import ShiftTable from '@/components/ShiftTable';
-import SubmitButton from '@/components/SubmitButton';
+import TextLink from '@/components/TextLink';
+import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, formatDays, PERIOD_LABELS, STOCK_NOTE_LABELS } from '@/lib/reports';
@@ -33,47 +40,62 @@ interface Props {
 export default function ReportsStore(props: Props) {
     const { period, date, days, total, payments, discounts, earnings, stock_notes, negative_stock } = props;
     const { sales_to_review, shifts } = props;
+    const range = formatDays(days.first, days.last);
 
     return (
-        <AppLayout title="Laporan">
-            <h1 className="font-serif text-4xl">Laporan</h1>
-            <PeriodPicker period={period} date={date} />
-            <Warnings negativeStock={negative_stock} salesToReview={sales_to_review} shifts={shifts} />
+        <AppLayout title="Laporan" wide>
+            <PageHeader title="Laporan" description={range} actions={<PeriodPicker period={period} date={date} />} />
 
-            <h2 className="mt-10 font-serif text-2xl">{formatDays(days.first, days.last)}</h2>
-            <div className="mt-4 grid gap-x-16 gap-y-8 sm:grid-cols-2">
-                <div>
-                    <EarningsLedger total={total} />
+            <FigureRow label={range}>
+                <Figure label="Penjualan" value={formatRupiah(total.sales)} isHero />
+                <Figure label="Transaksi" value={String(total.transactions)} />
+                <Figure label="Laba" value={formatRupiah(total.profit)} isLoss={total.profit < 0} />
+                <Figure label="Uang masuk">
+                    <div className="mt-1">
+                        <PaymentTotals payments={payments} />
+                    </div>
+                </Figure>
+            </FigureRow>
+
+            <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                <Panel
+                    title="Rincian laba"
+                    action={
+                        period === 'hari' && (
+                            <TextLink href={`/sales?date=${date}`} icon>
+                                Transaksi tanggal ini
+                            </TextLink>
+                        )
+                    }
+                >
+                    <div className="mt-4">
+                        <EarningsLedger total={total} />
+                    </div>
                     {discounts > 0 && (
-                        <p className="mt-3 text-sm text-ink/60">
+                        <p className="mt-4 text-sm text-ink/60">
                             Diskon yang diberikan {formatRupiah(discounts)}, sudah dikurangi dari penjualan.
                         </p>
                     )}
-                </div>
-                <div>
-                    <PaymentTotals payments={payments} />
-                    {period === 'hari' && (
-                        <Link
-                            href={`/sales?date=${date}`}
-                            className="mt-6 inline-block text-sm font-medium text-pine hover:underline"
-                        >
-                            Lihat transaksi tanggal ini
-                        </Link>
-                    )}
-                </div>
+                </Panel>
+                <ToCheck
+                    negativeStock={negative_stock}
+                    salesToReview={sales_to_review}
+                    uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
+                />
             </div>
 
             {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
 
-            <h2 className="mt-12 font-serif text-2xl">Shift</h2>
-            <ShiftTable shifts={shifts} />
+            <Section title="Shift">
+                <ShiftTable shifts={shifts} />
+            </Section>
         </AppLayout>
     );
 }
 
 function PeriodPicker({ period, date }: { period: Period; date: string }) {
     return (
-        <div className="mt-6 flex flex-wrap items-end gap-x-8 gap-y-4">
+        <>
             <nav aria-label="Rentang laporan" className="flex gap-1 rounded-full bg-ink/[0.06] p-1 text-sm">
                 {PERIODS.map((option) => (
                     <Link
@@ -88,53 +110,10 @@ function PeriodPicker({ period, date }: { period: Period; date: string }) {
                     </Link>
                 ))}
             </nav>
-
-            <Form key={date} action="/reports" method="get" className="flex items-end gap-3">
-                {({ processing }) => (
-                    <>
-                        <input type="hidden" name="period" value={period} />
-                        <Field label="Tanggal" name="date" type="date" defaultValue={date} required />
-                        <SubmitButton processing={processing} busyLabel="Memuat...">
-                            Tampilkan
-                        </SubmitButton>
-                    </>
-                )}
-            </Form>
-        </div>
-    );
-}
-
-interface WarningsProps {
-    negativeStock: Product[];
-    salesToReview: Sale[];
-    shifts: ShiftSummary[];
-}
-
-function Warnings({ negativeStock, salesToReview, shifts }: WarningsProps) {
-    const uncounted = shifts.filter((shift) => shift.is_uncounted).length;
-
-    if (negativeStock.length === 0 && salesToReview.length === 0 && uncounted === 0) {
-        return null;
-    }
-
-    return (
-        <ul className="mt-8 flex flex-col gap-2 border-l-2 border-brick pl-4 text-sm text-brick">
-            {negativeStock.map((product) => (
-                <li key={product.id}>
-                    Stok {product.name} minus {formatQuantity(product.sell_by, -product.stock)}. Cek catatan stoknya.
-                </li>
-            ))}
-            {salesToReview.map((sale) => (
-                <li key={sale.id}>
-                    Transaksi offline{' '}
-                    <Link href={`/sales/${sale.id}`} className="font-medium underline">
-                        {sale.number}
-                    </Link>{' '}
-                    perlu dicek.
-                </li>
-            ))}
-            {uncounted > 0 && <li>{uncounted} shift ditutup tanpa menghitung uang laci.</li>}
-        </ul>
+            <DateFilter action="/reports" label="Tanggal" name="date" value={date} button="Tampilkan">
+                <input type="hidden" name="period" value={period} />
+            </DateFilter>
+        </>
     );
 }
 
@@ -159,91 +138,79 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
     const days = Object.entries(earnings);
 
     return (
-        <>
-            <h2 className="mt-12 font-serif text-2xl">Per hari</h2>
+        <Section title="Per hari">
             {days.length === 0 ? (
-                <p className="mt-3 text-sm text-ink/60">Belum ada penjualan.</p>
+                <EmptyState>Belum ada penjualan.</EmptyState>
             ) : (
-                <div className="mt-3 overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="border-b border-ink/15 text-ink/60">
-                            <tr>
-                                <th className="py-2 pr-4 font-medium">Tanggal</th>
-                                <th className="py-2 pr-4 text-right font-medium">Transaksi</th>
-                                <th className="py-2 pr-4 text-right font-medium">Penjualan</th>
-                                <th className="py-2 pr-4 text-right font-medium">Terbuang</th>
-                                <th className="py-2 text-right font-medium">Laba</th>
+                <DataTable>
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th className="text-right">Transaksi</th>
+                            <th className="text-right">Penjualan</th>
+                            <th className="text-right">Terbuang</th>
+                            <th className="text-right">Laba</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {days.map(([day, amounts]) => (
+                            <tr key={day}>
+                                <td>
+                                    <Link
+                                        href={`/reports?period=hari&date=${day}`}
+                                        className="font-medium text-pine hover:underline"
+                                    >
+                                        {formatDay(day)}
+                                    </Link>
+                                </td>
+                                <td className="text-right">{amounts.transactions}</td>
+                                <td className="text-right">{formatRupiah(amounts.sales)}</td>
+                                <td className="text-right">{formatRupiah(amounts.discarded)}</td>
+                                <td className={`text-right ${amounts.profit < 0 ? 'text-brick' : ''}`}>
+                                    {formatRupiah(amounts.profit)}
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            {days.map(([day, amounts]) => (
-                                <tr key={day} className="border-b border-ink/10 tabular-nums">
-                                    <td className="py-3 pr-4">
-                                        <Link
-                                            href={`/reports?period=hari&date=${day}`}
-                                            className="font-medium text-pine hover:underline"
-                                        >
-                                            {formatDay(day)}
-                                        </Link>
-                                    </td>
-                                    <td className="py-3 pr-4 text-right">{amounts.transactions}</td>
-                                    <td className="py-3 pr-4 text-right">{formatRupiah(amounts.sales)}</td>
-                                    <td className="py-3 pr-4 text-right">{formatRupiah(amounts.discarded)}</td>
-                                    <td className={`py-3 text-right ${amounts.profit < 0 ? 'text-brick' : ''}`}>
-                                        {formatRupiah(amounts.profit)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                        ))}
+                    </tbody>
+                </DataTable>
             )}
-        </>
+        </Section>
     );
 }
 
 function StockNotes({ notes }: { notes: StockNote[] }) {
     return (
-        <>
-            <h2 className="mt-12 font-serif text-2xl">Catatan stok</h2>
+        <Section title="Catatan stok">
             {notes.length === 0 ? (
-                <p className="mt-3 text-sm text-ink/60">Tidak ada stok masuk, buah terbuang, atau packing.</p>
+                <EmptyState>Tidak ada stok masuk, buah terbuang, atau packing.</EmptyState>
             ) : (
-                <div className="mt-3 overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="border-b border-ink/15 text-ink/60">
-                            <tr>
-                                <th className="py-2 pr-4 font-medium">Catatan</th>
-                                <th className="py-2 pr-4 font-medium">Produk</th>
-                                <th className="py-2 pr-4 text-right font-medium">Jumlah</th>
-                                <th className="py-2 pr-4 text-right font-medium">Nilai</th>
-                                <th className="py-2 pr-4 font-medium">Keterangan</th>
-                                <th className="py-2 pr-4 font-medium">Dicatat</th>
+                <DataTable>
+                    <thead>
+                        <tr>
+                            <th>Catatan</th>
+                            <th>Produk</th>
+                            <th className="text-right">Jumlah</th>
+                            <th className="text-right">Nilai</th>
+                            <th>Keterangan</th>
+                            <th>Dicatat</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {notes.map((note) => (
+                            <tr key={note.id}>
+                                <td className="font-medium">{STOCK_NOTE_LABELS[note.kind]}</td>
+                                <td>{note.product_name}</td>
+                                <td className="text-right">{formatQuantity(note.sell_by, note.quantity)}</td>
+                                <td className="text-right">{formatRupiah(note.cost)}</td>
+                                <td>{note.supplier_name ?? note.note ?? '—'}</td>
+                                <td>
+                                    {note.user_name}, {formatStoreTime(note.created_at)}
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            {notes.map((note) => (
-                                <StockNoteRow key={note.id} note={note} />
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                        ))}
+                    </tbody>
+                </DataTable>
             )}
-        </>
-    );
-}
-
-function StockNoteRow({ note }: { note: StockNote }) {
-    return (
-        <tr className="border-b border-ink/10 tabular-nums">
-            <td className="py-3 pr-4 font-medium">{STOCK_NOTE_LABELS[note.kind]}</td>
-            <td className="py-3 pr-4">{note.product_name}</td>
-            <td className="py-3 pr-4 text-right">{formatQuantity(note.sell_by, note.quantity)}</td>
-            <td className="py-3 pr-4 text-right">{formatRupiah(note.cost)}</td>
-            <td className="py-3 pr-4">{note.supplier_name ?? note.note ?? '—'}</td>
-            <td className="py-3 pr-4">
-                {note.user_name}, {formatStoreTime(note.created_at)}
-            </td>
-        </tr>
+        </Section>
     );
 }

@@ -237,3 +237,29 @@ async fn latest_shift_of(user: &User) -> laravel::Result<Shift> {
         .first_or_fail()
         .await
 }
+
+#[laravel::test]
+async fn shift_pages_leave_the_open_shift_alone(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    let karyawan = User::factory().on_shift().create().await?;
+    let own = Shift::open_for(&pemilik).await?.expect("pemilik should be on shift");
+    let other = Shift::open_for(&karyawan).await?.expect("karyawan should be on shift");
+
+    // The top bar closes the shift in the shared `shift`, so a page's own shift goes by another name...
+    app.get(format!("/shifts/{}", other.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Shifts/Show")
+        .equals("shift.id", own.id)
+        .equals("shown_shift.id", other.id);
+    app.get(format!("/shifts/{}/edit", own.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Shifts/Edit")
+        .equals("closing_shift.id", own.id)
+        .has("shift.ends_at");
+
+    Ok(())
+}
