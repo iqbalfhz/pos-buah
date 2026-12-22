@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import PinField from '@/components/PinField';
@@ -26,8 +26,11 @@ export default function OfflineLoginCard({ user, offlinePass }: Props) {
     if (user.pin_set_at === null) {
         return (
             <p className="mb-8 text-sm text-ink/60">
-                Akun ini belum punya PIN, jadi kasir belum bisa dibuka saat internet putus. PIN dibuat pemilik di
-                halaman Karyawan.
+                Akun ini belum punya PIN, jadi kasir belum bisa dibuka saat internet putus. Buat PIN di halaman{' '}
+                <Link href="/profile/edit" className="text-pine underline underline-offset-2">
+                    Profil
+                </Link>
+                .
             </p>
         );
     }

@@ -5,14 +5,10 @@ use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
-use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::http::handlers::TOO_MANY_ATTEMPTS;
+use crate::http::handlers::confirm_current_password;
 use crate::models::{Role, User, UserPolicy};
-
-const PASSWORD_ATTEMPTS_PER_MINUTE: u32 = 5;
 
 #[laravel::input]
 #[validate(authorize(UserPolicy::manage))]
@@ -134,8 +130,10 @@ pub async fn update(
     Valid(input): Valid<EditUser>,
 ) -> laravel::Result<Redirect> {
     let is_own = account.id == user.id;
+    // Keeps this device logged in, while any other change of password ends the account's sessions.
     if is_own && let Some(password) = &input.password {
-        change_own_password(&auth, &user, password, input.current_password.as_ref()).await?;
+        confirm_current_password(&auth, &user, input.current_password.as_ref()).await?;
+        auth.update_password(password).await?;
     }
 
     let mut update = account
@@ -159,30 +157,4 @@ pub async fn update(
     update.await?;
 
     Ok(redirect!(index).with("status", "Akun disimpan."))
-}
-
-/// Keeps this device logged in, while any other change of password ends the account's sessions.
-async fn change_own_password(
-    auth: &Auth<User>,
-    user: &User,
-    password: &Password,
-    current: Option<&Password>,
-) -> laravel::Result<()> {
-    let limit = Limit::per_minute(PASSWORD_ATTEMPTS_PER_MINUTE);
-    if rate_limit::attempt(&format!("password:{}", user.id), limit)
-        .await?
-        .is_err()
-    {
-        invalid!(current_password => TOO_MANY_ATTEMPTS);
-    }
-
-    let is_confirmed = match current {
-        Some(current) => auth.check_password(current).await?,
-        None => false,
-    };
-    if !is_confirmed {
-        invalid!(current_password => "Password sekarang salah.");
-    }
-
-    auth.update_password(password).await
 }

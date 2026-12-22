@@ -351,7 +351,7 @@ Diputuskan 21 Desember 2026, untuk keamanan dan backup (langkah 11, selesai). Ri
 
 Diputuskan 22 Desember 2026, untuk desain ulang tampilan, dikerjakan dalam tiga bagian:
 - A. Kerangka, Beranda, dan Login (selesai). Sidebar hijau pinus dengan menu Jualan, Stok, dan Toko, tombol Buka kasir di atasnya, dan akun di bawahnya. Di HP, sidebar menjadi menu geser.
-- B. Halaman Profil. Setiap akun boleh mengganti nama, password, dan PIN sendiri.
+- B. Halaman Profil (selesai). Setiap akun boleh mengganti nama, password, dan PIN sendiri. Dibuka dari nama akun di bawah sidebar.
 - C. Semua halaman lain dirapikan mengikuti gaya baru.
 
 Aturan Beranda:
@@ -359,6 +359,13 @@ Aturan Beranda:
 - Daftar perlu dicek berisi stok minus, transaksi offline yang perlu dicek, dan shift 7 hari terakhir yang ditutup tanpa hitung laci.
 - Karyawan melihat shift-nya, penjualannya sendiri hari ini tanpa modal dan laba, dan lima transaksi terakhirnya.
 - Halaman login menampilkan nama toko, alamat, dan telepon dari Pengaturan.
+
+Aturan Profil:
+- Nama bebas diganti. Username dan peran tetap diatur pemilik di halaman Karyawan.
+- Password atau PIN baru harus diketik dua kali dan butuh password sekarang. Salah tebak password sekarang dibatasi 5 kali per menit, dihitung bersama halaman Karyawan.
+- Setelah password diganti, perangkat yang dipakai tetap masuk dan perangkat lain keluar.
+- Karyawan yang mengganti PIN sendiri membuat pemilik tidak lagi tahu PIN itu. Kalau karyawan lupa, pemilik tetap bisa memasang PIN baru di halaman Karyawan.
+- Setelah PIN diganti, ketik PIN baru sekali di halaman Kasir saat online supaya login offline tetap bisa dipakai.
 
 ## 8. Risiko
 

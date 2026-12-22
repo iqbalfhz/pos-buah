@@ -1,7 +1,8 @@
 import { Form } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import Field from '@/components/Field';
+import FormSection from '@/components/FormSection';
 import RadioPills from '@/components/RadioPills';
 import SubmitButton from '@/components/SubmitButton';
 import TextArea from '@/components/TextArea';
@@ -23,7 +24,7 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
             <Form action="/settings" method="put" className="mt-8 flex max-w-md flex-col gap-12">
                 {({ errors, processing }) => (
                     <>
-                        <Section
+                        <FormSection
                             title="Toko"
                             description="Dicetak di bagian atas struk. Yang dikosongkan tidak ikut dicetak."
                         >
@@ -58,9 +59,9 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
                                 maxLength={100}
                                 error={errors.social_media}
                             />
-                        </Section>
+                        </FormSection>
 
-                        <Section title="Struk">
+                        <FormSection title="Struk">
                             <TextArea
                                 label="Kalimat di bawah struk (boleh kosong)"
                                 name="receipt_footer"
@@ -78,9 +79,9 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
                                 hint="Samakan dengan kertas di printer kasir."
                                 error={errors.receipt_paper_width}
                             />
-                        </Section>
+                        </FormSection>
 
-                        <Section
+                        <FormSection
                             title="Pajak dan diskon"
                             description="Pajak ditambahkan di atas harga barang. Isi 0 kalau toko tidak memungut pajak, atau kalau karyawan tidak boleh memberi diskon. Diskon dari pemilik tidak dibatasi."
                         >
@@ -96,31 +97,13 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
                                 defaultValue={settings.max_discount_percent}
                                 error={errors.max_discount_percent}
                             />
-                        </Section>
+                        </FormSection>
 
                         <SubmitButton processing={processing}>Simpan pengaturan</SubmitButton>
                     </>
                 )}
             </Form>
         </AppLayout>
-    );
-}
-
-interface SectionProps {
-    title: string;
-    description?: string;
-    children: ReactNode;
-}
-
-function Section({ title, description, children }: SectionProps) {
-    return (
-        <section className="flex flex-col gap-5">
-            <div>
-                <h2 className="font-serif text-2xl">{title}</h2>
-                {description && <p className="mt-1 text-sm text-ink/60">{description}</p>}
-            </div>
-            {children}
-        </section>
     );
 }
 

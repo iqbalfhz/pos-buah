@@ -22,6 +22,7 @@ import { ROLE_LABELS } from '@/lib/users';
 import type { SharedProps, User } from '@/types';
 
 const CASHIER_SCREEN = '/sales/create';
+const PROFILE = '/profile/edit';
 
 interface MenuItem {
     label: string;
@@ -168,14 +169,21 @@ export default function Sidebar({ user, isOpen, onClose }: Props) {
                     })}
                 </nav>
 
-                <div className="flex items-center gap-3 border-t border-paper/10 px-4 py-4">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-paper/15 text-sm font-semibold">
-                        {initials(user.name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{user.name}</p>
-                        <p className="text-xs text-paper/60">{ROLE_LABELS[user.role]}</p>
-                    </div>
+                <div className="flex items-center gap-1 border-t border-paper/10 px-3 py-3">
+                    <Link
+                        href={PROFILE}
+                        aria-current={url.startsWith(PROFILE) ? 'page' : undefined}
+                        title="Profil"
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-paper/[0.06] aria-[current=page]:bg-paper/[0.12]"
+                    >
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-paper/15 text-sm font-semibold">
+                            {initials(user.name)}
+                        </span>
+                        <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">{user.name}</span>
+                            <span className="block text-xs text-paper/60">{ROLE_LABELS[user.role]} · Profil</span>
+                        </span>
+                    </Link>
                     <Link
                         href="/logout"
                         method="post"

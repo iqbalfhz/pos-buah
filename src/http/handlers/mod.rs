@@ -6,6 +6,7 @@ pub mod packings;
 pub mod payrolls;
 pub mod prices;
 pub mod products;
+pub mod profile;
 pub mod reports;
 pub mod sales;
 pub mod sessions;
@@ -15,4 +16,34 @@ pub mod stock_entries;
 pub mod stock_losses;
 pub mod users;
 
+use laravel::auth::Auth;
+use laravel::hash::Password;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::invalid;
+
+use crate::models::User;
+
 const TOO_MANY_ATTEMPTS: &str = "Terlalu banyak percobaan. Coba lagi satu menit lagi.";
+const PASSWORD_ATTEMPTS_PER_MINUTE: u32 = 5;
+
+/// Stops whoever finds a device logged in from taking the account over with a new password or PIN.
+/// The Karyawan page and the profile count guesses together.
+async fn confirm_current_password(auth: &Auth<User>, user: &User, current: Option<&Password>) -> laravel::Result<()> {
+    let limit = Limit::per_minute(PASSWORD_ATTEMPTS_PER_MINUTE);
+    if rate_limit::attempt(&format!("password:{}", user.id), limit)
+        .await?
+        .is_err()
+    {
+        invalid!(current_password => TOO_MANY_ATTEMPTS);
+    }
+
+    let is_confirmed = match current {
+        Some(current) => auth.check_password(current).await?,
+        None => false,
+    };
+    if !is_confirmed {
+        invalid!(current_password => "Password sekarang salah.");
+    }
+
+    Ok(())
+}
