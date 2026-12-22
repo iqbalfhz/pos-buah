@@ -1,4 +1,4 @@
-use app::models::{Product, User};
+use app::models::{Product, Settings, User};
 use laravel::str;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -19,6 +19,7 @@ async fn pemilik_change_what_receipts_say(app: Application) -> laravel::Result<(
             "receipt_paper_width": "80",
             "tax_percent": 0,
             "max_discount_percent": 10,
+            "debt_reminder_days": 30,
         }))
         .await
         .assert_redirect_to("/settings/edit");
@@ -28,7 +29,8 @@ async fn pemilik_change_what_receipts_say(app: Application) -> laravel::Result<(
         .assert_inertia()
         .component("Settings/Edit")
         .equals("name", "Buah Segar Iqbal")
-        .equals("settings.receipt_paper_width", "80");
+        .equals("settings.receipt_paper_width", "80")
+        .equals("settings.debt_reminder_days", 30);
 
     let sale = app
         .post("/sales")
@@ -72,7 +74,8 @@ async fn settings_start_without_tax_or_karyawan_discounts(app: Application) -> l
         .equals("settings.receipt_footer", "Terima kasih")
         .equals("settings.receipt_paper_width", "58")
         .equals("settings.tax_percent", 0)
-        .equals("settings.max_discount_percent", 0);
+        .equals("settings.max_discount_percent", 0)
+        .equals("settings.debt_reminder_days", 14);
 
     Ok(())
 }
@@ -88,6 +91,7 @@ async fn impossible_settings_are_rejected(app: Application) -> laravel::Result<(
             "receipt_paper_width": "70",
             "tax_percent": 101,
             "max_discount_percent": 101,
+            "debt_reminder_days": 366,
         }))
         .await
         .assert_invalid(&[
@@ -95,7 +99,30 @@ async fn impossible_settings_are_rejected(app: Application) -> laravel::Result<(
             "receipt_paper_width",
             "tax_percent",
             "max_discount_percent",
+            "debt_reminder_days",
         ]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_reminder_turns_bon_reminders_off(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+
+    // As the settings form sends it.
+    app.put("/settings")
+        .acting_as(&pemilik)
+        .json(json!({
+            "business_name": "Buah Segar Iqbal",
+            "receipt_paper_width": "58",
+            "tax_percent": "0",
+            "max_discount_percent": "0",
+            "debt_reminder_days": "",
+        }))
+        .await
+        .assert_redirect_to("/settings/edit");
+
+    assert_eq!(Settings::current().await?.debt_reminder_days, None);
 
     Ok(())
 }

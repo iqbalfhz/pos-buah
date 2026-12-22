@@ -1,12 +1,14 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use laravel::auth::policy;
 use laravel::db;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{DebtPayment, Sale, User};
+use crate::models::{DebtPayment, STORE_TIMEZONE, Sale, Settings, User};
 
 /// A regular pemilik know well enough to let them pay later (bon).
 #[model]
@@ -29,6 +31,8 @@ pub struct CustomerWithDebt {
     #[serde(flatten)]
     pub customer: Customer,
     pub debt: i64,
+    /// Store days since their oldest unpaid bon, or `None` while they owe nothing.
+    pub debt_days: Option<i64>,
 }
 
 /// What the cashier needs to pick a customer for a bon, without their phone or note.
@@ -57,16 +61,38 @@ struct CustomerTotal {
 }
 
 impl Customer {
-    pub async fn with_debts(customers: Vec<Customer>) -> laravel::Result<Vec<CustomerWithDebt>> {
+    /// `today` is the store day their debt days count up to.
+    pub async fn with_debts(customers: Vec<Customer>, today: Date) -> laravel::Result<Vec<CustomerWithDebt>> {
         let debts = debts(None).await?;
+        let mut unpaid = unpaid_bon(None).await?;
+        let mut with_debts = Vec::new();
 
-        Ok(customers
-            .into_iter()
-            .map(|customer| CustomerWithDebt {
+        for customer in customers {
+            let oldest = unpaid.remove(&customer.id).and_then(|bon| bon.into_iter().next());
+            with_debts.push(CustomerWithDebt {
                 debt: debts.get(&customer.id).copied().unwrap_or(0),
+                debt_days: oldest.map(|bon| days_since(bon.created_at, today)).transpose()?,
                 customer,
-            })
-            .collect())
+            });
+        }
+
+        Ok(with_debts)
+    }
+
+    /// Customers whose oldest unpaid bon is older than the store's settings allow, longest unpaid first.
+    pub async fn overdue(today: Date) -> laravel::Result<Vec<CustomerWithDebt>> {
+        let Some(reminder_days) = Settings::current().await?.debt_reminder_days else {
+            return Ok(Vec::new());
+        };
+        let customers = Customer::query().order_by(Customer::name).get().await?;
+        let mut overdue: Vec<CustomerWithDebt> = Customer::with_debts(customers, today)
+            .await?
+            .into_iter()
+            .filter(|customer| customer.debt_days.is_some_and(|days| days > i64::from(reminder_days)))
+            .collect();
+        longest_unpaid_first(&mut overdue);
+
+        Ok(overdue)
     }
 
     /// Active customers whose limit lets them bon at all.
@@ -94,41 +120,14 @@ impl Customer {
         Ok(debts(Some(self.id)).await?.remove(&self.id).unwrap_or(0))
     }
 
-    /// Bon sales not paid off yet, oldest first. Payments pay off the oldest bon first, since they
-    /// aren't made for one bon in particular.
     pub async fn unpaid_bon(&self) -> laravel::Result<Vec<UnpaidBon>> {
-        let sales = Sale::query()
-            .filter(Sale::customer_id.eq(self.id))
-            .filter(Sale::voided_at.is_null())
-            .order_by(Sale::created_at)
-            .order_by(Sale::id)
-            .get()
-            .await?;
-        let mut paid: i64 = DebtPayment::query()
-            .filter(DebtPayment::customer_id.eq(self.id))
-            .filter(DebtPayment::cancelled_at.is_null())
-            .sum(DebtPayment::amount)
-            .await?
-            .unwrap_or_default();
-
-        let mut unpaid = Vec::new();
-        for sale in sales {
-            let covered = paid.min(i64::from(sale.total));
-            paid -= covered;
-            let remaining = i64::from(sale.total) - covered;
-            if remaining > 0 {
-                unpaid.push(UnpaidBon {
-                    id: sale.id,
-                    number: sale.number,
-                    created_at: sale.created_at,
-                    total: sale.total,
-                    remaining,
-                });
-            }
-        }
-
-        Ok(unpaid)
+        Ok(unpaid_bon(Some(self.id)).await?.remove(&self.id).unwrap_or_default())
     }
+}
+
+/// Sorts customers by their oldest unpaid bon, keeping the given order among those who owe nothing.
+pub fn longest_unpaid_first(customers: &mut [CustomerWithDebt]) {
+    customers.sort_by_key(|customer| Reverse(customer.debt_days));
 }
 
 /// What customers owe: their bon sales that weren't voided, minus their payments that weren't
@@ -145,6 +144,17 @@ async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
         .group_by([Sale::customer_id])
         .get()
         .await?;
+
+    let mut debts: HashMap<u64, i64> = bon.into_iter().map(|row| (row.customer_id, row.total)).collect();
+    for (customer_id, paid) in payments(only).await? {
+        *debts.entry(customer_id).or_default() -= paid;
+    }
+
+    Ok(debts)
+}
+
+/// What customers paid off, leaving out cancelled payments. `only` narrows it to one customer.
+async fn payments(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     let paid: Vec<CustomerTotal> = db::table("debt_payments")
         .filter(DebtPayment::cancelled_at.is_null())
         .when_some(only, |query, customer_id| {
@@ -156,12 +166,50 @@ async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
         .get()
         .await?;
 
-    let mut debts: HashMap<u64, i64> = bon.into_iter().map(|row| (row.customer_id, row.total)).collect();
-    for row in paid {
-        *debts.entry(row.customer_id).or_default() -= row.total;
+    Ok(paid.into_iter().map(|row| (row.customer_id, row.total)).collect())
+}
+
+/// Each customer's bon sales not paid off yet, oldest first. Payments pay off the oldest bon first,
+/// since they aren't made for one bon in particular. `only` narrows it to one customer.
+async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<UnpaidBon>>> {
+    let sales = Sale::query()
+        .filter(Sale::customer_id.is_not_null())
+        .filter(Sale::voided_at.is_null())
+        .when_some(only, |query, customer_id| {
+            query.filter(Sale::customer_id.eq(customer_id))
+        })
+        .order_by(Sale::created_at)
+        .order_by(Sale::id)
+        .get()
+        .await?;
+    let mut paid: HashMap<u64, i64> = HashMap::new();
+    let mut unpaid: HashMap<u64, Vec<UnpaidBon>> = HashMap::new();
+
+    for sale in sales {
+        let Some(customer_id) = sale.customer_id else {
+            continue;
+        };
+        let paid_left = paid.entry(customer_id).or_default();
+        let covered = (*paid_left).min(i64::from(sale.total));
+        *paid_left -= covered;
+        let remaining = i64::from(sale.total) - covered;
+        if remaining > 0 {
+            unpaid.entry(customer_id).or_default().push(UnpaidBon {
+                id: sale.id,
+                number: sale.number,
+                created_at: sale.created_at,
+                total: sale.total,
+                remaining,
+            });
+        }
     }
 
-    Ok(debts)
+    Ok(unpaid)
+}
+
+/// Whole store days from `time` to `today`, so bon from last night is a day old this morning.
+fn days_since(time: Timestamp, today: Date) -> laravel::Result<i64> {
+    Ok(i64::from(time.in_tz(STORE_TIMEZONE)?.date().until(today)?.get_days()))
 }
 
 pub struct CustomerPolicy;

@@ -29,6 +29,8 @@ pub struct Settings {
     pub tax_percent: u32,
     /// The most karyawan may take off a whole sale. Pemilik have no limit.
     pub max_discount_percent: u32,
+    /// Bon unpaid for more days than this goes to Perlu dicek. `None` turns the reminder off.
+    pub debt_reminder_days: Option<u32>,
     pub updated_at: Timestamp,
 }
 

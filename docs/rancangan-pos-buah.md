@@ -103,7 +103,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 9. Packing (pemilik saja): isi gram tiap buah yang dipakai dan jumlah paket yang jadi.
 10. Riwayat dan pembatalan transaksi.
 11. Laporan: penjualan, laba, buah terbuang, dan shift (selisih laci, lembur). Pemilik per hari, minggu, bulan. Karyawan hanya shift-nya sendiri hari itu. Peringatan untuk stok minus, shift "belum dihitung", dan transaksi offline yang hitungannya berbeda.
-12. Pengaturan: nama usaha, alamat, telepon, media sosial, kalimat di bawah struk, ukuran kertas struk, pajak, dan batas diskon karyawan. Pemilik saja.
+12. Pengaturan: nama usaha, alamat, telepon, media sosial, kalimat di bawah struk, ukuran kertas struk, pajak, batas diskon karyawan, dan pengingat bon. Pemilik saja.
 
 ### Rencana versi 2
 
@@ -113,6 +113,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 4. Stok opname: pemilik menimbang buah di toko, lalu stok disamakan dengan hasil timbang. Aturannya di bagian 7. Selesai 22 Desember 2026.
 5. Kartu stok: riwayat perubahan stok satu produk, dari stok awal sampai stok akhir. Aturannya di bagian 7. Selesai 22 Desember 2026.
 6. Tagih bon lewat WhatsApp: pesan berisi sisa utang dan bon yang belum lunas, dikirim pemilik sendiri dari WhatsApp. Aturannya di bagian 7. Selesai 22 Desember 2026.
+7. Umur utang: berapa hari bon tertua pelanggan belum lunas, dan pengingat di Perlu dicek untuk yang terlalu lama. Aturannya di bagian 7. Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -279,6 +280,7 @@ Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 5
 | receipt_paper_width | Lebar kertas struk: 58 atau 80 (mm) |
 | tax_percent | Pajak yang ditambahkan di atas harga barang, 0 sampai 100. Bawaannya 0 |
 | max_discount_percent | Batas diskon karyawan, dalam persen dari belanjaan. Bawaannya 0 (tidak boleh memberi diskon) |
+| debt_reminder_days | Bon yang belum lunas lebih dari sekian hari masuk Perlu dicek, 0 sampai 365. Bawaannya 14, kosong berarti tidak diingatkan |
 | updated_at | |
 
 ### customers
@@ -483,6 +485,13 @@ Diputuskan 22 Desember 2026, tagih bon lewat WhatsApp:
 - Nomor tujuan terisi nomor HP pelanggan. Boleh diganti sebelum kirim, tapi gantinya tidak disimpan. Nomor diterima seperti struk WhatsApp: 08…, 62…, atau +62….
 - Pesan berisi nama dan kontak toko, sapaan, daftar bon yang belum lunas (tanggal, nomor struk, total, dan sisanya kalau sudah dibayar sebagian), sisa utang, dan terima kasih. WhatsApp terbuka dengan pesan itu, lalu pemilik menekan kirim sendiri. Tidak ada yang dikirim ke server, dan pengiriman tidak dicatat.
 - Pembayaran tidak ditujukan ke satu bon, jadi untuk daftar ini pembayaran dianggap melunasi bon paling lama dulu. Daftar yang sama tampil di rincian pelanggan sebagai "Bon belum lunas" untuk semua kasir. Nomor struknya hanya bisa dibuka pemilik, karena karyawan hanya membuka struknya sendiri.
+
+Diputuskan 22 Desember 2026, umur utang:
+- Umur utang adalah jumlah hari toko (WIB) sejak bon tertua yang belum lunas, dengan pembayaran melunasi bon paling lama dulu seperti di "Bon belum lunas". Bon hari ini berumur 0 hari ("Hari ini").
+- Daftar Pelanggan menampilkan umur utang untuk semua kasir. Daftar tetap urut nama, dengan pilihan "Utang paling lama" yang mengurutkan dari bon tertua. Pelanggan tanpa utang ada di bawah dengan urutan biasa.
+- Batasnya satu angka di Pengaturan, bawaannya 14 hari. Bon yang belum lunas lebih dari batas itu (bukan sama dengan) membuat pelanggannya masuk Perlu dicek di Beranda dan Laporan, satu baris per pelanggan, dari yang paling lama, dengan tautan ke rinciannya untuk menagih. Batas dikosongkan berarti tidak ada pengingat.
+- Perlu dicek hanya untuk pemilik. Di daftar Pelanggan, umur yang lewat batas ditandai merah bata dengan ikon, supaya karyawan juga tahu.
+- Pelanggan nonaktif yang masih punya utang tetap dihitung, karena utangnya belum hilang.
 
 ## 8. Risiko
 

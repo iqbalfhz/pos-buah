@@ -16,6 +16,7 @@ import { formatStoreClock, SHIFT_LABELS, useNow } from '@/lib/shifts';
 import type {
     BestSeller,
     CurrentShift,
+    CustomerWithDebt,
     DayEarnings,
     Payments,
     Product,
@@ -36,6 +37,8 @@ interface StoreProps {
     uncounted_shifts: ShiftSummary[];
     /** Offline shifts that wait for pemilik before they're paid. */
     shifts_to_review: ShiftSummary[];
+    /** Customers with bon unpaid longer than Pengaturan allow, longest first. */
+    overdue_customers: CustomerWithDebt[];
     stock: Product[];
 }
 
@@ -72,8 +75,8 @@ function Greeting({ user, today }: { user: User; today: string }) {
 }
 
 function StoreDashboard(props: StoreProps) {
-    const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review, stock } =
-        props;
+    const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review } = props;
+    const { overdue_customers, stock } = props;
     const today = days[days.length - 1];
     const yesterday = days[days.length - 2];
 
@@ -112,6 +115,7 @@ function StoreDashboard(props: StoreProps) {
                     salesToReview={sales_to_review}
                     uncountedShifts={uncounted_shifts}
                     shiftsToReview={shifts_to_review}
+                    overdueCustomers={overdue_customers}
                 />
             </div>
 

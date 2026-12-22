@@ -15,12 +15,18 @@ const PAPER_OPTIONS: { value: PaperWidth; label: string }[] = [
     { value: '80', label: '80 mm' },
 ];
 
+/** The server allows up to a year. */
+const MAX_REMINDER_DAYS = 365;
+
 export default function SettingsEdit({ settings }: { settings: Settings }) {
     const [paperWidth, setPaperWidth] = useState(settings.receipt_paper_width);
 
     return (
         <AppLayout title="Pengaturan">
-            <PageHeader title="Pengaturan" description="Data toko, struk, pajak, dan batas diskon karyawan." />
+            <PageHeader
+                title="Pengaturan"
+                description="Data toko, struk, pajak, batas diskon karyawan, dan pengingat bon."
+            />
 
             <Form action="/settings" method="put" className="flex max-w-md flex-col gap-12">
                 {({ errors, processing }) => (
@@ -97,6 +103,23 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
                                 name="max_discount_percent"
                                 defaultValue={settings.max_discount_percent}
                                 error={errors.max_discount_percent}
+                            />
+                        </FormSection>
+
+                        <FormSection
+                            title="Bon pelanggan"
+                            description="Pelanggan yang bonnya belum lunas lebih lama dari ini masuk daftar Perlu dicek di Beranda dan Laporan."
+                        >
+                            <Field
+                                type="number"
+                                inputMode="numeric"
+                                label="Ingatkan bon yang belum lunas lebih dari (hari)"
+                                name="debt_reminder_days"
+                                defaultValue={settings.debt_reminder_days ?? ''}
+                                min={0}
+                                max={MAX_REMINDER_DAYS}
+                                hint="Kosongkan kalau tidak perlu diingatkan."
+                                error={errors.debt_reminder_days}
                             />
                         </FormSection>
 

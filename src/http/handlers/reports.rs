@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 
-use crate::models::{User, store_now};
+use crate::models::{Customer, User, store_now};
 use crate::reports::{
     Earnings, PaymentTotals, Period, PeriodFilters, ShiftSummary, StockNote, StoreDays, ValidSale, discounts,
     earnings_by_day, negative_stock, sales_to_review,
@@ -16,13 +16,13 @@ pub async fn show(
     let today = store_now()?.date();
 
     if user.is_pemilik() {
-        store_report(filters.period, filters.date.unwrap_or(today)).await
+        store_report(filters.period, filters.date.unwrap_or(today), today).await
     } else {
         cashier_report(&user, today).await
     }
 }
 
-async fn store_report(period: Period, date: Date) -> laravel::Result<Page> {
+async fn store_report(period: Period, date: Date, today: Date) -> laravel::Result<Page> {
     let days = StoreDays::around(date, period)?;
     let sales = ValidSale::during(days, None).await?;
     let earnings = earnings_by_day(days, &sales).await?;
@@ -45,6 +45,7 @@ async fn store_report(period: Period, date: Date) -> laravel::Result<Page> {
             negative_stock => negative_stock().await?,
             sales_to_review => sales_to_review().await?,
             shifts_to_review => ShiftSummary::to_review().await?,
+            overdue_customers => Customer::overdue(today).await?,
             shifts => ShiftSummary::during(days, None).await?,
         },
     ))

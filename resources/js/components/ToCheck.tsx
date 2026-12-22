@@ -1,11 +1,11 @@
-import { CircleCheck, Clock, type LucideIcon, PackageX, Wallet, WifiOff } from 'lucide-react';
+import { CircleCheck, Clock, HandCoins, type LucideIcon, PackageX, Wallet, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import TextLink from '@/components/TextLink';
-import { formatQuantity } from '@/lib/products';
+import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
-import type { Product, Sale, ShiftSummary } from '@/types';
+import type { CustomerWithDebt, Product, Sale, ShiftSummary } from '@/types';
 
 interface Props {
     negativeStock: Product[];
@@ -14,10 +14,18 @@ interface Props {
     uncountedShifts: ShiftSummary[];
     /** Shifts that wait for pemilik before they're paid: offline ones, and overtime nobody answered. */
     shiftsToReview: ShiftSummary[];
+    /** Customers with bon unpaid longer than Pengaturan allow, longest first. */
+    overdueCustomers: CustomerWithDebt[];
 }
 
-export default function ToCheck({ negativeStock, salesToReview, uncountedShifts, shiftsToReview }: Props) {
-    const count = negativeStock.length + salesToReview.length + uncountedShifts.length + shiftsToReview.length;
+export default function ToCheck(props: Props) {
+    const { negativeStock, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } = props;
+    const count =
+        negativeStock.length +
+        salesToReview.length +
+        uncountedShifts.length +
+        shiftsToReview.length +
+        overdueCustomers.length;
 
     return (
         <section className="rounded-xl bg-white/70 p-5 ring-1 ring-ink/10 sm:p-6">
@@ -89,6 +97,17 @@ export default function ToCheck({ negativeStock, salesToReview, uncountedShifts,
                         >
                             {SHIFT_LABELS[shift.kind]} {shift.cashier}, {formatStoreTime(shift.opened_at)}, ditutup
                             tanpa hitung laci
+                        </CheckItem>
+                    ))}
+                    {overdueCustomers.map((customer) => (
+                        <CheckItem
+                            key={`customer-${customer.id}`}
+                            icon={HandCoins}
+                            href={`/customers/${customer.id}`}
+                            action="Tagih"
+                        >
+                            Bon {customer.name} belum lunas {customer.debt_days} hari, sisa{' '}
+                            {formatRupiah(customer.debt)}
                         </CheckItem>
                     ))}
                 </ul>

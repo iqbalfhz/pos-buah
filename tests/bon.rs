@@ -1,5 +1,7 @@
 use app::actions;
-use app::models::{Customer, DebtPayment, PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
+use app::models::{
+    Customer, DebtPayment, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User,
+};
 use laravel::model::{create, update};
 use laravel::str;
 use laravel::testing::TestResponse;
@@ -434,6 +436,107 @@ async fn payments_pay_off_the_oldest_bon_first(app: Application) -> laravel::Res
         .await
         .assert_inertia()
         .has_count("unpaid_bon", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_customer_list_shows_how_long_bon_has_gone_unpaid(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(1, 10, 0));
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = create!(Customer::factory() { name: "Bu Siti" }).await?;
+    let rani = create!(Customer::factory() { name: "Mbak Rani" }).await?;
+    let darto = create!(Customer::factory() { name: "Pak Darto" }).await?;
+    bon(&app, &pemilik, &siti, &jeruk, 1_000).await.assert_redirect();
+    bon(&app, &pemilik, &rani, &jeruk, 1_000).await.assert_redirect();
+    pay(&app, &pemilik, &rani, 20_000, "qris").await.assert_redirect();
+    // Still 7 December in UTC, but the store counts its own day.
+    app.travel_to(store_time(8, 0, 30));
+    bon(&app, &pemilik, &darto, &jeruk, 1_000).await.assert_redirect();
+    app.travel_to(store_time(10, 10, 0));
+    bon(&app, &pemilik, &siti, &jeruk, 2_000).await.assert_redirect();
+    pay(&app, &pemilik, &siti, 20_000, "qris").await.assert_redirect();
+    app.travel_to(store_time(15, 10, 0));
+    bon(&app, &pemilik, &siti, &jeruk, 1_000).await.assert_redirect();
+
+    // Bu Siti paid off her 1 December bon, so what she owes dates from 10 December. Mbak Rani owes nothing.
+    app.travel_to(store_time(22, 10, 0));
+    let kasir = User::factory().on_shift().create().await?;
+    app.get("/customers")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("sort", "nama")
+        .equals("reminder_days", 14)
+        .equals("customers.0.name", "Bu Siti")
+        .equals("customers.0.debt_days", 12)
+        .equals("customers.1.name", "Mbak Rani")
+        .equals("customers.1.debt_days", json!(null))
+        .equals("customers.2.name", "Pak Darto")
+        .equals("customers.2.debt_days", 14);
+    app.get("/customers?sort=utang_terlama")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("sort", "utang_terlama")
+        .equals("customers.0.name", "Pak Darto")
+        .equals("customers.1.name", "Bu Siti")
+        .equals("customers.2.name", "Mbak Rani");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_are_reminded_of_bon_unpaid_too_long(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(7, 10, 0));
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let darto = create!(Customer::factory() { name: "Pak Darto" }).await?;
+    let siti = create!(Customer::factory() { name: "Bu Siti" }).await?;
+    bon(&app, &pemilik, &darto, &jeruk, 2_000).await.assert_redirect();
+    app.travel_to(store_time(8, 10, 0));
+    bon(&app, &pemilik, &siti, &jeruk, 1_000).await.assert_redirect();
+    app.travel_to(store_time(22, 10, 0));
+
+    // Two weeks by default: Pak Darto's bon is 15 days old, Bu Siti's only 14.
+    for page in ["/", "/reports"] {
+        app.get(page)
+            .acting_as(&pemilik)
+            .await
+            .assert_inertia()
+            .has_count("overdue_customers", 1)
+            .equals("overdue_customers.0.name", "Pak Darto")
+            .equals("overdue_customers.0.debt", 40_000)
+            .equals("overdue_customers.0.debt_days", 15);
+    }
+
+    // Longest unpaid first, whatever their names.
+    let mut settings = Settings::current().await?;
+    update!(settings { debt_reminder_days: Some(13) }).await?;
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("overdue_customers", 2)
+        .equals("overdue_customers.0.name", "Pak Darto")
+        .equals("overdue_customers.1.name", "Bu Siti");
+
+    update!(settings { debt_reminder_days: None }).await?;
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("overdue_customers", 0);
+
+    let kasir = User::factory().on_shift().create().await?;
+    for page in ["/", "/reports"] {
+        app.get(page)
+            .acting_as(&kasir)
+            .await
+            .assert_inertia()
+            .missing("overdue_customers");
+    }
 
     Ok(())
 }

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 use laravel::time::civil::Date;
 
-use crate::models::{Product, Sale, User, store_now};
+use crate::models::{Customer, Product, Sale, User, store_now};
 use crate::reports::{
     BestSeller, DayEarnings, PaymentTotals, ShiftSummary, StoreDays, ValidSale, negative_stock, sales_to_review,
 };
@@ -42,6 +42,7 @@ async fn store_dashboard(today: Date) -> laravel::Result<Page> {
             sales_to_review => sales_to_review().await?,
             uncounted_shifts => ShiftSummary::uncounted_during(week).await?,
             shifts_to_review => ShiftSummary::to_review().await?,
+            overdue_customers => Customer::overdue(today).await?,
             stock => Product::query()
                 .filter(Product::is_active.eq(true))
                 .order_by(Product::name)

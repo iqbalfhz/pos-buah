@@ -89,12 +89,19 @@ export type Customer = {
     is_active: boolean;
 };
 
-export type CustomerWithDebt = Customer & { debt: number };
+export type CustomerWithDebt = Customer & {
+    debt: number;
+    /** Store days since their oldest unpaid bon, or `null` while they owe nothing. */
+    debt_days: number | null;
+    /** Unpaid for more days than Pengaturan allow. */
+    is_overdue: boolean;
+};
+
+export type CustomerSort = 'nama' | 'utang_terlama';
 
 /** A customer the cashier may pick for a bon, without their phone or note. */
 export type BonCustomer = Pick<Customer, 'id' | 'name' | 'debt_limit'> & { debt: number };
 
-/** What a bon receipt prints about the customer: what they owe once this sale is added. */
 /** A bon sale not paid off yet. Payments pay off the oldest bon first. */
 export type UnpaidBon = {
     id: number;
@@ -104,6 +111,7 @@ export type UnpaidBon = {
     remaining: number;
 };
 
+/** What a bon receipt prints about the customer: what they owe once this sale is added. */
 export type BonReceipt = {
     customer: string;
     debt: number;
@@ -356,4 +364,6 @@ export type Settings = {
     tax_percent: number;
     /** The most karyawan may take off a whole sale. Pemilik have no limit. */
     max_discount_percent: number;
+    /** Bon unpaid for more days than this goes to Perlu dicek. `null` turns the reminder off. */
+    debt_reminder_days: number | null;
 };

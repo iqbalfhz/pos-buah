@@ -8,7 +8,9 @@ mod shift;
 mod stock_movement;
 mod user;
 
-pub use customer::{BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, UnpaidBon};
+pub use customer::{
+    BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, UnpaidBon, longest_unpaid_first,
+};
 pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use product::{CashierProduct, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};

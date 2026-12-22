@@ -18,3 +18,8 @@ export function bonRoom(customer: BonCustomer): number | null {
 
     return Math.max(0, customer.debt_limit - customer.debt);
 }
+
+/** How long the oldest unpaid bon has waited, in store days. */
+export function formatDebtDays(days: number): string {
+    return days === 0 ? 'Hari ini' : `${days} hari`;
+}

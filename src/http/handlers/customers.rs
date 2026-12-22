@@ -2,14 +2,26 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Customer, CustomerPolicy, DebtPayment, Settings, User};
+use serde::{Deserialize, Serialize};
+
+use crate::models::{Customer, CustomerPolicy, DebtPayment, Settings, User, longest_unpaid_first, store_now};
 
 const RECENT_PAYMENTS: u64 = 30;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomerSort {
+    #[default]
+    Nama,
+    UtangTerlama,
+}
 
 #[laravel::query]
 pub struct CustomerFilters {
     #[default]
     search: String,
+    #[default]
+    sort: CustomerSort,
 }
 
 #[laravel::input(fills = Customer)]
@@ -58,10 +70,20 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<CustomerFilt
         .into_iter()
         .map(|customer| shown_to(can_manage, customer))
         .collect();
+    let mut customers = Customer::with_debts(customers, store_now()?.date()).await?;
+    if filters.sort == CustomerSort::UtangTerlama {
+        longest_unpaid_first(&mut customers);
+    }
 
     Ok(inertia::render(
         "Customers/Index",
-        props! { customers => Customer::with_debts(customers).await?, search => filters.search, can_manage },
+        props! {
+            customers,
+            search => filters.search,
+            sort => filters.sort,
+            can_manage,
+            reminder_days => Settings::current().await?.debt_reminder_days,
+        },
     ))
 }
 

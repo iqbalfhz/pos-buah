@@ -16,7 +16,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, formatDays, MOVEMENT_LABELS } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Earnings, Payments, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
+import type { CustomerWithDebt, Earnings, Payments, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
 
 interface Props {
     period: Period;
@@ -34,12 +34,14 @@ interface Props {
     sales_to_review: Sale[];
     /** Offline shifts that wait for pemilik before they're paid, whatever their date. */
     shifts_to_review: ShiftSummary[];
+    /** Customers with bon unpaid too long as of today, whatever the period. */
+    overdue_customers: CustomerWithDebt[];
     shifts: ShiftSummary[];
 }
 
 export default function ReportsStore(props: Props) {
     const { period, date, days, total, payments, discounts, earnings, stock_notes, negative_stock } = props;
-    const { sales_to_review, shifts_to_review, shifts } = props;
+    const { sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
     const range = formatDays(days.first, days.last);
 
     return (
@@ -86,6 +88,7 @@ export default function ReportsStore(props: Props) {
                     salesToReview={sales_to_review}
                     uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
                     shiftsToReview={shifts_to_review}
+                    overdueCustomers={overdue_customers}
                 />
             </div>
 

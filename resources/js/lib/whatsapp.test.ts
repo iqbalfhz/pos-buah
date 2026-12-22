@@ -36,6 +36,7 @@ const settings: Settings = {
     receipt_paper_width: '58',
     tax_percent: 11,
     max_discount_percent: 0,
+    debt_reminder_days: 14,
 };
 
 test('indonesian numbers become the international form WhatsApp links use', () => {
