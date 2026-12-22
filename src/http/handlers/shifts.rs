@@ -1,3 +1,5 @@
+pub mod reviews;
+
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -54,11 +56,14 @@ pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Pa
 
     let expected_cash = shift.expected_cash().await?;
     let cash_difference = shift.cash_difference(expected_cash);
+    let cashier = User::find_or_fail(shift.user_id).await?.name;
+    let overtime_minutes = shift.overtime_minutes()?;
+    let can_review = (shift.needs_review || shift.pay_refused) && user.can(ShiftPolicy::review, &shift).await?;
 
     // Not `shift`, which every page shares as the user's open shift.
     Ok(inertia::render(
         "Shifts/Show",
-        props! { shown_shift => shift, expected_cash, cash_difference },
+        props! { shown_shift => shift, expected_cash, cash_difference, cashier, overtime_minutes, can_review },
     ))
 }
 

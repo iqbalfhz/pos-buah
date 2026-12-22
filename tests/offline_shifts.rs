@@ -126,6 +126,32 @@ async fn a_shift_never_reaches_into_the_future(app: Application) -> laravel::Res
     Ok(())
 }
 
+/// Their times come from the PC's clock and decide the karyawan's wages. Pemilik aren't paid wages.
+#[laravel::test]
+async fn karyawan_shifts_opened_or_closed_offline_wait_for_pemilik(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    app.travel_to(store_time(8, 0));
+    let online = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
+    let mut closed_offline = offline_shift(&kasir, "shift_1", store_time(8, 0))?;
+    closed_offline["uuid"] = json!(online.uuid);
+    closed_offline["closed_at"] = json!(store_time(14, 50).timestamp());
+    closed_offline["counted_cash"] = json!(500_000);
+    let opened_offline = offline_shift(&kasir, "shift_2", store_time(15, 5))?;
+    let reguler = offline_shift(&pemilik, "reguler", store_time(16, 0))?;
+
+    app.travel_to(store_time(17, 0));
+    send(&app, &kasir, &closed_offline).await.assert_no_content();
+    send(&app, &kasir, &opened_offline).await.assert_no_content();
+    send(&app, &pemilik, &reguler).await.assert_no_content();
+
+    assert!(Shift::find_or_fail(online.id).await?.needs_review);
+    assert!(latest_shift_of(&kasir).await?.needs_review);
+    assert!(!latest_shift_of(&pemilik).await?.needs_review);
+
+    Ok(())
+}
+
 /// Otherwise a count sent hours later adds overtime after someone else took over the drawer.
 #[laravel::test]
 async fn a_late_count_keeps_the_time_the_server_ended_the_shift(app: Application) -> laravel::Result<()> {

@@ -41,6 +41,7 @@ async fn store_dashboard(today: Date) -> laravel::Result<Page> {
             negative_stock => negative_stock().await?,
             sales_to_review => sales_to_review().await?,
             uncounted_shifts => ShiftSummary::uncounted_during(week).await?,
+            shifts_to_review => ShiftSummary::to_review().await?,
             stock => Product::query()
                 .filter(Product::is_active.eq(true))
                 .order_by(Product::name)

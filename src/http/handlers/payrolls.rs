@@ -16,6 +16,7 @@ struct UnpaidKaryawan {
     overtime_minutes: u32,
     overtime_wage: u32,
     wages: i64,
+    waiting_shifts: usize,
 }
 
 #[derive(Serialize)]
@@ -49,7 +50,7 @@ async fn unpaid(karyawan: &[User]) -> laravel::Result<Vec<UnpaidKaryawan>> {
 
     for user in karyawan {
         let work = UnpaidWork::until(user, today).await?;
-        if work.shifts.is_empty() {
+        if work.shifts.is_empty() && work.waiting.is_empty() {
             continue;
         }
         unpaid.push(UnpaidKaryawan {
@@ -60,6 +61,7 @@ async fn unpaid(karyawan: &[User]) -> laravel::Result<Vec<UnpaidKaryawan>> {
             overtime_minutes: work.overtime_minutes,
             overtime_wage: user.overtime_wage,
             wages: work.wages(user),
+            waiting_shifts: work.waiting.len(),
         });
     }
 

@@ -60,6 +60,12 @@ pub struct Shift {
     pub is_offline: bool,
     /// The payment that covered this shift.
     pub payroll_id: Option<u64>,
+    /// A karyawan's shift with times from the cashier PC, which pemilik check before it's paid.
+    #[default]
+    pub needs_review: bool,
+    /// Pemilik judged the shift made up, so no payment covers it.
+    #[default]
+    pub pay_refused: bool,
 }
 
 impl Shift {
@@ -155,5 +161,10 @@ impl ShiftPolicy {
 
     pub fn close(user: &User, shift: &Shift) -> bool {
         user.id == shift.user_id && shift.closed_at.is_none()
+    }
+
+    /// Pemilik may change their mind until a payment covers the shift.
+    pub fn review(user: &User, shift: &Shift) -> bool {
+        user.is_pemilik() && shift.payroll_id.is_none()
     }
 }

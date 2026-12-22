@@ -37,6 +37,7 @@ pub fn routes(route: &mut Router) {
                 Action::Store,
                 Action::Show,
             ]);
+            resource!(shifts::reviews::{store});
             resource!(sales::{index, create, store, show});
             resource!(sales::voids::{create, store});
             resource!(sales::reviews::{store});

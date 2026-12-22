@@ -50,6 +50,7 @@ pub async fn create(
             overtime_minutes => work.overtime_minutes,
             wages => work.wages(&account),
             shifts => ShiftSummary::of(work.shifts).await?,
+            waiting_shifts => ShiftSummary::of(work.waiting).await?,
             account,
         },
     ))

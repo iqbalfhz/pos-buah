@@ -11,10 +11,12 @@ interface Props {
     salesToReview: Sale[];
     /** Shifts closed without counting the drawer. */
     uncountedShifts: ShiftSummary[];
+    /** Offline shifts that wait for pemilik before they're paid. */
+    shiftsToReview: ShiftSummary[];
 }
 
-export default function ToCheck({ negativeStock, salesToReview, uncountedShifts }: Props) {
-    const count = negativeStock.length + salesToReview.length + uncountedShifts.length;
+export default function ToCheck({ negativeStock, salesToReview, uncountedShifts, shiftsToReview }: Props) {
+    const count = negativeStock.length + salesToReview.length + uncountedShifts.length + shiftsToReview.length;
 
     return (
         <section className="rounded-xl bg-white/70 p-5 ring-1 ring-ink/10 sm:p-6">
@@ -52,6 +54,17 @@ export default function ToCheck({ negativeStock, salesToReview, uncountedShifts 
                             action="Buka struk"
                         >
                             Transaksi offline {sale.number} perlu dicek
+                        </CheckItem>
+                    ))}
+                    {shiftsToReview.map((shift) => (
+                        <CheckItem
+                            key={`offline-shift-${shift.id}`}
+                            icon={WifiOff}
+                            href={`/shifts/${shift.id}`}
+                            action="Cek shift"
+                        >
+                            {SHIFT_LABELS[shift.kind]} offline {shift.cashier}, {formatStoreTime(shift.opened_at)},
+                            dicek dulu sebelum dibayar
                         </CheckItem>
                     ))}
                     {uncountedShifts.map((shift) => (

@@ -34,12 +34,14 @@ interface Props {
     negative_stock: Product[];
     /** Offline sales whose numbers don't match the server's, whatever their date. */
     sales_to_review: Sale[];
+    /** Offline shifts that wait for pemilik before they're paid, whatever their date. */
+    shifts_to_review: ShiftSummary[];
     shifts: ShiftSummary[];
 }
 
 export default function ReportsStore(props: Props) {
     const { period, date, days, total, payments, discounts, earnings, stock_notes, negative_stock } = props;
-    const { sales_to_review, shifts } = props;
+    const { sales_to_review, shifts_to_review, shifts } = props;
     const range = formatDays(days.first, days.last);
 
     return (
@@ -81,6 +83,7 @@ export default function ReportsStore(props: Props) {
                     negativeStock={negative_stock}
                     salesToReview={sales_to_review}
                     uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
+                    shiftsToReview={shifts_to_review}
                 />
             </div>
 

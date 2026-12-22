@@ -101,4 +101,4 @@ Kalau domainnya lewat proxy Cloudflare (awan oranye), semua pengunjung terlihat 
 
 - Transaksi offline yang belum terkirim tersimpan di PC kasir bersama kartu login kasirnya. Orang yang paham komputer dan memegang PC itu bisa menyalahgunakannya. Kunci layar PC, dan beri setiap kasir PIN yang tidak mudah ditebak.
 - Jam transaksi offline mengikuti jam PC. Jam yang terlalu cepat dikoreksi server, tapi jam yang terlambat hanya bisa ditandai untuk dicek.
-- Jam shift offline juga mengikuti jam PC, dan server tidak bisa memastikan shift itu benar terjadi. Karyawan yang paham komputer bisa mengirim shift offline buatan supaya gajinya bertambah. Shift seperti ini selalu bertanda "offline" di Laporan dan di halaman Bayar gaji. Periksa jam dan lemburnya sebelum membayar.
+- Jam shift offline juga mengikuti jam PC, dan server tidak bisa memastikan shift itu benar terjadi. Karyawan yang paham komputer bisa mengirim shift offline buatan supaya gajinya bertambah. Karena itu shift offline karyawan baru ikut dibayar setelah pemilik menandainya "Sudah dicek" di Rincian shift. Periksa jam dan lemburnya dulu, dan pilih "Jangan dibayar" kalau shift itu tidak benar terjadi.

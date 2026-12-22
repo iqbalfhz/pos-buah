@@ -156,6 +156,8 @@ Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah aku
 | counted_cash | Uang laci saat tutup. Kosong kalau "belum dihitung" |
 | is_offline | Ya kalau dibuka atau ditutup saat offline, jadi jamnya dari PC kasir |
 | payroll_id | Pembayaran gaji yang mencakup shift ini. Kosong kalau belum dibayar |
+| needs_review | Ya kalau shift offline karyawan ini belum dicek pemilik, jadi belum ikut dibayar |
+| pay_refused | Ya kalau pemilik memutuskan shift ini tidak dibayar |
 
 Selisih laci dan lama lembur dihitung saat laporan dibuat, tidak disimpan.
 
@@ -187,7 +189,7 @@ Satu baris untuk setiap gaji yang dibayar. Angkanya disalin saat dibayar dan tid
 Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 - Gaji = jumlah shift x upah per shift + lembur + bonus - potongan. Lembur dihitung per menit dari upah per jam, dan pecahan rupiah dibuang.
 - Shift 1 dan Shift 2 di hari yang sama dibayar dua shift. Shift yang sama, kalau ditutup lalu dibuka lagi di hari itu, tetap dibayar satu.
-- Yang dibayar adalah semua shift selesai yang belum dibayar sampai tanggal yang dipilih. Shift offline yang terlambat terkirim ikut di gaji berikutnya.
+- Yang dibayar adalah semua shift selesai yang belum dibayar sampai tanggal yang dipilih. Shift offline ikut dibayar setelah dicek pemilik, di gaji berikutnya kalau terlambat terkirim.
 - Upah yang diganti berlaku untuk semua shift yang belum dibayar.
 - Gaji yang sudah dibayar tidak bisa diubah. Kekeliruan diperbaiki lewat bonus atau potongan di gaji berikutnya.
 - Hanya pemilik yang bisa melihat upah dan gaji. Pemilik sendiri tidak digaji.
@@ -357,7 +359,7 @@ Diputuskan 22 Desember 2026, untuk desain ulang tampilan, dikerjakan dalam tiga 
 
 Aturan Beranda:
 - Pemilik melihat penjualan, transaksi, dan laba hari ini dibanding kemarin, uang masuk per metode bayar, grafik penjualan dan laba 7 hari terakhir (bisa dilihat sebagai tabel), daftar perlu dicek, lima produk terlaris hari ini, dan stok tiap produk aktif.
-- Daftar perlu dicek berisi stok minus, transaksi offline yang perlu dicek, dan shift 7 hari terakhir yang ditutup tanpa hitung laci.
+- Daftar perlu dicek berisi stok minus, transaksi offline yang perlu dicek, shift offline karyawan yang belum dicek, dan shift 7 hari terakhir yang ditutup tanpa hitung laci.
 - Karyawan melihat shift-nya, penjualannya sendiri hari ini tanpa modal dan laba, dan lima transaksi terakhirnya.
 - Halaman login menampilkan nama toko, alamat, dan telepon dari Pengaturan.
 
@@ -374,6 +376,12 @@ Diputuskan 22 Desember 2026, dari audit keamanan dan bug:
 - Satu transaksi paling banyak 100 baris, dan satu packing paling banyak 20 buah, supaya kiriman buatan yang sangat panjang tidak bisa memperlambat server.
 - Hitungan laci offline yang datang terlambat tidak menggeser jam tutup shift melewati saat server mengakhirinya, jadi tidak menambah lembur. Jam tutup juga tidak pernah lebih awal dari jam buka.
 - Angka yang terlalu besar untuk disimpan menghentikan permintaan, bukan tersimpan sebagai angka yang salah.
+
+Diputuskan 22 Desember 2026, shift offline dicek pemilik sebelum dibayar:
+- Shift karyawan yang dibuka atau ditutup saat offline menunggu dicek pemilik, karena jamnya dari PC kasir. Shift pemilik tidak perlu dicek, karena pemilik tidak digaji.
+- Shift ini muncul di daftar perlu dicek di Beranda dan Laporan, bertanda "Perlu dicek" di tabel shift, dan ditampilkan terpisah di halaman Bayar gaji sebagai "Menunggu dicek".
+- Di Rincian shift, pemilik memilih "Sudah dicek" (ikut dibayar) atau "Jangan dibayar". Shift yang tidak dibayar beserta penjualannya tetap tercatat, dan masih bisa dibayar lewat "Bayar juga" selama gajinya belum dibayar.
+- Shift offline yang sudah ada sebelum aturan ini dan belum dibayar ikut menunggu dicek.
 
 ## 8. Risiko
 

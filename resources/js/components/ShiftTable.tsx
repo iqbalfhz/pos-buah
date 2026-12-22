@@ -44,6 +44,8 @@ function ShiftRow({ shift }: { shift: ShiftSummary }) {
                     {shift.is_offline && (
                         <Badge title="Jamnya dari PC kasir, karena internet sedang putus">offline</Badge>
                     )}
+                    {shift.needs_review && <Badge tone="danger">Perlu dicek</Badge>}
+                    {shift.pay_refused && !shift.needs_review && <Badge>Tidak dibayar</Badge>}
                 </span>
             </td>
             <td>{shift.cashier}</td>

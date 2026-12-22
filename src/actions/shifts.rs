@@ -75,6 +75,7 @@ pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::
                 closed_at: closing_time(&shift, closing.closed_at),
                 counted_cash: closing.counted_cash,
                 is_offline: true,
+                needs_review: needs_review(cashier, shift.payroll_id),
             })
             .await?;
         }
@@ -82,6 +83,12 @@ pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::
         Ok(())
     })
     .await
+}
+
+/// Times from the cashier PC decide a karyawan's wages, so pemilik check them first. Pemilik aren't paid
+/// wages, and a shift that was already paid stays as it was.
+fn needs_review(cashier: &User, payroll_id: Option<u64>) -> bool {
+    !cashier.is_pemilik() && payroll_id.is_none()
 }
 
 /// The PC's closing time, kept between the opening and the moment the server ended the shift, so a count
@@ -116,6 +123,7 @@ async fn open_offline(cashier: &User, offline: &OfflineShift) -> laravel::Result
         opened_at: offline.opened_at,
         closed_at: next.map(|shift| shift.opened_at),
         is_offline: true,
+        needs_review: needs_review(cashier, None),
     })
     .await
 }

@@ -15,6 +15,8 @@ pub struct UnpaidWork {
     /// Closing a shift and opening it again on the same day still counts as one.
     pub shift_count: u32,
     pub overtime_minutes: u32,
+    /// Offline shifts that pemilik haven't checked yet. They're paid once checked.
+    pub waiting: Vec<Shift>,
 }
 
 /// What pemilik add to or take from the wages.
@@ -27,14 +29,16 @@ pub struct Adjustment {
 impl UnpaidWork {
     pub async fn until(karyawan: &User, last_day: Date) -> laravel::Result<UnpaidWork> {
         let end = last_day.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
-        let shifts = Shift::query()
+        let unpaid = Shift::query()
             .filter(Shift::user_id.eq(karyawan.id))
             .filter(Shift::payroll_id.is_null())
+            .filter(Shift::pay_refused.eq(false))
             .filter(Shift::closed_at.is_not_null())
             .filter(Shift::opened_at.lt(end))
             .order_by(Shift::opened_at)
             .get()
             .await?;
+        let (waiting, shifts): (Vec<Shift>, Vec<Shift>) = unpaid.into_iter().partition(|shift| shift.needs_review);
         let mut overtime_minutes = 0;
         for shift in &shifts {
             overtime_minutes += shift.overtime_minutes()?.unwrap_or(0);
@@ -44,6 +48,7 @@ impl UnpaidWork {
             shift_count: count_unpaid(karyawan, &shifts).await?,
             overtime_minutes: u32::try_from(overtime_minutes)?,
             shifts,
+            waiting,
         })
     }
 

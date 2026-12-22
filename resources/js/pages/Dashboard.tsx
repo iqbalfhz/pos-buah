@@ -36,6 +36,8 @@ interface StoreProps {
     negative_stock: Product[];
     sales_to_review: Sale[];
     uncounted_shifts: ShiftSummary[];
+    /** Offline shifts that wait for pemilik before they're paid. */
+    shifts_to_review: ShiftSummary[];
     stock: Product[];
 }
 
@@ -72,7 +74,8 @@ function Greeting({ user, today }: { user: User; today: string }) {
 }
 
 function StoreDashboard(props: StoreProps) {
-    const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, stock } = props;
+    const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review, stock } =
+        props;
     const today = days[days.length - 1];
     const yesterday = days[days.length - 2];
 
@@ -110,6 +113,7 @@ function StoreDashboard(props: StoreProps) {
                     negativeStock={negative_stock}
                     salesToReview={sales_to_review}
                     uncountedShifts={uncounted_shifts}
+                    shiftsToReview={shifts_to_review}
                 />
             </div>
 

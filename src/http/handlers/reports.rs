@@ -51,6 +51,7 @@ async fn store_report(period: Period, date: Date) -> laravel::Result<Page> {
             stock_notes,
             negative_stock => negative_stock().await?,
             sales_to_review => sales_to_review().await?,
+            shifts_to_review => ShiftSummary::to_review().await?,
             shifts => ShiftSummary::during(days, None).await?,
         },
     ))

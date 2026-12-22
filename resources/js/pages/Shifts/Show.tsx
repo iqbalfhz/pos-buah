@@ -1,11 +1,13 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import PageHeader from '@/components/PageHeader';
 import Panel from '@/components/Panel';
+import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { formatRupiah } from '@/lib/products';
+import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { SharedProps, Shift, User } from '@/types';
 
@@ -14,18 +16,26 @@ interface Props {
     shown_shift: Shift;
     expected_cash: number;
     cash_difference: number | null;
+    cashier: string;
+    /** `null` while running or uncounted. */
+    overtime_minutes: number | null;
+    /** Pemilik decide whether an offline shift is paid, until a payment covers it. */
+    can_review: boolean;
 }
 
-export default function ShiftsShow({ shown_shift: shift, expected_cash, cash_difference }: Props) {
+export default function ShiftsShow(props: Props) {
+    const { shown_shift: shift, expected_cash, cash_difference, cashier, can_review } = props;
     const { user } = usePage<SharedProps & { user: User }>().props;
 
     return (
         <AppLayout title={SHIFT_LABELS[shift.kind]}>
             <PageHeader
                 title={SHIFT_LABELS[shift.kind]}
-                description={`Dibuka ${formatStoreTime(shift.opened_at)}`}
+                description={`${cashier}, dibuka ${formatStoreTime(shift.opened_at)}`}
                 back={user.role === 'pemilik' ? { href: '/reports', label: 'Laporan' } : undefined}
             />
+
+            {can_review && <ReviewNotice {...props} />}
 
             <Panel title="Uang laci" className="max-w-md">
                 <CashDifference amount={cash_difference} />
@@ -47,6 +57,58 @@ export default function ShiftsShow({ shown_shift: shift, expected_cash, cash_dif
                 Keluar
             </Link>
         </AppLayout>
+    );
+}
+
+function ReviewNotice({ shown_shift: shift, cashier, overtime_minutes }: Props) {
+    const isRefused = shift.pay_refused && !shift.needs_review;
+
+    return (
+        <section className="mb-8 max-w-xl rounded-xl bg-brick/[0.06] p-5 text-sm ring-1 ring-brick/20">
+            <h2 className="font-medium text-brick">
+                {isRefused ? 'Shift ini tidak dibayar' : 'Shift offline ini dicek dulu sebelum dibayar'}
+            </h2>
+            <p className="mt-1 text-ink/70">
+                {isRefused
+                    ? 'Kalau ternyata keliru, shift ini masih bisa dibayar selama gajinya belum dibayar.'
+                    : `Jam buka dan tutupnya dari PC kasir, karena internet sedang putus. Pastikan ${cashier} memang bekerja di jam itu.`}
+            </p>
+            <dl className="mt-3 grid max-w-xs grid-cols-[1fr_auto] gap-y-1 tabular-nums">
+                <dt className="text-ink/60">Dibuka</dt>
+                <dd className="text-right">{formatStoreTime(shift.opened_at)}</dd>
+                <dt className="text-ink/60">Ditutup</dt>
+                <dd className="text-right">
+                    {shift.closed_at === null ? 'Masih berjalan' : formatStoreTime(shift.closed_at)}
+                </dd>
+                <dt className="text-ink/60">Lembur</dt>
+                <dd className="text-right">{overtime_minutes ? formatDuration(overtime_minutes) : '—'}</dd>
+            </dl>
+            <div className="mt-4 flex flex-wrap gap-3">
+                <ReviewButton shift={shift} isPaid>
+                    {isRefused ? 'Bayar juga' : 'Sudah dicek'}
+                </ReviewButton>
+                {!isRefused && (
+                    <ReviewButton shift={shift} isPaid={false}>
+                        Jangan dibayar
+                    </ReviewButton>
+                )}
+            </div>
+        </section>
+    );
+}
+
+function ReviewButton({ shift, isPaid, children }: { shift: Shift; isPaid: boolean; children: ReactNode }) {
+    return (
+        <Form action={`/shifts/${shift.id}/reviews`} method="post">
+            {({ processing }) => (
+                <>
+                    <input type="hidden" name="is_paid" value={isPaid ? '1' : '0'} />
+                    <SubmitButton processing={processing} variant={isPaid ? 'primary' : 'danger'}>
+                        {children}
+                    </SubmitButton>
+                </>
+            )}
+        </Form>
     );
 }
 

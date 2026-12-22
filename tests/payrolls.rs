@@ -1,6 +1,7 @@
 use app::actions;
-use app::models::{Payroll, STORE_TIMEZONE, Shift, ShiftKind, User};
+use app::models::{OfflinePass, Payroll, STORE_TIMEZONE, Shift, ShiftKind, User};
 use laravel::model::{create, update};
+use laravel::str;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
@@ -191,6 +192,130 @@ async fn karyawan_without_a_wage_are_not_paid_yet(app: Application) -> laravel::
 }
 
 #[laravel::test]
+async fn offline_shifts_are_paid_once_pemilik_check_them(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    work(&app, &rina, ShiftKind::Shift1, (21, 8, 0), (21, 14, 50)).await?;
+    let offline = work_offline(&app, &rina, (21, 15, 0), (21, 22, 30)).await?;
+
+    app.get("/payrolls")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("unpaid.0.wages", 80_000)
+        .equals("unpaid.0.waiting_shifts", 1);
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts", 1)
+        .has_count("waiting_shifts", 1)
+        .equals("waiting_shifts.0.id", offline.id);
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts_to_review", 1);
+    app.get(format!("/shifts/{}", offline.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("can_review", true)
+        .equals("cashier", rina.name.as_str())
+        .equals("overtime_minutes", 30);
+
+    review(&app, &pemilik, &offline, "1")
+        .await
+        .assert_redirect_to(format!("/shifts/{}", offline.id));
+
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts", 2)
+        .has_count("waiting_shifts", 0)
+        .equals("wages", 2 * 80_000 + 7_500);
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts_to_review", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_shift_pemilik_refuse_is_never_paid(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let made_up = work_offline(&app, &rina, (20, 15, 0), (20, 23, 59)).await?;
+
+    review(&app, &pemilik, &made_up, "0")
+        .await
+        .assert_redirect_to(format!("/shifts/{}", made_up.id));
+
+    app.get("/payrolls")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("unpaid", 0);
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts_to_review", 0);
+    pay(&app, &pemilik, &rina, json!({ "last_day": "2026-12-21", "total": 0 }))
+        .await
+        .assert_invalid(&["total"]);
+
+    // Until the shift is paid, pemilik may change their mind...
+    app.get(format!("/shifts/{}", made_up.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("can_review", true);
+    review(&app, &pemilik, &made_up, "1").await.assert_redirect();
+    app.get(payrolls_url(&rina, "/create"))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("shifts", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_pemilik_check_shifts_and_only_before_paying(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let offline = work_offline(&app, &rina, (21, 15, 0), (21, 22, 0)).await?;
+    actions::shifts::open(&rina, ShiftKind::Shift2, 0).await?;
+
+    review(&app, &rina, &offline, "1").await.assert_forbidden();
+    assert!(Shift::find_or_fail(offline.id).await?.needs_review);
+    app.get(format!("/shifts/{}", offline.id))
+        .acting_as(&rina)
+        .await
+        .assert_inertia()
+        .equals("can_review", false);
+
+    review(&app, &pemilik, &offline, "1").await.assert_redirect();
+    pay(
+        &app,
+        &pemilik,
+        &rina,
+        json!({ "last_day": "2026-12-21", "total": 80_000 }),
+    )
+    .await
+    .assert_redirect_to("/payrolls");
+
+    review(&app, &pemilik, &offline, "0").await.assert_forbidden();
+    assert!(!Shift::find_or_fail(offline.id).await?.pay_refused);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn wages_are_set_and_seen_by_pemilik_only(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     let other_pemilik = User::factory().pemilik().create().await?;
@@ -250,6 +375,40 @@ async fn work(
     app.travel_to(store_time(closed_at));
 
     actions::shifts::close(&mut shift, Some(0)).await
+}
+
+/// Works one Shift 2 that the cashier PC opened and closed without internet.
+async fn work_offline(
+    app: &Application,
+    user: &User,
+    opened_at: (i8, i8, i8),
+    closed_at: (i8, i8, i8),
+) -> laravel::Result<Shift> {
+    let uuid = str::uuid();
+    app.travel_to(store_time(closed_at));
+    app.post("/offline-shifts")
+        .acting_as(user)
+        .json(json!({
+            "uuid": uuid,
+            "offline_pass": OfflinePass::issue(user)?,
+            "kind": "shift_2",
+            "opening_cash": 0,
+            "opened_at": store_time(opened_at).timestamp(),
+            "closed_at": store_time(closed_at).timestamp(),
+            "counted_cash": 0,
+        }))
+        .await
+        .assert_no_content();
+
+    Shift::query().filter(Shift::uuid.eq(uuid)).first_or_fail().await
+}
+
+/// Sends what the shift page's buttons send: "1" to pay the shift, "0" to refuse it.
+async fn review(app: &Application, user: &User, shift: &Shift, is_paid: &str) -> TestResponse {
+    app.post(format!("/shifts/{}/reviews", shift.id))
+        .acting_as(user)
+        .json(json!({ "is_paid": is_paid }))
+        .await
 }
 
 async fn pay(app: &Application, user: &User, karyawan: &User, payment: Value) -> TestResponse {

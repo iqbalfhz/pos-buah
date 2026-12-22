@@ -61,8 +61,6 @@ export default function PayrollsIndex({ unpaid, payments }: Props) {
 }
 
 function UnpaidCard({ karyawan }: { karyawan: UnpaidKaryawan }) {
-    const hasWage = karyawan.shift_wage > 0;
-
     return (
         <li className="flex flex-col rounded-xl bg-white/70 p-5 ring-1 ring-ink/10">
             <div className="flex items-center gap-3">
@@ -72,20 +70,41 @@ function UnpaidCard({ karyawan }: { karyawan: UnpaidKaryawan }) {
                 <p className="font-medium">{karyawan.name}</p>
             </div>
             <div className="mt-4 flex-1 text-sm text-ink/60 tabular-nums">
-                <p>{describeShiftPay(karyawan)}</p>
+                {karyawan.shift_count > 0 && <p>{describeShiftPay(karyawan)}</p>}
                 {karyawan.overtime_minutes > 0 && <p>{describeOvertimePay(karyawan)}</p>}
+                {karyawan.waiting_shifts > 0 && (
+                    <p className="text-brick">{karyawan.waiting_shifts} shift offline menunggu dicek</p>
+                )}
             </div>
-            {hasWage ? (
-                <div className="mt-5 flex items-end justify-between gap-4">
-                    <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatRupiah(karyawan.wages)}</p>
-                    <ButtonLink href={`/users/${karyawan.id}/payrolls/create`}>Bayar</ButtonLink>
-                </div>
-            ) : (
-                <div className="mt-5">
-                    <TextLink href={`/users/${karyawan.id}/edit`}>Isi upahnya dulu</TextLink>
-                </div>
-            )}
+            <UnpaidCardAction karyawan={karyawan} />
         </li>
+    );
+}
+
+function UnpaidCardAction({ karyawan }: { karyawan: UnpaidKaryawan }) {
+    const payPage = `/users/${karyawan.id}/payrolls/create`;
+
+    if (karyawan.shift_wage === 0) {
+        return (
+            <div className="mt-5">
+                <TextLink href={`/users/${karyawan.id}/edit`}>Isi upahnya dulu</TextLink>
+            </div>
+        );
+    }
+    // Only offline shifts that wait for pemilik, so nothing can be paid yet.
+    if (karyawan.shift_count === 0) {
+        return (
+            <div className="mt-5">
+                <TextLink href={payPage}>Lihat shiftnya</TextLink>
+            </div>
+        );
+    }
+
+    return (
+        <div className="mt-5 flex items-end justify-between gap-4">
+            <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatRupiah(karyawan.wages)}</p>
+            <ButtonLink href={payPage}>Bayar</ButtonLink>
+        </div>
     );
 }
 

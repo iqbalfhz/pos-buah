@@ -360,6 +360,17 @@ impl ShiftSummary {
         ShiftSummary::of(uncounted).await
     }
 
+    /// Offline shifts that wait for pemilik before they're paid, whatever their date.
+    pub async fn to_review() -> laravel::Result<Vec<ShiftSummary>> {
+        let shifts = Shift::query()
+            .filter(Shift::needs_review.eq(true))
+            .order_by(Shift::opened_at)
+            .get()
+            .await?;
+
+        ShiftSummary::of(shifts).await
+    }
+
     pub async fn of(shifts: Vec<Shift>) -> laravel::Result<Vec<ShiftSummary>> {
         let users = User::query().get().await?;
         let names: HashMap<u64, &str> = users.iter().map(|user| (user.id, user.name.as_str())).collect();

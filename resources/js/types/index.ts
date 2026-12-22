@@ -28,6 +28,10 @@ export type Shift = {
     is_offline: boolean;
     /** The payment that covered it, or `null` while unpaid. */
     payroll_id: number | null;
+    /** A karyawan's offline shift that pemilik check before it's paid. */
+    needs_review: boolean;
+    /** Pemilik judged it made up, so it's never paid. */
+    pay_refused: boolean;
 };
 
 export type CurrentShift = Pick<Shift, 'id' | 'uuid' | 'kind' | 'opening_cash' | 'opened_at'> & {
@@ -243,6 +247,8 @@ export type UnpaidKaryawan = Pick<Payroll, 'shift_count' | 'shift_wage' | 'overt
     id: number;
     name: string;
     wages: number;
+    /** Offline shifts that are paid once pemilik check them. */
+    waiting_shifts: number;
 };
 
 /** In mm. */

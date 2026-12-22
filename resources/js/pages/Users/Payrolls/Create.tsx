@@ -25,10 +25,12 @@ interface Props {
     overtime_minutes: number;
     wages: number;
     shifts: ShiftSummary[];
+    /** Offline shifts that are paid once pemilik check them. */
+    waiting_shifts: ShiftSummary[];
 }
 
 export default function UsersPayrollsCreate(props: Props) {
-    const { account, last_day, shift_wage, shift_count, shifts } = props;
+    const { account, last_day, shift_wage, shift_count, shifts, waiting_shifts } = props;
     const { errors } = usePage().props;
 
     return (
@@ -75,6 +77,15 @@ export default function UsersPayrollsCreate(props: Props) {
             >
                 <ShiftTable shifts={shifts} />
             </Section>
+
+            {waiting_shifts.length > 0 && (
+                <Section
+                    title="Menunggu dicek"
+                    description="Shift offline ini ikut dibayar setelah ditandai Sudah dicek di Rincian."
+                >
+                    <ShiftTable shifts={waiting_shifts} />
+                </Section>
+            )}
         </AppLayout>
     );
 }
