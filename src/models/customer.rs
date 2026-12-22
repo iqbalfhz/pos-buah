@@ -33,6 +33,8 @@ pub struct CustomerWithDebt {
     pub debt: i64,
     /// Store days since their oldest unpaid bon, or `None` while they owe nothing.
     pub debt_days: Option<i64>,
+    /// Unpaid for more days than the store's settings allow.
+    pub is_overdue: bool,
 }
 
 /// What the cashier needs to pick a customer for a bon, without their phone or note.
@@ -65,13 +67,16 @@ impl Customer {
     pub async fn with_debts(customers: Vec<Customer>, today: Date) -> laravel::Result<Vec<CustomerWithDebt>> {
         let debts = debts(None).await?;
         let mut unpaid = unpaid_bon(None).await?;
+        let reminder_days = Settings::current().await?.debt_reminder_days;
         let mut with_debts = Vec::new();
 
         for customer in customers {
             let oldest = unpaid.remove(&customer.id).and_then(|bon| bon.into_iter().next());
+            let debt_days = oldest.map(|bon| days_since(bon.created_at, today)).transpose()?;
             with_debts.push(CustomerWithDebt {
                 debt: debts.get(&customer.id).copied().unwrap_or(0),
-                debt_days: oldest.map(|bon| days_since(bon.created_at, today)).transpose()?,
+                debt_days,
+                is_overdue: is_overdue(debt_days, reminder_days),
                 customer,
             });
         }
@@ -81,14 +86,11 @@ impl Customer {
 
     /// Customers whose oldest unpaid bon is older than the store's settings allow, longest unpaid first.
     pub async fn overdue(today: Date) -> laravel::Result<Vec<CustomerWithDebt>> {
-        let Some(reminder_days) = Settings::current().await?.debt_reminder_days else {
-            return Ok(Vec::new());
-        };
         let customers = Customer::query().order_by(Customer::name).get().await?;
         let mut overdue: Vec<CustomerWithDebt> = Customer::with_debts(customers, today)
             .await?
             .into_iter()
-            .filter(|customer| customer.debt_days.is_some_and(|days| days > i64::from(reminder_days)))
+            .filter(|customer| customer.is_overdue)
             .collect();
         longest_unpaid_first(&mut overdue);
 
@@ -182,7 +184,7 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
         .order_by(Sale::id)
         .get()
         .await?;
-    let mut paid: HashMap<u64, i64> = HashMap::new();
+    let mut paid = payments(only).await?;
     let mut unpaid: HashMap<u64, Vec<UnpaidBon>> = HashMap::new();
 
     for sale in sales {
@@ -205,6 +207,14 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
     }
 
     Ok(unpaid)
+}
+
+/// Bon unpaid for more days than `reminder_days`. Without a setting, nothing is overdue.
+fn is_overdue(debt_days: Option<i64>, reminder_days: Option<u32>) -> bool {
+    match (debt_days, reminder_days) {
+        (Some(days), Some(limit)) => days > i64::from(limit),
+        _ => false,
+    }
 }
 
 /// Whole store days from `time` to `today`, so bon from last night is a day old this morning.

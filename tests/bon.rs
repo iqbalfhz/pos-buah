@@ -468,13 +468,13 @@ async fn the_customer_list_shows_how_long_bon_has_gone_unpaid(app: Application) 
         .await
         .assert_inertia()
         .equals("sort", "nama")
-        .equals("reminder_days", 14)
         .equals("customers.0.name", "Bu Siti")
         .equals("customers.0.debt_days", 12)
         .equals("customers.1.name", "Mbak Rani")
         .equals("customers.1.debt_days", json!(null))
         .equals("customers.2.name", "Pak Darto")
-        .equals("customers.2.debt_days", 14);
+        .equals("customers.2.debt_days", 14)
+        .equals("customers.2.is_overdue", false);
     app.get("/customers?sort=utang_terlama")
         .acting_as(&kasir)
         .await
@@ -510,10 +510,21 @@ async fn pemilik_are_reminded_of_bon_unpaid_too_long(app: Application) -> larave
             .equals("overdue_customers.0.debt", 40_000)
             .equals("overdue_customers.0.debt_days", 15);
     }
+    app.get("/customers")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("customers.0.name", "Bu Siti")
+        .equals("customers.0.is_overdue", false)
+        .equals("customers.1.name", "Pak Darto")
+        .equals("customers.1.is_overdue", true);
 
     // Longest unpaid first, whatever their names.
     let mut settings = Settings::current().await?;
-    update!(settings { debt_reminder_days: Some(13) }).await?;
+    update!(settings {
+        debt_reminder_days: Some(13)
+    })
+    .await?;
     app.get("/")
         .acting_as(&pemilik)
         .await
@@ -522,7 +533,10 @@ async fn pemilik_are_reminded_of_bon_unpaid_too_long(app: Application) -> larave
         .equals("overdue_customers.0.name", "Pak Darto")
         .equals("overdue_customers.1.name", "Bu Siti");
 
-    update!(settings { debt_reminder_days: None }).await?;
+    update!(settings {
+        debt_reminder_days: None
+    })
+    .await?;
     app.get("/")
         .acting_as(&pemilik)
         .await

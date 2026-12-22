@@ -82,7 +82,6 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<CustomerFilt
             search => filters.search,
             sort => filters.sort,
             can_manage,
-            reminder_days => Settings::current().await?.debt_reminder_days,
         },
     ))
 }
