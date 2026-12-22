@@ -7,7 +7,7 @@ import ButtonLink from '@/components/ButtonLink';
 import PageHeader from '@/components/PageHeader';
 import Receipt, { CancelMark, ReceiptDesk } from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
-import WhatsAppReceipt from '@/components/WhatsAppReceipt';
+import WhatsAppSend from '@/components/WhatsAppSend';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { rememberReceipt } from '@/lib/offlineCashier';
@@ -15,6 +15,7 @@ import { usePrintWhenSaved } from '@/lib/print';
 import { formatRupiah } from '@/lib/products';
 import { CASHIER_SCREEN, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
+import { receiptText } from '@/lib/whatsapp';
 import type { BonReceipt, Sale, SaleItem, Settings, Voiding } from '@/types';
 
 /** Refetched with every receipt, then kept for a whole shift in case the connection drops. */
@@ -89,13 +90,12 @@ export default function SalesShow(props: Props) {
                         Cetak ulang
                     </button>
                     {!sale.voided_at && (
-                        <WhatsAppReceipt
-                            sale={sale}
-                            items={items}
-                            itemsTotal={items_total}
-                            cashier={cashier}
-                            settings={settings}
-                            bon={bon}
+                        <WhatsAppSend
+                            label="WhatsApp pembeli"
+                            name="buyer_phone"
+                            button="Kirim struk"
+                            message={receiptText({ sale, items, itemsTotal: items_total, cashier, settings, bon })}
+                            className="mt-3 border-t border-ink/10 pt-5"
                         />
                     )}
                     {can_void && (

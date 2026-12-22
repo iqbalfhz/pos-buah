@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Customer, CustomerPolicy, DebtPayment, User};
+use crate::models::{Customer, CustomerPolicy, DebtPayment, Settings, User};
 
 const RECENT_PAYMENTS: u64 = 30;
 
@@ -65,10 +65,12 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<CustomerFilt
     ))
 }
 
-/// What the customer owes and their latest payments, where the cashier records a new one.
+/// What the customer owes, the bon behind it, and their latest payments, where the cashier records a
+/// new one. Pemilik also send the customer a reminder from here.
 pub async fn show(user: Authenticated<User>, customer: Customer) -> laravel::Result<Page> {
     let can_manage = user.can(CustomerPolicy::manage, ()).await?;
     let debt = customer.debt().await?;
+    let unpaid_bon = customer.unpaid_bon().await?;
     let payments = DebtPayment::query()
         .filter(DebtPayment::customer_id.eq(customer.id))
         .latest(DebtPayment::id)
@@ -78,7 +80,14 @@ pub async fn show(user: Authenticated<User>, customer: Customer) -> laravel::Res
 
     Ok(inertia::render(
         "Customers/Show",
-        props! { customer => shown_to(can_manage, customer), debt, payments, can_manage },
+        props! {
+            customer => shown_to(can_manage, customer),
+            debt,
+            unpaid_bon,
+            payments,
+            can_manage,
+            settings => Settings::current().await?,
+        },
     ))
 }
 

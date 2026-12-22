@@ -12,29 +12,38 @@ import Panel from '@/components/Panel';
 import RadioPills from '@/components/RadioPills';
 import Section from '@/components/Section';
 import SubmitButton from '@/components/SubmitButton';
+import WhatsAppSend from '@/components/WhatsAppSend';
 import AppLayout from '@/layouts/AppLayout';
 import { formatDebtLimit } from '@/lib/customers';
 import { formatRupiah } from '@/lib/products';
 import { PAYMENT_LABELS } from '@/lib/sales';
-import { formatStoreTime } from '@/lib/shifts';
-import type { Customer, DebtPayment, SharedProps } from '@/types';
+import { formatStoreTime, useNow } from '@/lib/shifts';
+import { debtReminderText } from '@/lib/whatsapp';
+import type { Customer, DebtPayment, Settings, SharedProps, UnpaidBon } from '@/types';
 
 type DebtPaymentMethod = DebtPayment['payment_method'];
 
 /** Cash goes into a shift's drawer, so pemilik without a shift take only QRIS or transfer. */
 const METHODS_ON_SHIFT: DebtPaymentMethod[] = ['cash', 'qris', 'transfer'];
 const METHODS_WITHOUT_SHIFT: DebtPaymentMethod[] = ['qris', 'transfer'];
+// On a phone, the time sits under the receipt number and the total waits for a wider screen, so what
+// is left to pay stays in view.
+const WIDE_ONLY = 'hidden sm:table-cell';
 
 interface Props {
     /** Without phone and note for karyawan. */
     customer: Customer;
     debt: number;
+    /** Oldest first. Payments pay off the oldest bon first. */
+    unpaid_bon: UnpaidBon[];
     /** The latest payments, newest first. */
     payments: DebtPayment[];
     can_manage: boolean;
+    settings: Settings;
 }
 
-export default function CustomersShow({ customer, debt, payments, can_manage }: Props) {
+export default function CustomersShow(props: Props) {
+    const { customer, debt, unpaid_bon, payments, can_manage, settings } = props;
     const contact = [customer.phone, customer.note].filter(Boolean).join(' · ');
     const hasDescription = contact !== '' || !customer.is_active;
 
@@ -66,9 +75,20 @@ export default function CustomersShow({ customer, debt, payments, can_manage }: 
             </FigureRow>
 
             {debt > 0 ? (
-                <PaymentForm customer={customer} debt={debt} />
+                <div className="grid items-start gap-6 lg:grid-cols-2">
+                    <PaymentForm customer={customer} debt={debt} />
+                    {can_manage && (
+                        <ReminderPanel customer={customer} debt={debt} unpaidBon={unpaid_bon} settings={settings} />
+                    )}
+                </div>
             ) : (
                 <p className="text-ink/60">{customer.name} sedang tidak punya utang.</p>
+            )}
+
+            {unpaid_bon.length > 0 && (
+                <Section title="Bon belum lunas" description="Pembayaran melunasi bon paling lama dulu.">
+                    <UnpaidBonTable unpaidBon={unpaid_bon} canOpen={can_manage} />
+                </Section>
             )}
 
             <Section title="Pembayaran terakhir">
@@ -110,6 +130,35 @@ function PaymentForm({ customer, debt }: { customer: Customer; debt: number }) {
                     </>
                 )}
             </Form>
+        </Panel>
+    );
+}
+
+interface ReminderPanelProps {
+    customer: Customer;
+    debt: number;
+    unpaidBon: UnpaidBon[];
+    settings: Settings;
+}
+
+function ReminderPanel({ customer, debt, unpaidBon, settings }: ReminderPanelProps) {
+    const today = useNow();
+    const message = debtReminderText({ customer: customer.name, debt, unpaidBon, settings, today });
+
+    return (
+        <Panel title="Tagih lewat WhatsApp" className="max-w-md">
+            <p className="mt-2 text-sm text-ink/60">
+                Pesannya berisi sisa utang dan bon yang belum lunas. WhatsApp terbuka dengan pesan siap kirim, lalu
+                tekan kirim sendiri.
+            </p>
+            <WhatsAppSend
+                label="WhatsApp pelanggan"
+                name="customer_phone"
+                defaultPhone={customer.phone ?? ''}
+                button="Kirim tagihan"
+                message={message}
+                className="mt-5"
+            />
         </Panel>
     );
 }
@@ -170,6 +219,43 @@ function DebtAfter({ debt, amount }: { debt: number; amount: string }) {
         <span className="text-sm text-ink/60">
             {debtAfter === 0 ? 'Utangnya lunas.' : `Sisa utang setelah ini ${formatRupiah(debtAfter)}.`}
         </span>
+    );
+}
+
+function UnpaidBonTable({ unpaidBon, canOpen }: { unpaidBon: UnpaidBon[]; canOpen: boolean }) {
+    return (
+        <DataTable>
+            <thead>
+                <tr>
+                    <th className={WIDE_ONLY}>Waktu</th>
+                    <th>Struk</th>
+                    <th className={`${WIDE_ONLY} text-right`}>Total</th>
+                    <th className="text-right">Belum dibayar</th>
+                </tr>
+            </thead>
+            <tbody>
+                {unpaidBon.map((bon) => (
+                    <tr key={bon.id} className="align-top">
+                        <td className={WIDE_ONLY}>{formatStoreTime(bon.created_at)}</td>
+                        <td>
+                            {/* Karyawan open only their own sales, so the number stays plain for them. */}
+                            {canOpen ? (
+                                <Link href={`/sales/${bon.id}`} className="font-medium text-pine hover:underline">
+                                    {bon.number}
+                                </Link>
+                            ) : (
+                                bon.number
+                            )}
+                            <span className="block text-xs text-ink/60 sm:hidden">
+                                {formatStoreTime(bon.created_at)}
+                            </span>
+                        </td>
+                        <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(bon.total)}</td>
+                        <td className="text-right font-medium">{formatRupiah(bon.remaining)}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </DataTable>
     );
 }
 

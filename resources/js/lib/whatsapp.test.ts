@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
-import type { ReceiptSale, SaleItem, Settings } from '@/types';
+import { debtReminderText, receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
+import type { ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
 
 const sale: ReceiptSale = {
     number: '22-12-26-1030-0003',
@@ -116,4 +116,32 @@ test('the link opens a chat with that number and the receipt already typed', () 
 
     expect(`${link.origin}${link.pathname}`).toBe('https://wa.me/6281234567890');
     expect(link.searchParams.get('text')).toBe('*Total: Rp83.000*\nTerima kasih & sampai jumpa');
+});
+
+test('a debt reminder lists the bon not paid off yet, oldest first', () => {
+    const unpaidBon: UnpaidBon[] = [
+        { id: 3, number: '18-12-26-1030-0003', created_at: '2026-12-18T03:30:00Z', total: 45_000, remaining: 20_000 },
+        { id: 9, number: '20-12-26-0915-0011', created_at: '2026-12-20T02:15:00Z', total: 60_000, remaining: 60_000 },
+    ];
+    const today = Date.parse('2026-12-22T09:00:00Z');
+
+    expect(debtReminderText({ customer: 'Bu Siti (warung)', debt: 80_000, unpaidBon, settings, today })).toBe(
+        [
+            '*Buah Bang Iqbal*',
+            'Jl. Melati 3\nBekasi',
+            'Telp/WA 0812 0000 1111',
+            '',
+            'Halo Bu Siti (warung),',
+            'berikut bon yang belum lunas per 22 Des 2026:',
+            '',
+            '18 Des 2026 · 18-12-26-1030-0003',
+            'Rp45.000 (sisa Rp20.000)',
+            '20 Des 2026 · 20-12-26-0915-0011',
+            'Rp60.000',
+            '',
+            '*Sisa utang: Rp80.000*',
+            '',
+            'Terima kasih.',
+        ].join('\n'),
+    );
 });

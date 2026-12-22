@@ -40,6 +40,16 @@ pub struct BonCustomer {
     pub debt_limit: Option<u32>,
 }
 
+/// A bon sale not paid off yet, with what is left of it.
+#[derive(Serialize)]
+pub struct UnpaidBon {
+    pub id: u64,
+    pub number: String,
+    pub created_at: Timestamp,
+    pub total: u32,
+    pub remaining: i64,
+}
+
 #[derive(db::FromRow)]
 struct CustomerTotal {
     customer_id: u64,
@@ -82,6 +92,42 @@ impl Customer {
 
     pub async fn debt(&self) -> laravel::Result<i64> {
         Ok(debts(Some(self.id)).await?.remove(&self.id).unwrap_or(0))
+    }
+
+    /// Bon sales not paid off yet, oldest first. Payments pay off the oldest bon first, since they
+    /// aren't made for one bon in particular.
+    pub async fn unpaid_bon(&self) -> laravel::Result<Vec<UnpaidBon>> {
+        let sales = Sale::query()
+            .filter(Sale::customer_id.eq(self.id))
+            .filter(Sale::voided_at.is_null())
+            .order_by(Sale::created_at)
+            .order_by(Sale::id)
+            .get()
+            .await?;
+        let mut paid: i64 = DebtPayment::query()
+            .filter(DebtPayment::customer_id.eq(self.id))
+            .filter(DebtPayment::cancelled_at.is_null())
+            .sum(DebtPayment::amount)
+            .await?
+            .unwrap_or_default();
+
+        let mut unpaid = Vec::new();
+        for sale in sales {
+            let covered = paid.min(i64::from(sale.total));
+            paid -= covered;
+            let remaining = i64::from(sale.total) - covered;
+            if remaining > 0 {
+                unpaid.push(UnpaidBon {
+                    id: sale.id,
+                    number: sale.number,
+                    created_at: sale.created_at,
+                    total: sale.total,
+                    remaining,
+                });
+            }
+        }
+
+        Ok(unpaid)
     }
 }
 

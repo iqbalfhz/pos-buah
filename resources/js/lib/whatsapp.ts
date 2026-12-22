@@ -1,14 +1,24 @@
-// Turns a receipt into a WhatsApp chat the cashier sends by hand. The buyer's number never reaches the server.
+// Turns a receipt or a debt reminder into a WhatsApp chat the cashier sends by hand. The number typed
+// never reaches the server.
 import { formatRupiah } from '@/lib/products';
 import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
-import { formatStoreTime } from '@/lib/shifts';
-import type { BonReceipt, ReceiptSale, SaleItem, Settings } from '@/types';
+import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
+import type { BonReceipt, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
 
 const INDONESIA = '62';
 const WHATSAPP_CHAT = 'https://wa.me/';
 const PHONE_SEPARATORS = /[\s().-]/g;
 /** 0 or 62, then 8 to 12 digits that don't start with 0, like 0812 3456 7890. */
 const INDONESIAN_PHONE = new RegExp(`^(?:\\+?${INDONESIA}|0)([1-9]\\d{7,11})$`);
+
+export interface DebtReminder {
+    customer: string;
+    debt: number;
+    unpaidBon: UnpaidBon[];
+    settings: Settings;
+    /** Now, in ms, for the date the debt is counted on. */
+    today: number;
+}
 
 export interface ReceiptContent {
     sale: ReceiptSale;
@@ -46,6 +56,19 @@ export function receiptText({ sale, items, itemsTotal, cashier, settings, bon }:
         .join('\n\n');
 }
 
+/** What a customer still owes, for pemilik to remind them. */
+export function debtReminderText({ customer, debt, unpaidBon, settings, today }: DebtReminder): string {
+    const sections = [
+        storeLines(settings),
+        [`Halo ${customer},`, `berikut bon yang belum lunas per ${formatStoreDay(today)}:`],
+        unpaidBon.flatMap(unpaidBonLines),
+        [`*Sisa utang: ${formatRupiah(debt)}*`],
+        ['Terima kasih.'],
+    ];
+
+    return sections.map((lines) => lines.join('\n')).join('\n\n');
+}
+
 function storeLines(settings: Settings): string[] {
     const lines = [
         `*${settings.business_name}*`,
@@ -71,6 +94,12 @@ function totalLines(sale: ReceiptSale, itemsTotal: number): string[] {
         `*Total: ${formatRupiah(sale.total)}*`,
         `${PAYMENT_LABELS[sale.payment_method]}: ${formatRupiah(sale.paid_amount)}`,
     ];
+}
+
+function unpaidBonLines(bon: UnpaidBon): string[] {
+    const paidPart = bon.remaining < bon.total ? ` (sisa ${formatRupiah(bon.remaining)})` : '';
+
+    return [`${formatStoreDay(bon.created_at)} · ${bon.number}`, `${formatRupiah(bon.total)}${paidPart}`];
 }
 
 /** A bon names who owes it where other sales give the change. */

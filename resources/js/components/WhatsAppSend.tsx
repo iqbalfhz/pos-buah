@@ -4,12 +4,21 @@ import { useState } from 'react';
 
 import Field from '@/components/Field';
 import { buttonClass } from '@/lib/buttons';
-import type { ReceiptContent } from '@/lib/whatsapp';
-import { receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
+import { whatsappLink, whatsappNumber } from '@/lib/whatsapp';
 
-/** Opens WhatsApp with the receipt typed in, for the cashier to send. Nothing is sent to the server. */
-export default function WhatsAppReceipt(receipt: ReceiptContent) {
-    const [phone, setPhone] = useState('');
+interface Props {
+    label: string;
+    name: string;
+    /** Filled in at first. A changed number is used once and never saved. */
+    defaultPhone?: string;
+    button: string;
+    message: string;
+    className?: string;
+}
+
+/** Opens WhatsApp with the message typed in, for the cashier to send. Nothing is sent to the server. */
+export default function WhatsAppSend({ label, name, defaultPhone = '', button, message, className = '' }: Props) {
+    const [phone, setPhone] = useState(defaultPhone);
     const [error, setError] = useState<string>();
 
     function openChat(event: FormEvent<HTMLFormElement>) {
@@ -22,14 +31,14 @@ export default function WhatsAppReceipt(receipt: ReceiptContent) {
         }
 
         setError(undefined);
-        window.open(whatsappLink(number, receiptText(receipt)), '_blank', 'noopener,noreferrer');
+        window.open(whatsappLink(number, message), '_blank', 'noopener,noreferrer');
     }
 
     return (
-        <form onSubmit={openChat} noValidate className="mt-3 flex flex-col gap-3 border-t border-ink/10 pt-5">
+        <form onSubmit={openChat} noValidate className={`flex flex-col gap-3 ${className}`}>
             <Field
-                label="WhatsApp pembeli"
-                name="buyer_phone"
+                label={label}
+                name={name}
                 type="tel"
                 inputMode="tel"
                 autoComplete="off"
@@ -40,7 +49,7 @@ export default function WhatsAppReceipt(receipt: ReceiptContent) {
             />
             <button type="submit" className={buttonClass('secondary')}>
                 <Send size={16} aria-hidden />
-                Kirim struk
+                {button}
             </button>
         </form>
     );

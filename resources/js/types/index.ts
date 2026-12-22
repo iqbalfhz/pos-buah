@@ -95,6 +95,15 @@ export type CustomerWithDebt = Customer & { debt: number };
 export type BonCustomer = Pick<Customer, 'id' | 'name' | 'debt_limit'> & { debt: number };
 
 /** What a bon receipt prints about the customer: what they owe once this sale is added. */
+/** A bon sale not paid off yet. Payments pay off the oldest bon first. */
+export type UnpaidBon = {
+    id: number;
+    number: string;
+    created_at: string;
+    total: number;
+    remaining: number;
+};
+
 export type BonReceipt = {
     customer: string;
     debt: number;

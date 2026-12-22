@@ -390,6 +390,55 @@ async fn karyawan_cancel_payments_only_while_that_shift_is_open(app: Application
 }
 
 #[laravel::test]
+async fn payments_pay_off_the_oldest_bon_first(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = Customer::factory().create().await?;
+    let mut sales = Vec::new();
+    for grams in [500, 2_250, 1_500, 3_000] {
+        bon(&app, &kasir, &siti, &jeruk, grams).await.assert_redirect();
+        sales.push(Sale::query().latest(Sale::id).first_or_fail().await?);
+    }
+    let [small, older, voided, newer] = &sales[..] else {
+        unreachable!("four bon were made");
+    };
+    void(&app, &kasir, voided).await.assert_redirect();
+    pay(&app, &kasir, &siti, 35_000, "cash").await.assert_redirect();
+    pay(&app, &kasir, &siti, 10_000, "qris").await.assert_redirect();
+    let mistake = DebtPayment::query().latest(DebtPayment::id).first_or_fail().await?;
+    cancel(&app, &kasir, &mistake, "Salah pelanggan")
+        .await
+        .assert_redirect();
+
+    // Rp35.000 pays off the Rp10.000 bon and Rp25.000 of the Rp45.000 one. The voided bon is gone.
+    let unpaid = |sale: &Sale, remaining: i64| {
+        json!({
+            "id": sale.id,
+            "number": sale.number,
+            "created_at": sale.created_at,
+            "total": sale.total,
+            "remaining": remaining,
+        })
+    };
+    assert_eq!(small.total, 10_000);
+    app.get(format!("/customers/{}", siti.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("debt", 80_000)
+        .equals("unpaid_bon", json!([unpaid(older, 20_000), unpaid(newer, 60_000)]))
+        .has("settings.business_name");
+    app.get(format!("/customers/{}", siti.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .has_count("unpaid_bon", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_paid_bon_is_voided_only_after_its_payment_is_cancelled(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().on_shift().create().await?;
     let jeruk = jeruk().await?;

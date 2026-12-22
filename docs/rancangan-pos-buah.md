@@ -112,6 +112,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 3. Tombol kirim struk lewat WhatsApp (membuka WhatsApp berisi teks struk, tanpa API). Selesai 22 Desember 2026.
 4. Stok opname: pemilik menimbang buah di toko, lalu stok disamakan dengan hasil timbang. Aturannya di bagian 7. Selesai 22 Desember 2026.
 5. Kartu stok: riwayat perubahan stok satu produk, dari stok awal sampai stok akhir. Aturannya di bagian 7. Selesai 22 Desember 2026.
+6. Tagih bon lewat WhatsApp: pesan berisi sisa utang dan bon yang belum lunas, dikirim pemilik sendiri dari WhatsApp. Aturannya di bagian 7. Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -476,6 +477,12 @@ Diputuskan 22 Desember 2026, kartu stok:
 - Stok awal adalah jumlah semua perubahan sebelum hari pertama, karena stok selalu sama dengan jumlah catatan stoknya.
 - Penjualan yang berurutan di hari yang sama dijumlah menjadi satu baris berisi jumlah transaksinya, begitu juga pembatalan. Kalau di antaranya ada catatan lain (stok masuk, terbuang, packing, opname), penjualannya dipisah di situ, supaya sisa stok di setiap baris tetap tepat. Rincian per struk tetap ada di Riwayat.
 - Nama yang mencatat dan keterangan baris jumlahan hanya tampil kalau sama untuk semua isinya.
+
+Diputuskan 22 Desember 2026, tagih bon lewat WhatsApp:
+- Hanya pemilik, karena nomor HP pelanggan disembunyikan dari karyawan. Tombolnya ada di rincian pelanggan selama masih ada utang.
+- Nomor tujuan terisi nomor HP pelanggan. Boleh diganti sebelum kirim, tapi gantinya tidak disimpan. Nomor diterima seperti struk WhatsApp: 08…, 62…, atau +62….
+- Pesan berisi nama dan kontak toko, sapaan, daftar bon yang belum lunas (tanggal, nomor struk, total, dan sisanya kalau sudah dibayar sebagian), sisa utang, dan terima kasih. WhatsApp terbuka dengan pesan itu, lalu pemilik menekan kirim sendiri. Tidak ada yang dikirim ke server, dan pengiriman tidak dicatat.
+- Pembayaran tidak ditujukan ke satu bon, jadi untuk daftar ini pembayaran dianggap melunasi bon paling lama dulu. Daftar yang sama tampil di rincian pelanggan sebagai "Bon belum lunas" untuk semua kasir. Nomor struknya hanya bisa dibuka pemilik, karena karyawan hanya membuka struknya sendiri.
 
 ## 8. Risiko
 
