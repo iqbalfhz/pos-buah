@@ -84,3 +84,25 @@ export function describeRunningOut(
 
     return `Stok ${product.name} tinggal ${formatQuantity(product.sell_by, product.stock)}, cukup ${lasts}`;
 }
+
+export interface Profit {
+    text: string;
+    isLoss: boolean;
+}
+
+/** What a price per kg or paket leaves over its average cost, with the share of the cost a trader would quote. */
+export function describeProfit(price: number, cost: number, unit: string): Profit | null {
+    if (cost <= 0 || !(price > 0)) {
+        return null;
+    }
+
+    const amount = price - cost;
+    if (amount === 0) {
+        return { text: 'Sama dengan modal', isLoss: false };
+    }
+
+    const percent = Math.round((Math.abs(amount) / cost) * 100);
+    const label = amount > 0 ? 'Untung' : 'Rugi';
+
+    return { text: `${label} ${formatRupiah(Math.abs(amount))}/${unit} (${percent}%)`, isLoss: amount < 0 };
+}

@@ -1,6 +1,8 @@
-use app::models::{Product, User};
+use app::actions;
+use app::models::{Product, STORE_TIMEZONE, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::{ZonedDateTime, civil};
 
 #[laravel::test]
 async fn karyawan_cannot_change_prices(app: Application) -> laravel::Result<()> {
@@ -109,4 +111,65 @@ async fn a_paket_with_wholesale_saves_nothing(app: Application) -> laravel::Resu
     assert_eq!(Product::find_or_fail(jeruk.id).await?.price, 30_000);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let apel = create!(Product::factory() { name: "Apel Malang" }).await?;
+    let jeruk = create!(Product::factory() { name: "Jeruk Medan" }).await?;
+    let parsel = create!(Product::factory().paket() { name: "Parsel Buah" }).await?;
+    create!(Product::factory() { name: "Semangka" }).await?;
+
+    app.travel_to(store_time(21, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    app.travel_to(store_time(22, 9, 0));
+    // 2,5 kg for Rp40.001 is Rp16.000,40 a kg, and 3 paket for Rp200.000 is Rp66.666,67 each.
+    actions::stock::receive(&pemilik, jeruk.id, 2_500, 40_001, "Bu Sri").await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, "Toko Parsel").await?;
+    // Throwing fruit away buys nothing.
+    actions::stock::discard(&pemilik, apel.id, 500, "busuk").await?;
+
+    app.get("/prices/edit")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("products.0.last_purchase", json!(null))
+        .equals("products.1.last_purchase.unit_cost", 16_000)
+        .equals(
+            "products.1.last_purchase.bought_at",
+            json!(store_time(22, 9, 0).timestamp()),
+        )
+        .equals("products.2.last_purchase.unit_cost", 66_667)
+        .equals("products.3.last_purchase", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_price_below_cost_still_saves(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    // Fruit about to go bad sells cheap on purpose, so the page only marks the loss.
+    let jeruk = create!(Product::factory() {
+        price: 20_000_u32,
+        avg_cost: 15_000_u32,
+    })
+    .await?;
+
+    app.put("/prices")
+        .acting_as(&pemilik)
+        .json(json!({ "products": [{ "id": jeruk.id, "price": 12_000 }] }))
+        .await
+        .assert_redirect_to("/prices/edit");
+
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.price, 12_000);
+
+    Ok(())
+}
+
+fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {
+    civil::date(2026, 12, day)
+        .at(hour, minute, 0, 0)
+        .in_tz(STORE_TIMEZONE)
+        .expect("the store's timezone should exist")
 }

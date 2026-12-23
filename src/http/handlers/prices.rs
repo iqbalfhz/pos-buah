@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{Product, ProductPolicy, SellBy, Settings, User};
+use crate::reports::PricedProduct;
 
 #[laravel::input]
 #[validate(authorize(ProductPolicy::manage))]
@@ -35,7 +36,7 @@ pub struct NewPrice {
 pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(ProductPolicy::manage, ()).await?;
 
-    let products = Product::active().await?;
+    let products = PricedProduct::of(Product::active().await?).await?;
 
     Ok(inertia::render("Prices/Edit", props! { products }))
 }

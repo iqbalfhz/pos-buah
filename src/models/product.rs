@@ -108,6 +108,11 @@ impl Product {
         )
     }
 
+    /// What `cost` rupiah for `quantity` stock units comes to per kg or paket.
+    pub fn unit_cost_of(&self, cost: i64, quantity: i64) -> i64 {
+        divide_rounded(cost * self.sell_by.units_per_price(), quantity)
+    }
+
     /// Average cost per priced unit once `quantity` units worth `cost` rupiah arrive, or `None`
     /// when it doesn't fit the column. Stock at or below zero has no value to average with, so
     /// the arriving stock sets the cost alone.

@@ -88,6 +88,11 @@ export type ProductStock = Product & {
     is_running_out: boolean;
 };
 
+/** A product, and what its last stock in cost per kg or paket. `null` before any stock came in. */
+export type PricedProduct = Product & {
+    last_purchase: { unit_cost: number; bought_at: string } | null;
+};
+
 /** A regular pemilik let pay later (bon). */
 export type Customer = {
     id: number;

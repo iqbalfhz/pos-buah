@@ -117,6 +117,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 8. Laporan per produk: terjual, penjualan, modal, buah terbuang, dan laba setiap produk dalam periode laporan. Aturannya di bagian 7. Selesai 22 Desember 2026.
 9. Perkiraan stok habis: stok cukup untuk berapa hari menurut pemakaian 7 hari terakhir, dan pengingat di Perlu dicek untuk yang hampir habis. Aturannya di bagian 7. Selesai 23 Desember 2026.
 10. Kas keluar: uang yang diambil dari laci saat shift (biaya toko atau diambil pemilik), supaya hitungan laci pas dan biaya toko mengurangi laba. Aturannya di bagian 7. Selesai 23 Desember 2026.
+11. Modal di halaman Harga: modal rata-rata, harga beli terakhir, dan untung setiap harga eceran dan grosir saat pemilik mengetik, supaya harga tidak terpasang di bawah modal tanpa sadar. Aturannya di bagian 7. Selesai 23 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -533,6 +534,12 @@ Diputuskan 23 Desember 2026, kas keluar:
 - Karyawan hanya membatalkan catatannya sendiri selama shift itu masih buka. Pemilik bisa membatalkan semua. Alasan wajib diisi, dan pembatalan hanya sekali. Yang dibatalkan tetap tampil, ditandai "Dibatalkan".
 - Karyawan melihat kas keluar dari lacinya sendiri, termasuk yang dicatat pemilik. Pemilik melihat semua di Laporan.
 - Hanya online. Saat offline, kasir mencatatnya setelah online lagi selama shift masih buka.
+
+Diputuskan 23 Desember 2026, modal di halaman Harga:
+- Untung dihitung dari modal rata-rata, sama seperti laba di Laporan: untung = harga - modal, persennya dari modal. Contoh: modal Rp15.000, jual Rp19.500, untung Rp4.500 (30%). Tampil di bawah kolom harga eceran dan harga grosir, dan berubah saat pemilik mengetik.
+- Harga di bawah modal tampil merah "Rugi" dan tetap bisa disimpan, karena kadang buah sengaja dijual murah supaya tidak terbuang.
+- Beli terakhir adalah stok masuk paling akhir produk itu, dihitung per kg atau per paket dan dibulatkan ke rupiah terdekat, beserta tanggalnya. Hanya catatan, tidak dipakai menghitung untung. Produk yang belum pernah stok masuk tidak menampilkannya.
+- Produk tanpa modal tampil "Modal belum ada" dan tanpa untung.
 
 ## 8. Risiko
 

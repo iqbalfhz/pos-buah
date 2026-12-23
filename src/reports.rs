@@ -398,6 +398,62 @@ impl ProductCost {
     }
 }
 
+/// A product, and what its last stock in cost per kg or paket. Market prices change by the day, so
+/// pemilik price against it as well as against the average cost.
+#[derive(Serialize)]
+pub struct PricedProduct {
+    #[serde(flatten)]
+    product: Product,
+    last_purchase: Option<LastPurchase>,
+}
+
+#[derive(Serialize)]
+pub struct LastPurchase {
+    unit_cost: i64,
+    bought_at: Timestamp,
+}
+
+#[derive(db::FromRow)]
+struct LatestStockIn {
+    id: u64,
+}
+
+impl PricedProduct {
+    pub async fn of(products: Vec<Product>) -> laravel::Result<Vec<PricedProduct>> {
+        let mut last_stock_in = last_stock_in().await?;
+
+        Ok(products
+            .into_iter()
+            .map(|product| PricedProduct {
+                last_purchase: last_stock_in.remove(&product.id).map(|movement| LastPurchase {
+                    unit_cost: product.unit_cost_of(movement.cost, movement.quantity),
+                    bought_at: movement.created_at,
+                }),
+                product,
+            })
+            .collect())
+    }
+}
+
+/// Each product's latest stock in, by product.
+async fn last_stock_in() -> laravel::Result<HashMap<u64, StockMovement>> {
+    let latest: Vec<LatestStockIn> = db::table("stock_movements")
+        .filter(StockMovement::kind.eq(MovementKind::Masuk))
+        .select([StockMovement::id.max().alias("id")])
+        .group_by([StockMovement::product_id])
+        .get()
+        .await?;
+    let movements = StockMovement::query()
+        .filter(StockMovement::id.is_in(latest.iter().map(|row| row.id)))
+        .get()
+        .await?;
+
+    Ok(movements
+        .into_iter()
+        .map(|movement| (movement.product_id, movement))
+        .collect())
+}
+
 /// Full store days whose sales and packing set the pace a product's stock runs out at.
 const USAGE_DAYS: i64 = 7;
 

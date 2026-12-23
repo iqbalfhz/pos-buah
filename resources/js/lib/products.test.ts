@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { describeRunningOut, formatDaysLeft, formatStock, stockValue } from '@/lib/products';
+import { describeProfit, describeRunningOut, formatDaysLeft, formatStock, stockValue } from '@/lib/products';
 
 // The same numbers as tests/stock.rs, so the stock count page shows what the server records.
 describe('stockValue', () => {
@@ -56,5 +56,29 @@ describe('describeRunningOut', () => {
 
     test('says when nothing is left', () => {
         expect(describeRunningOut({ ...anggur, stock: 0, days_left: 0 })).toBe('Stok Anggur habis');
+    });
+});
+
+describe('describeProfit', () => {
+    test('says what a price leaves over cost, as a share of the cost', () => {
+        expect(describeProfit(19_500, 15_000, 'kg')).toEqual({ text: 'Untung Rp4.500/kg (30%)', isLoss: false });
+        expect(describeProfit(275_000, 190_000, 'paket')).toEqual({
+            text: 'Untung Rp85.000/paket (45%)',
+            isLoss: false,
+        });
+    });
+
+    test('marks a price below cost as a loss', () => {
+        expect(describeProfit(14_500, 15_000, 'kg')).toEqual({ text: 'Rugi Rp500/kg (3%)', isLoss: true });
+    });
+
+    test('says when a price only covers its cost', () => {
+        expect(describeProfit(15_000, 15_000, 'kg')).toEqual({ text: 'Sama dengan modal', isLoss: false });
+    });
+
+    test('says nothing without a cost or a price to compare', () => {
+        expect(describeProfit(19_500, 0, 'kg')).toBeNull();
+        expect(describeProfit(Number.NaN, 15_000, 'kg')).toBeNull();
+        expect(describeProfit(0, 15_000, 'kg')).toBeNull();
     });
 });
