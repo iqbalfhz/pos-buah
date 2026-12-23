@@ -14,9 +14,23 @@ import TextLink from '@/components/TextLink';
 import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { formatDay, formatDays, MOVEMENT_LABELS } from '@/lib/reports';
+import { formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
-import type { CustomerWithDebt, Earnings, Payments, Period, Product, Sale, ShiftSummary, StockNote } from '@/types';
+import type {
+    CustomerWithDebt,
+    Earnings,
+    Payments,
+    Period,
+    Product,
+    ProductEarnings,
+    Sale,
+    ShiftSummary,
+    StockNote,
+} from '@/types';
+
+const WIDE_ONLY = 'hidden sm:table-cell';
+// Long names wrap on a phone, so the profit column still fits.
+const NAME_CELL = 'whitespace-normal sm:whitespace-nowrap';
 
 interface Props {
     period: Period;
@@ -29,6 +43,8 @@ interface Props {
     /** Keyed by store day, oldest first. */
     earnings: Record<string, Earnings>;
     stock_notes: StockNote[];
+    /** Most profitable first. */
+    product_earnings: ProductEarnings[];
     negative_stock: Product[];
     /** Offline sales whose numbers don't match the server's, whatever their date. */
     sales_to_review: Sale[];
@@ -40,8 +56,8 @@ interface Props {
 }
 
 export default function ReportsStore(props: Props) {
-    const { period, date, days, total, payments, discounts, earnings, stock_notes, negative_stock } = props;
-    const { sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
+    const { period, date, days, total, payments, discounts, earnings, stock_notes, product_earnings } = props;
+    const { negative_stock, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
     const range = formatDays(days.first, days.last);
 
     return (
@@ -92,6 +108,8 @@ export default function ReportsStore(props: Props) {
                 />
             </div>
 
+            <ProductTable products={product_earnings} total={total} />
+
             {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
 
             <Section title="Shift">
@@ -118,6 +136,104 @@ function EarningsLedger({ total }: { total: Earnings }) {
                 </dd>
             </div>
         </dl>
+    );
+}
+
+function ProductTable({ products, total }: { products: ProductEarnings[]; total: Earnings }) {
+    // Shown only for a range that had a stock count, like the days table.
+    const hasStockCount = products.some((product) => product.stock_difference !== 0);
+    const rounding = roundingOf(total, products);
+
+    return (
+        <Section
+            title="Per produk"
+            description="Penjualan setelah diskon, tanpa pajak. Laba sudah dikurangi modal, buah terbuang, dan selisih stok opname."
+        >
+            {products.length === 0 ? (
+                <EmptyState>Belum ada penjualan atau buah terbuang.</EmptyState>
+            ) : (
+                <DataTable>
+                    <thead>
+                        <tr>
+                            <th>Produk</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Terjual</th>
+                            <th className="text-right">Penjualan</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Modal</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Terbuang</th>
+                            {hasStockCount && <th className={`${WIDE_ONLY} text-right`}>Selisih stok</th>}
+                            <th className="text-right">Laba</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {products.map((product) => (
+                            <ProductRow key={product.product_id} product={product} hasStockCount={hasStockCount} />
+                        ))}
+                    </tbody>
+                    <tfoot className="[&_tr]:border-t [&_tr]:border-ink/10">
+                        {rounding !== 0 && (
+                            <tr className="text-ink/60">
+                                <td className={NAME_CELL}>Pembulatan total ke Rp500</td>
+                                <td className={WIDE_ONLY} />
+                                <td className="text-right">{formatRupiah(rounding)}</td>
+                                <td className={WIDE_ONLY} />
+                                <td className={WIDE_ONLY} />
+                                {hasStockCount && <td className={WIDE_ONLY} />}
+                                <td className="text-right">{formatRupiah(rounding)}</td>
+                            </tr>
+                        )}
+                        <tr className="font-medium">
+                            <td>Jumlah</td>
+                            <td className={WIDE_ONLY} />
+                            <td className="text-right">{formatRupiah(total.sales - total.tax)}</td>
+                            <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(total.cost)}</td>
+                            <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(total.discarded)}</td>
+                            {hasStockCount && (
+                                <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(total.stock_difference)}</td>
+                            )}
+                            <td className={`text-right ${total.profit < 0 ? 'text-brick' : ''}`}>
+                                {formatRupiah(total.profit)}
+                            </td>
+                        </tr>
+                    </tfoot>
+                </DataTable>
+            )}
+        </Section>
+    );
+}
+
+function ProductRow({ product, hasStockCount }: { product: ProductEarnings; hasStockCount: boolean }) {
+    const sold = product.sold > 0 ? formatQuantity(product.sell_by, product.sold) : '—';
+
+    return (
+        <tr>
+            <td className={NAME_CELL}>
+                <span className="font-medium">{product.product_name}</span>
+                <span className="block text-ink/60 sm:hidden">{productQuantities(product)}</span>
+            </td>
+            <td className={`${WIDE_ONLY} text-right`}>{sold}</td>
+            <td className="text-right">{formatRupiah(product.sales)}</td>
+            <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(product.cost)}</td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                {product.discarded_quantity > 0 ? (
+                    <>
+                        {formatRupiah(product.discarded)}
+                        <span className="block text-ink/60">
+                            {formatQuantity(product.sell_by, product.discarded_quantity)}
+                        </span>
+                    </>
+                ) : (
+                    '—'
+                )}
+            </td>
+            {hasStockCount && (
+                <td className={`${WIDE_ONLY} text-right`}>
+                    {product.stock_difference === 0 ? '—' : formatRupiah(product.stock_difference)}
+                </td>
+            )}
+            <td className={`text-right font-medium ${product.profit < 0 ? 'text-brick' : ''}`}>
+                {formatRupiah(product.profit)}
+            </td>
+        </tr>
     );
 }
 

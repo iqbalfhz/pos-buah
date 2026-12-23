@@ -1,5 +1,6 @@
 use app::actions;
 use app::actions::sales::SaleLine;
+use app::actions::stock::StockCount;
 use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User};
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
@@ -68,6 +69,100 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn each_product_shows_what_it_added_to_profit(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().create().await?;
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
+    let jeruk = create!(Product::factory() {
+        name: "Jeruk Medan",
+        price: 19_500_u32,
+        stock: 10_000,
+        avg_cost: 15_000_u32,
+    })
+    .await?;
+    let pisang = create!(Product::factory() {
+        name: "Pisang",
+        price: 24_000_u32,
+        stock: 5_000,
+        avg_cost: 20_000_u32,
+    })
+    .await?;
+    let parsel = create!(Product::factory().paket() {
+        name: "Parsel",
+        price: 75_000_u32,
+        stock: 10,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+    create!(Product::factory() { name: "Apel Fuji" }).await?;
+
+    sell(&kasir, &shift, PaymentMethod::Cash, &[(&jeruk, 1_250)]).await?;
+    sell(&kasir, &shift, PaymentMethod::Qris, &[(&jeruk, 1_000), (&parsel, 2)]).await?;
+    let voided = sell(&kasir, &shift, PaymentMethod::Transfer, &[(&parsel, 1)]).await?;
+    actions::sales::void(&kasir, &voided, "Salah buah").await?;
+    actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
+    actions::stock::discard(&kasir, pisang.id, 1_000, "busuk").await?;
+    let missing_jeruk = StockCount {
+        product_id: jeruk.id,
+        recorded: 7_250,
+        counted: 7_000,
+    };
+    actions::stock::count(&pemilik, &[missing_jeruk]).await?;
+
+    // Most profitable first. Apel Fuji did nothing today, so it isn't listed. Rounding Rp24.375 up to
+    // Rp24.500 belongs to no product, so the products add up to Rp125 less than the store's profit.
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.profit", 50_000 - 1_125 - 20_000 + 125)
+        .equals(
+            "product_earnings",
+            json!([
+                {
+                    "product_id": parsel.id,
+                    "product_name": "Parsel",
+                    "sell_by": "paket",
+                    "sold": 2,
+                    "sales": 150_000,
+                    "cost": 100_000,
+                    "discarded_quantity": 0,
+                    "discarded": 0,
+                    "stock_difference": 0,
+                    "profit": 50_000,
+                },
+                {
+                    "product_id": jeruk.id,
+                    "product_name": "Jeruk Medan",
+                    "sell_by": "berat",
+                    "sold": 2_250,
+                    "sales": 24_375 + 19_500,
+                    "cost": 18_750 + 15_000,
+                    "discarded_quantity": 500,
+                    "discarded": 7_500,
+                    "stock_difference": -3_750,
+                    "profit": 43_875 - 33_750 - 7_500 - 3_750,
+                },
+                {
+                    "product_id": pisang.id,
+                    "product_name": "Pisang",
+                    "sell_by": "berat",
+                    "sold": 0,
+                    "sales": 0,
+                    "cost": 0,
+                    "discarded_quantity": 1_000,
+                    "discarded": 20_000,
+                    "stock_difference": 0,
+                    "profit": -20_000,
+                },
+            ]),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn tax_is_no_profit_and_discounts_are_listed(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(21, 10, 0));
     let pemilik = User::factory().pemilik().create().await?;
@@ -106,7 +201,9 @@ async fn tax_is_no_profit_and_discounts_are_listed(app: Application) -> laravel:
         .equals("total.sales", 77_000)
         .equals("total.tax", 7_000)
         .equals("total.profit", 77_000 - 7_000 - 50_000)
-        .equals("discounts", 5_000);
+        .equals("discounts", 5_000)
+        .equals("product_earnings.0.sales", 75_000 - 5_000)
+        .equals("product_earnings.0.profit", 77_000 - 7_000 - 50_000);
 
     Ok(())
 }
@@ -141,7 +238,8 @@ async fn weeks_and_months_add_up_their_days(app: Application) -> laravel::Result
         .equals("earnings.2026-12-21.sales", 75_000)
         .equals("earnings.2026-12-22.sales", 150_000)
         .equals("total.sales", 225_000)
-        .equals("total.profit", 75_000);
+        .equals("total.profit", 75_000)
+        .equals("product_earnings.0.sold", 3);
 
     app.get("/reports?period=bulan&date=2026-12-24")
         .acting_as(&pemilik)
@@ -263,6 +361,7 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
         .missing("total")
         .missing("earnings")
         .missing("stock_notes")
+        .missing("product_earnings")
         .missing("negative_stock");
 
     Ok(())

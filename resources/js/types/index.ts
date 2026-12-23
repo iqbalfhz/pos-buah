@@ -268,6 +268,23 @@ export type DayEarnings = Earnings & {
     date: string;
 };
 
+/** What one product added to profit during a report's days. Quantities are grams or paket. */
+export type ProductEarnings = {
+    product_id: number;
+    product_name: string;
+    sell_by: SellBy;
+    sold: number;
+    /** After discounts, without tax. */
+    sales: number;
+    cost: number;
+    discarded_quantity: number;
+    discarded: number;
+    /** Minus when stock counts found less fruit than recorded, plus when they found more. */
+    stock_difference: number;
+    /** Sales minus cost, fruit thrown away, and what stock counts found missing. */
+    profit: number;
+};
+
 /** A product by how much it sold, counting the money after discounts. */
 export type BestSeller = {
     product_id: number;

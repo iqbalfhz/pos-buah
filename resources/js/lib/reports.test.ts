@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { describeLine, salesOf } from '@/lib/reports';
-import type { StockLine } from '@/types';
+import { describeLine, productQuantities, roundingOf, salesOf } from '@/lib/reports';
+import type { Earnings, StockLine } from '@/types';
 
 describe('salesOf', () => {
     test('counts new bon as sales but not bon paid off', () => {
@@ -39,5 +39,38 @@ describe('describeLine', () => {
 
     test('is empty when there is nothing to tell', () => {
         expect(describeLine(line({ kind: 'packing' }))).toBe('');
+    });
+});
+
+describe('roundingOf', () => {
+    const total = (sales: number, tax: number): Earnings => ({
+        transactions: 2,
+        sales,
+        tax,
+        cost: 0,
+        discarded: 0,
+        stock_difference: 0,
+        profit: 0,
+    });
+
+    test('is what rounding totals to Rp500 added on top of the products', () => {
+        expect(roundingOf(total(194_000, 0), [{ sales: 150_000 }, { sales: 43_875 }, { sales: 0 }])).toBe(125);
+        expect(roundingOf(total(24_000, 0), [{ sales: 24_250 }])).toBe(-250);
+    });
+
+    test('leaves tax out, since products are counted without it', () => {
+        expect(roundingOf(total(77_000, 7_000), [{ sales: 70_000 }])).toBe(0);
+    });
+});
+
+describe('productQuantities', () => {
+    test('says what a product sold and threw away, leaving out what did not happen', () => {
+        expect(productQuantities({ sell_by: 'berat', sold: 1_250, discarded_quantity: 0 })).toBe('1,25 kg terjual');
+        expect(productQuantities({ sell_by: 'berat', sold: 0, discarded_quantity: 2_000 })).toBe(
+            'Tidak terjual, 2 kg terbuang',
+        );
+        expect(productQuantities({ sell_by: 'paket', sold: 3, discarded_quantity: 1 })).toBe(
+            '3 paket terjual, 1 paket terbuang',
+        );
     });
 });

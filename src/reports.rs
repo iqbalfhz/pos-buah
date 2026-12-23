@@ -200,11 +200,7 @@ impl Earnings {
 
 /// Earnings of each store day that sold fruit, threw it away, or counted stock.
 pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::Result<BTreeMap<Date, Earnings>> {
-    let movements = StockMovement::query()
-        .filter(StockMovement::kind.is_in([MovementKind::Terbuang, MovementKind::Opname]))
-        .filter(days.include(StockMovement::created_at)?)
-        .get()
-        .await?;
+    let movements = profit_movements(days).await?;
     let mut earnings: BTreeMap<Date, Earnings> = BTreeMap::new();
 
     for sale in sales {
@@ -218,6 +214,163 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
     }
 
     Ok(earnings)
+}
+
+/// Stock changes outside sales that change profit: fruit thrown away, and what stock counts found.
+async fn profit_movements(days: StoreDays) -> laravel::Result<Vec<StockMovement>> {
+    StockMovement::query()
+        .filter(StockMovement::kind.is_in([MovementKind::Terbuang, MovementKind::Opname]))
+        .filter(days.include(StockMovement::created_at)?)
+        .get()
+        .await
+}
+
+/// What one product added to profit: its sales after discounts and without tax, minus the cost of
+/// what it sold, the fruit thrown away, and what stock counts found missing.
+#[derive(Serialize)]
+pub struct ProductEarnings {
+    product_id: u64,
+    product_name: String,
+    sell_by: SellBy,
+    /// Grams or paket.
+    sold: i64,
+    sales: i64,
+    cost: i64,
+    /// Grams or paket.
+    discarded_quantity: i64,
+    discarded: i64,
+    /// Minus when counts found less fruit than recorded, plus when they found more.
+    stock_difference: i64,
+    profit: i64,
+}
+
+#[derive(db::FromRow)]
+struct ProductSales {
+    product_id: u64,
+    quantity: i64,
+    sales: i64,
+}
+
+#[derive(db::FromRow)]
+struct ProductCost {
+    product_id: u64,
+    cost: i64,
+}
+
+impl ProductEarnings {
+    /// Products that sold, lost fruit, or were counted during `days`, most profitable first. Sales
+    /// round their totals to Rp500, which belongs to no product.
+    pub async fn during(days: StoreDays) -> laravel::Result<Vec<ProductEarnings>> {
+        let products: HashMap<u64, Product> = Product::query()
+            .get()
+            .await?
+            .into_iter()
+            .map(|product| (product.id, product))
+            .collect();
+        let mut by_product: HashMap<u64, ProductEarnings> = HashMap::new();
+
+        for row in ProductSales::during(days).await? {
+            product_entry(&mut by_product, &products, row.product_id).add_sales(&row);
+        }
+        for row in ProductCost::during(days).await? {
+            product_entry(&mut by_product, &products, row.product_id).add_cost(&row);
+        }
+        for movement in profit_movements(days).await? {
+            product_entry(&mut by_product, &products, movement.product_id).add_movement(&movement);
+        }
+
+        let mut earnings: Vec<ProductEarnings> = by_product.into_values().collect();
+        earnings.sort_by(|first, second| {
+            second
+                .profit
+                .cmp(&first.profit)
+                .then_with(|| first.product_name.cmp(&second.product_name))
+        });
+
+        Ok(earnings)
+    }
+
+    fn new(product: &Product) -> ProductEarnings {
+        ProductEarnings {
+            product_id: product.id,
+            product_name: product.name.clone(),
+            sell_by: product.sell_by,
+            sold: 0,
+            sales: 0,
+            cost: 0,
+            discarded_quantity: 0,
+            discarded: 0,
+            stock_difference: 0,
+            profit: 0,
+        }
+    }
+
+    fn add_sales(&mut self, row: &ProductSales) {
+        self.sold += row.quantity;
+        self.sales += row.sales;
+        self.profit += row.sales;
+    }
+
+    /// `row.cost` is minus, like the stock it took.
+    fn add_cost(&mut self, row: &ProductCost) {
+        self.cost -= row.cost;
+        self.profit += row.cost;
+    }
+
+    fn add_movement(&mut self, movement: &StockMovement) {
+        match movement.kind {
+            MovementKind::Opname => self.stock_difference += movement.cost,
+            _ => {
+                self.discarded_quantity -= movement.quantity;
+                self.discarded -= movement.cost;
+            }
+        }
+        self.profit += movement.cost;
+    }
+}
+
+fn product_entry<'a>(
+    by_product: &'a mut HashMap<u64, ProductEarnings>,
+    products: &HashMap<u64, Product>,
+    product_id: u64,
+) -> &'a mut ProductEarnings {
+    by_product
+        .entry(product_id)
+        .or_insert_with(|| ProductEarnings::new(&products[&product_id]))
+}
+
+impl ProductSales {
+    /// Lines of sales that weren't voided, after their discounts.
+    async fn during(days: StoreDays) -> laravel::Result<Vec<ProductSales>> {
+        db::table("sale_items")
+            .join("sales", SaleItem::sale_id.eq(Sale::id))
+            .filter(Sale::voided_at.is_null())
+            .filter(days.include(Sale::created_at)?)
+            .select(["sale_items.product_id"])
+            .add_select([
+                SaleItem::quantity.sum().alias("quantity"),
+                SaleItem::subtotal.sum().alias("sales"),
+            ])
+            .group_by([SaleItem::product_id])
+            .get()
+            .await
+    }
+}
+
+impl ProductCost {
+    /// Value of the stock that sales which weren't voided took, as `ValidSale` counts it.
+    async fn during(days: StoreDays) -> laravel::Result<Vec<ProductCost>> {
+        db::table("stock_movements")
+            .join("sales", StockMovement::sale_id.eq(Sale::id))
+            .filter(StockMovement::kind.eq(MovementKind::Terjual))
+            .filter(Sale::voided_at.is_null())
+            .filter(days.include(Sale::created_at)?)
+            .select(["stock_movements.product_id"])
+            .add_select([StockMovement::cost.sum().alias("cost")])
+            .group_by([StockMovement::product_id])
+            .get()
+            .await
+    }
 }
 
 /// One store day's earnings, also for a day that sold nothing.

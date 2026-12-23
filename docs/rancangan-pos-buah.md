@@ -114,6 +114,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 5. Kartu stok: riwayat perubahan stok satu produk, dari stok awal sampai stok akhir. Aturannya di bagian 7. Selesai 22 Desember 2026.
 6. Tagih bon lewat WhatsApp: pesan berisi sisa utang dan bon yang belum lunas, dikirim pemilik sendiri dari WhatsApp. Aturannya di bagian 7. Selesai 22 Desember 2026.
 7. Umur utang: berapa hari bon tertua pelanggan belum lunas, dan pengingat di Perlu dicek untuk yang terlalu lama. Aturannya di bagian 7. Selesai 22 Desember 2026.
+8. Laporan per produk: terjual, penjualan, modal, buah terbuang, dan laba setiap produk dalam periode laporan. Aturannya di bagian 7. Selesai 22 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -492,6 +493,13 @@ Diputuskan 22 Desember 2026, umur utang:
 - Batasnya satu angka di Pengaturan, bawaannya 14 hari. Bon yang belum lunas lebih dari batas itu (bukan sama dengan) membuat pelanggannya masuk Perlu dicek di Beranda dan Laporan, satu baris per pelanggan, dari yang paling lama, dengan tautan ke rinciannya untuk menagih. Batas dikosongkan berarti tidak ada pengingat.
 - Perlu dicek hanya untuk pemilik. Di daftar Pelanggan, umur yang lewat batas ditandai merah bata dengan ikon, supaya karyawan juga tahu.
 - Pelanggan nonaktif yang masih punya utang tetap dihitung, karena utangnya belum hilang.
+
+Diputuskan 22 Desember 2026, laporan per produk:
+- Hanya pemilik, karena memuat modal dan laba. Tampil sebagai bagian "Per produk" di Laporan, di bawah Rincian laba, mengikuti pilihan hari, minggu, atau bulan.
+- Setiap produk menampilkan jumlah terjual, penjualan setelah diskon tanpa pajak, modal buah terjual, buah terbuang (rupiah dan jumlahnya), selisih stok opname (hanya kalau ada opname di periode itu), dan laba.
+- Laba produk = penjualan − modal − buah terbuang ± selisih stok opname. Urutan dari laba terbesar, jadi produk yang rugi ada di bawah dan berwarna merah bata.
+- Total transaksi dibulatkan ke Rp500, dan pembulatan itu bukan milik produk mana pun. Karena itu tabel ditutup baris "Pembulatan total ke Rp500" dan "Jumlah", supaya jumlahnya sama dengan Laba di Laporan.
+- Transaksi yang dibatalkan tidak dihitung. Produk tanpa penjualan tapi ada buah terbuang atau opname tetap tampil. Produk tanpa catatan apa pun di periode itu tidak tampil. Nama produk memakai nama sekarang.
 
 ## 8. Risiko
 
