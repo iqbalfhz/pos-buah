@@ -1,3 +1,5 @@
+import { Link } from '@inertiajs/react';
+
 import DataTable from '@/components/DataTable';
 import PageHeader from '@/components/PageHeader';
 import PeriodPicker from '@/components/PeriodPicker';
@@ -78,7 +80,16 @@ function LineRow({ line, sellBy }: { line: StockLine; sellBy: SellBy }) {
         <tr className="align-top">
             <td className={WIDE_ONLY}>{time}</td>
             <td className="whitespace-normal">
-                <span className="font-medium">{MOVEMENT_LABELS[line.kind]}</span>
+                {line.stock_entry_id === null ? (
+                    <span className="font-medium">{MOVEMENT_LABELS[line.kind]}</span>
+                ) : (
+                    <Link
+                        href={`/stock-entries/${line.stock_entry_id}`}
+                        className="font-medium text-pine hover:underline"
+                    >
+                        {MOVEMENT_LABELS[line.kind]}
+                    </Link>
+                )}
                 {details && <span className="block text-xs text-ink/60">{details}</span>}
                 <span className="block text-xs text-ink/60 sm:hidden">{time}</span>
             </td>

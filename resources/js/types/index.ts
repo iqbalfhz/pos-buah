@@ -370,7 +370,22 @@ export type BestSeller = {
     sales: number;
 };
 
-export type MovementKind = 'masuk' | 'terjual' | 'terbuang' | 'batal' | 'packing' | 'opname';
+export type MovementKind = 'masuk' | 'terjual' | 'terbuang' | 'batal' | 'packing' | 'opname' | 'batal_masuk';
+
+/** Stock that came in, and who recorded it. */
+export type StockEntry = {
+    id: number;
+    quantity: number;
+    cost: number;
+    supplier_name: string | null;
+    /** Bought on credit (tempo). */
+    on_credit: boolean;
+    cancelled_at: string | null;
+    created_at: string;
+    product_name: string;
+    sell_by: SellBy;
+    user_name: string;
+};
 
 export type StockNote = {
     id: number;
@@ -400,6 +415,8 @@ export type StockLine = {
     note: string | null;
     /** Null when different people recorded the changes in the line. */
     user_name: string | null;
+    /** The stock entry a `masuk` line shows, null for other lines. */
+    stock_entry_id: number | null;
 };
 
 export type StockCard = {

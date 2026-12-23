@@ -119,6 +119,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 10. Kas keluar: uang yang diambil dari laci saat shift (biaya toko atau diambil pemilik), supaya hitungan laci pas dan biaya toko mengurangi laba. Aturannya di bagian 7. Selesai 23 Desember 2026.
 11. Modal di halaman Harga: modal rata-rata, harga beli terakhir, dan untung setiap harga eceran dan grosir saat pemilik mengetik, supaya harga tidak terpasang di bawah modal tanpa sadar. Aturannya di bagian 7. Selesai 23 Desember 2026.
 12. Utang ke pemasok: daftar pemasok, stok masuk yang belum dibayar (tempo), sisa dan umur utang per pemasok, serta pembayaran dari laci atau di luar laci. Aturannya di bagian 7. Selesai 23 Desember 2026.
+13. Batalkan stok masuk: daftar stok masuk hari ini di halaman Stok masuk, lalu pembatalan dengan alasan yang menarik lagi stok, utang tempo, dan modalnya. Aturannya di bagian 7. Selesai 23 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -262,17 +263,22 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | product_id | |
 | user_id | Yang mencatat |
 | sale_id | Diisi kalau terkait transaksi |
-| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname` |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi |
 | supplier_id | Pemasok. Hanya untuk `masuk` |
 | supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` |
 | on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak |
-| note | `terbuang`: busuk, rusak, atau susut. `batal`: alasan pembatalan |
+| previous_avg_cost | Modal rata-rata produk tepat sebelum stok masuk ini, untuk dikembalikan saat dibatalkan. Hanya untuk `masuk`. Kosong untuk stok masuk yang dicatat sebelum 23 Desember 2026 |
+| cancelled_at | Kapan stok masuk ini dibatalkan. Hanya untuk `masuk` |
+| cancelled_by | Yang membatalkan |
+| cancel_reason | Alasan pembatalan |
+| note | `terbuang`: busuk, rusak, atau susut. `batal` dan `batal_masuk`: alasan pembatalan |
 | created_at | |
 
 Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi.
 Stok opname dicatat sebagai satu baris `opname` per produk yang berubah: minus kalau buahnya kurang, plus kalau lebih.
+Stok masuk yang dibatalkan tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_masuk` menarik lagi jumlah dan harga belinya.
 
 ### settings
 
@@ -581,7 +587,16 @@ Diputuskan 23 Desember 2026, utang ke pemasok:
 - Dari laci berarti laci shift yang sedang berjalan, siapa pun kasirnya, dan tidak boleh lebih dari uang yang seharusnya ada di laci. Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai - kas keluar - bayar pemasok dari laci. Halaman shift menampilkan baris "Bayar pemasok".
 - Pembayaran bukan biaya, karena modal buah sudah dihitung saat buahnya terjual. Jadi pembayaran tidak mengubah laba, dan belum tampil di Laporan selain lewat hitungan laci shift.
 - Pembatalan pembayaran hanya oleh pemilik, alasan wajib, sekali, dan tidak bisa diurungkan. Utangnya naik lagi, dan uang dari laci dihitung ada di laci lagi.
-- Stok masuk tetap belum bisa dibatalkan. Kalau stok masuk salah ditandai tempo, pemilik bisa mencatat pembayaran di luar laci sebesar harganya supaya utangnya hilang.
+- Stok masuk yang salah dibatalkan lewat Batalkan stok masuk (aturannya di bawah). Stok masuk yang hanya salah ditandai tempo bisa juga dilunasi dengan pembayaran di luar laci sebesar harganya.
+
+Diputuskan 23 Desember 2026, batalkan stok masuk:
+- Halaman Stok masuk menampilkan "Stok masuk hari ini" (hari toko WIB), yang terbaru di atas. Pemilik melihat semua, karyawan hanya catatannya sendiri. Yang dibatalkan tetap tampil, ditandai "Dibatalkan". Setiap baris membuka rinciannya.
+- Pemilik juga membuka stok masuk lama dari kartu stok dan dari daftar belum dibayar di rincian pemasok.
+- Karyawan hanya membatalkan catatannya sendiri yang dicatat selama shift-nya yang masih buka. Pemilik bisa membatalkan semua, kapan pun. Alasan wajib diisi, pembatalan hanya sekali, dan tidak bisa diurungkan.
+- Pembatalan menarik lagi jumlah dan harga belinya lewat satu baris "Batal stok masuk", yang tampil di kartu stok dan catatan stok Laporan bersama alasannya. Stok boleh jadi minus.
+- Modal rata-rata kembali persis seperti sebelum stok masuk itu, selama belum ada perubahan stok lain pada produk itu sesudahnya. Kalau sudah ada (penjualan, buah terbuang, packing, stok opname, atau stok masuk lain), modal tetap, karena perubahan itu sudah dihitung dengan modal yang sekarang. Stok masuk yang dicatat sebelum fitur ini juga membuat modal tetap.
+- Stok masuk tempo yang dibatalkan tidak lagi menjadi utang. Kalau sisa utang ke pemasoknya kurang dari harga stok itu, berarti sebagian sudah dibayar, jadi pembatalan ditolak: batalkan dulu pembayarannya, lalu minta uangnya kembali dari pemasok. Sama seperti aturan bon.
+- Stok masuk yang dibatalkan tidak dipakai sebagai Beli terakhir di halaman Harga. Laba tidak berubah, karena stok masuk tidak mengubah laba.
 
 ## 8. Risiko
 

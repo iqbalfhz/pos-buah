@@ -435,10 +435,11 @@ impl PricedProduct {
     }
 }
 
-/// Each product's latest stock in, by product.
+/// Each product's latest stock in that wasn't cancelled, by product.
 async fn last_stock_in() -> laravel::Result<HashMap<u64, StockMovement>> {
     let latest: Vec<LatestStockIn> = db::table("stock_movements")
         .filter(StockMovement::kind.eq(MovementKind::Masuk))
+        .filter(StockMovement::cancelled_at.is_null())
         .select([StockMovement::id.max().alias("id")])
         .group_by([StockMovement::product_id])
         .get()
@@ -660,7 +661,7 @@ fn store_date(time: Timestamp) -> laravel::Result<Date> {
     Ok(time.in_tz(STORE_TIMEZONE)?.date())
 }
 
-/// A stock change someone typed in: stock in, fruit thrown away, packing, or a stock count.
+/// A stock change someone typed in: stock in or its cancelling, fruit thrown away, packing, or a stock count.
 #[derive(db::FromRow, Serialize)]
 pub struct StockNote {
     id: u64,
@@ -683,6 +684,7 @@ impl StockNote {
             .join("users", User::id.eq(StockMovement::user_id))
             .filter(StockMovement::kind.is_in([
                 MovementKind::Masuk,
+                MovementKind::BatalMasuk,
                 MovementKind::Terbuang,
                 MovementKind::Packing,
                 MovementKind::Opname,
@@ -695,6 +697,58 @@ impl StockNote {
                 "users.name as user_name",
             ])
             .order_by(StockMovement::id)
+            .get()
+            .await
+    }
+}
+
+/// Stock that came in, and who recorded it.
+#[derive(db::FromRow, Serialize)]
+pub struct StockEntry {
+    id: u64,
+    quantity: i64,
+    cost: i64,
+    supplier_name: Option<String>,
+    on_credit: bool,
+    cancelled_at: Option<Timestamp>,
+    created_at: Timestamp,
+    product_name: String,
+    sell_by: SellBy,
+    user_name: String,
+}
+
+impl StockEntry {
+    /// Stock that came in during `days`, cancelled or not, newest first. `recorded_by` narrows it to
+    /// what one person recorded.
+    pub async fn during(days: StoreDays, recorded_by: Option<&User>) -> laravel::Result<Vec<StockEntry>> {
+        let mut condition = days.include(StockMovement::created_at)?;
+        if let Some(user) = recorded_by {
+            condition &= StockMovement::user_id.eq(user.id);
+        }
+
+        StockEntry::matching(condition).await
+    }
+
+    pub async fn of(entry: &StockMovement) -> laravel::Result<StockEntry> {
+        StockEntry::matching(StockMovement::id.eq(entry.id))
+            .await?
+            .pop()
+            .or_abort(404)
+    }
+
+    async fn matching(condition: Condition) -> laravel::Result<Vec<StockEntry>> {
+        db::table("stock_movements")
+            .join("products", Product::id.eq(StockMovement::product_id))
+            .join("users", User::id.eq(StockMovement::user_id))
+            .filter(StockMovement::kind.eq(MovementKind::Masuk))
+            .filter(condition)
+            .select([
+                "stock_movements.*",
+                "products.name as product_name",
+                "products.sell_by",
+                "users.name as user_name",
+            ])
+            .order_by(StockMovement::id.desc())
             .get()
             .await
     }
@@ -814,6 +868,8 @@ pub struct StockLine {
     note: Option<String>,
     /// Kept only while the same person recorded every change in the line.
     user_name: Option<String>,
+    /// The stock entry a `masuk` line shows, which pemilik may open to cancel it.
+    stock_entry_id: Option<u64>,
     #[serde(skip)]
     date: Date,
     #[serde(skip)]
@@ -834,6 +890,7 @@ impl StockLine {
             supplier_name: movement.supplier_name,
             note: movement.note,
             user_name: Some(movement.user_name),
+            stock_entry_id: (movement.kind == MovementKind::Masuk).then_some(movement.id),
             date,
             sale_id: movement.sale_id,
         }
@@ -867,6 +924,7 @@ fn keep_if_same(kept: &mut Option<String>, other: Option<String>) {
 
 #[derive(db::FromRow)]
 struct CardMovement {
+    id: u64,
     #[db(rename = "type")]
     kind: MovementKind,
     quantity: i64,

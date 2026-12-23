@@ -155,7 +155,12 @@ function UnpaidStockInTable({ unpaidStockIn }: { unpaidStockIn: UnpaidStockIn[] 
                     <tr key={stockIn.id} className="align-top">
                         <td className={WIDE_ONLY}>{formatStoreTime(stockIn.created_at)}</td>
                         <td className="whitespace-normal sm:whitespace-nowrap">
-                            {stockIn.product_name}, {formatQuantity(stockIn.sell_by, stockIn.quantity)}
+                            <Link
+                                href={`/stock-entries/${stockIn.id}`}
+                                className="font-medium text-pine hover:underline"
+                            >
+                                {stockIn.product_name}, {formatQuantity(stockIn.sell_by, stockIn.quantity)}
+                            </Link>
                             <span className="block text-xs text-ink/60 sm:hidden">
                                 {formatStoreTime(stockIn.created_at)}
                             </span>

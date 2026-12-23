@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::policy;
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -121,8 +121,7 @@ impl Supplier {
 /// `only` narrows it to one supplier.
 async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     let bought: Vec<SupplierTotal> = db::table("stock_movements")
-        .filter(StockMovement::kind.eq(MovementKind::Masuk))
-        .filter(StockMovement::on_credit.eq(true))
+        .filter(bought_on_credit())
         .when_some(only, |query, supplier_id| {
             query.filter(StockMovement::supplier_id.eq(supplier_id))
         })
@@ -138,6 +137,13 @@ async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     }
 
     Ok(debts)
+}
+
+/// Stock bought on credit, unless the entry was cancelled.
+fn bought_on_credit() -> Condition {
+    StockMovement::kind.eq(MovementKind::Masuk)
+        & StockMovement::on_credit.eq(true)
+        & StockMovement::cancelled_at.is_null()
 }
 
 /// What the store paid suppliers, leaving out cancelled payments. `only` narrows it to one supplier.
@@ -162,8 +168,7 @@ async fn payments(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
 async fn unpaid_stock_in(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<UnpaidStockIn>>> {
     let bought: Vec<StockInOnCredit> = db::table("stock_movements")
         .join("products", Product::id.eq(StockMovement::product_id))
-        .filter(StockMovement::kind.eq(MovementKind::Masuk))
-        .filter(StockMovement::on_credit.eq(true))
+        .filter(bought_on_credit())
         .when_some(only, |query, supplier_id| {
             query.filter(StockMovement::supplier_id.eq(supplier_id))
         })

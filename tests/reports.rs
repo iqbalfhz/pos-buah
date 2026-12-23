@@ -2,7 +2,8 @@ use app::actions;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
-    CashOutKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockPayment, Supplier, User,
+    CashOutKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockMovement, StockPayment,
+    Supplier, User,
 };
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
@@ -455,6 +456,28 @@ async fn daily_reports_list_typed_stock_notes(app: Application) -> laravel::Resu
         .equals("stock_notes.0.user_name", kasir.name.as_str())
         .equals("stock_notes.1.kind", "terbuang")
         .equals("stock_notes.1.note", "busuk");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn daily_reports_list_cancelled_stock_entries(app: Application) -> laravel::Result<()> {
+    let budi = Supplier::factory().create().await?;
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = jeruk().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    let entry = StockMovement::query().first_or_fail().await?;
+    actions::stock::cancel_entry(&pemilik, &entry, "Salah produk").await?;
+
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("stock_notes", 2)
+        .equals("stock_notes.1.kind", "batal_masuk")
+        .equals("stock_notes.1.quantity", -10_000)
+        .equals("stock_notes.1.note", "Salah produk");
 
     Ok(())
 }

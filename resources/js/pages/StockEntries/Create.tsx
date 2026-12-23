@@ -1,14 +1,21 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import Badge from '@/components/Badge';
+import DataTable from '@/components/DataTable';
+import EmptyState from '@/components/EmptyState';
 import Field from '@/components/Field';
 import PageHeader from '@/components/PageHeader';
 import ProductSelect from '@/components/ProductSelect';
 import RadioPills from '@/components/RadioPills';
+import Section from '@/components/Section';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
-import { quantityUnit } from '@/lib/products';
-import type { ProductOption, SharedProps, StockPayment, SupplierOption } from '@/types';
+import { formatQuantity, formatRupiah, quantityUnit } from '@/lib/products';
+import { formatStoreClock } from '@/lib/shifts';
+import type { ProductOption, SharedProps, StockEntry, StockPayment, SupplierOption } from '@/types';
+
+const WIDE_ONLY = 'hidden sm:table-cell';
 
 const PAYMENT_OPTIONS: { value: StockPayment; label: string }[] = [
     { value: 'lunas', label: 'Lunas' },
@@ -19,9 +26,12 @@ interface Props {
     products: ProductOption[];
     /** Active suppliers, by name. */
     suppliers: SupplierOption[];
+    /** Today's, newest first: everyone's for pemilik, their own for karyawan. */
+    entries: StockEntry[];
 }
 
-export default function StockEntriesCreate({ products, suppliers }: Props) {
+export default function StockEntriesCreate({ products, suppliers, entries }: Props) {
+    const { user } = usePage<SharedProps>().props;
     const [productId, setProductId] = useState('');
     const [payment, setPayment] = useState<StockPayment>('lunas');
     const product = products.find((option) => String(option.id) === productId);
@@ -92,6 +102,21 @@ export default function StockEntriesCreate({ products, suppliers }: Props) {
                     </>
                 )}
             </Form>
+
+            <Section
+                title="Stok masuk hari ini"
+                description={
+                    user?.role === 'pemilik'
+                        ? 'Yang salah bisa dibatalkan dari rinciannya.'
+                        : 'Yang Anda catat. Yang salah bisa dibatalkan dari rinciannya selama shift Anda masih buka.'
+                }
+            >
+                {entries.length === 0 ? (
+                    <EmptyState>Belum ada stok masuk hari ini.</EmptyState>
+                ) : (
+                    <StockEntryTable entries={entries} />
+                )}
+            </Section>
         </AppLayout>
     );
 }
@@ -133,5 +158,51 @@ function SupplierSelect({ suppliers, error }: { suppliers: SupplierOption[]; err
             </span>
             {error && <span className="text-sm text-brick">{error}</span>}
         </label>
+    );
+}
+
+/** Cancelled entries stay on the list, faded, so nothing disappears quietly. */
+function StockEntryTable({ entries }: { entries: StockEntry[] }) {
+    return (
+        <DataTable>
+            <thead>
+                <tr>
+                    <th>Produk</th>
+                    <th className={WIDE_ONLY}>Pemasok</th>
+                    <th className={WIDE_ONLY}>Dicatat</th>
+                    <th className="text-right">Harga beli</th>
+                </tr>
+            </thead>
+            <tbody>
+                {entries.map((entry) => (
+                    <StockEntryRow key={entry.id} entry={entry} />
+                ))}
+            </tbody>
+        </DataTable>
+    );
+}
+
+function StockEntryRow({ entry }: { entry: StockEntry }) {
+    const isCancelled = entry.cancelled_at !== null;
+    const supplier = entry.on_credit ? `${entry.supplier_name}, tempo` : entry.supplier_name;
+    const recorded = `${entry.user_name}, ${formatStoreClock(entry.created_at)}`;
+
+    return (
+        <tr className={isCancelled ? 'text-ink/45' : ''}>
+            <td className="whitespace-normal">
+                <span className="flex flex-wrap items-center gap-2">
+                    <Link href={`/stock-entries/${entry.id}`} className="font-medium text-pine hover:underline">
+                        {entry.product_name}, {formatQuantity(entry.sell_by, entry.quantity)}
+                    </Link>
+                    {isCancelled && <Badge tone="danger">Dibatalkan</Badge>}
+                </span>
+                <span className="block text-ink/60 sm:hidden">
+                    {supplier} · {recorded}
+                </span>
+            </td>
+            <td className={WIDE_ONLY}>{supplier}</td>
+            <td className={WIDE_ONLY}>{recorded}</td>
+            <td className={`text-right ${isCancelled ? 'line-through' : ''}`}>{formatRupiah(entry.cost)}</td>
+        </tr>
     );
 }

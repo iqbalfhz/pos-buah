@@ -1,5 +1,5 @@
 use app::actions;
-use app::models::{Product, STORE_TIMEZONE, StockPayment, Supplier, User};
+use app::models::{Product, STORE_TIMEZONE, StockMovement, StockPayment, Supplier, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
@@ -145,6 +145,28 @@ async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> l
         )
         .equals("products.2.last_purchase.unit_cost", 66_667)
         .equals("products.3.last_purchase", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_cancelled_stock_entry_is_not_the_last_purchase(app: Application) -> laravel::Result<()> {
+    let budi = Supplier::factory().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 40_000, &budi, StockPayment::Lunas).await?;
+    let mistake = StockMovement::query()
+        .order_by(StockMovement::id.desc())
+        .first_or_fail()
+        .await?;
+    actions::stock::cancel_entry(&pemilik, &mistake, "Salah harga").await?;
+
+    app.get("/prices/edit")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("products.0.last_purchase.unit_cost", 15_000);
 
     Ok(())
 }

@@ -45,6 +45,7 @@ pub async fn receive(
             invalid!(cost => COST_TOO_LARGE);
         };
         let stock = product.stock + i64::from(quantity);
+        let previous_avg_cost = product.avg_cost;
 
         update!(product { stock, avg_cost }).await?;
         create!(StockMovement {
@@ -56,12 +57,88 @@ pub async fn receive(
             supplier_id: supplier.id,
             supplier_name: &supplier.name,
             on_credit: payment == StockPayment::Tempo,
+            previous_avg_cost,
         })
         .await?;
 
         Ok(())
     })
     .await
+}
+
+/// Takes a stock entry back out of stock, and off what the store owes its supplier. A stock entry
+/// can only be cancelled once.
+pub async fn cancel_entry(user: &User, entry: &StockMovement, reason: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        // Supplier payments hold the settings too, so none can pay off this entry while it's cancelled.
+        Settings::hold().await?;
+        let mut entry = StockMovement::query().lock_for_update().find_or_fail(entry.id).await?;
+        if entry.cancelled_at.is_some() {
+            invalid!(reason => "Stok masuk ini sudah dibatalkan.");
+        }
+        reject_paid_entry(&entry).await?;
+
+        let mut product = lock(entry.product_id).await?;
+        let avg_cost = average_cost_without(&entry, &product).await?;
+        let stock = product.stock - entry.quantity;
+
+        update!(product { stock, avg_cost }).await?;
+        create!(StockMovement {
+            product_id: product.id,
+            user_id: user.id,
+            kind: MovementKind::BatalMasuk,
+            quantity: -entry.quantity,
+            cost: -entry.cost,
+            note: reason,
+        })
+        .await?;
+        update!(entry {
+            cancelled_at: laravel::now(),
+            cancelled_by: user.id,
+            cancel_reason: reason,
+        })
+        .await?;
+
+        Ok(())
+    })
+    .await
+}
+
+/// Payments aren't for one entry in particular, so owing a supplier less than this entry cost means
+/// they paid part of it, and cancelling it would leave the supplier owing the store.
+async fn reject_paid_entry(entry: &StockMovement) -> laravel::Result<()> {
+    if !entry.on_credit {
+        return Ok(());
+    }
+    let Some(supplier_id) = entry.supplier_id else {
+        return Ok(());
+    };
+
+    if Supplier::find_or_fail(supplier_id).await?.debt().await? < entry.cost {
+        invalid!(reason => "Stok masuk ini sudah dibayar. Batalkan dulu pembayarannya di halaman pemasok, lalu minta uangnya kembali.");
+    }
+
+    Ok(())
+}
+
+/// The average cost from before `entry`. Once anything else changed the product's stock after it,
+/// the average holds that change too, so it stays as it is.
+async fn average_cost_without(entry: &StockMovement, product: &Product) -> laravel::Result<u32> {
+    let Some(previous_avg_cost) = entry.previous_avg_cost else {
+        return Ok(product.avg_cost);
+    };
+
+    let changed_since = StockMovement::query()
+        .filter(StockMovement::product_id.eq(entry.product_id))
+        .filter(StockMovement::id.gt(entry.id))
+        .exists()
+        .await?;
+
+    if changed_since {
+        return Ok(product.avg_cost);
+    }
+
+    Ok(previous_avg_cost)
 }
 
 pub async fn discard(user: &User, product_id: u64, quantity: u32, reason: &str) -> laravel::Result<()> {

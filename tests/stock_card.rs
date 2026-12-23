@@ -1,7 +1,9 @@
 use app::actions;
 use app::actions::sales::SaleLine;
 use app::actions::stock::StockCount;
-use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, StockPayment, Supplier, User};
+use app::models::{
+    PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, StockMovement, StockPayment, Supplier, User,
+};
 use laravel::model::create;
 use laravel::str;
 use laravel::testing::prelude::*;
@@ -56,7 +58,7 @@ async fn a_stock_card_shows_each_change_between_the_days_opening_and_closing_sto
     .equals("card.opening", 10_000)
     .satisfies("card.lines", |lines: Vec<Value>| {
         assert_eq!(
-            without_times(lines),
+            without_times_or_links(lines),
             [
                 line("masuk", 5_000, 15_000, None, Some(&pemilik.name), Some("Bu Ani"), None),
                 line("terjual", -1_750, 13_250, Some(2), Some(kasir_name), None, None),
@@ -124,7 +126,7 @@ async fn a_weeks_stock_card_adds_up_sales_one_day_at_a_time(app: Application) ->
     .equals("card.opening", 10_000)
     .satisfies("card.lines", |lines: Vec<Value>| {
         assert_eq!(
-            without_times(lines),
+            without_times_or_links(lines),
             [
                 line("terjual", -1_000, 9_000, Some(1), Some(&kasir.name), None, None),
                 line("terjual", -500, 8_500, Some(1), Some(&kasir.name), None, None),
@@ -169,6 +171,50 @@ async fn a_day_without_changes_keeps_its_stock(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
+async fn a_cancelled_stock_entry_shows_on_the_stock_card(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    app.travel_to(store_time(22, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, &budi, StockPayment::Lunas).await?;
+    let entry = StockMovement::query().first_or_fail().await?;
+    app.travel_to(store_time(22, 9, 30));
+    actions::stock::cancel_entry(&pemilik, &entry, "Salah produk").await?;
+
+    app.get(format!(
+        "/products/{}/stock-movements?period=hari&date=2026-12-22",
+        jeruk.id
+    ))
+    .acting_as(&pemilik)
+    .await
+    .assert_inertia()
+    .satisfies("card.lines", |lines: Vec<Value>| {
+        assert_eq!(
+            without_times_or_links(lines),
+            [
+                line("masuk", 5_000, 5_000, None, Some(&pemilik.name), Some("Pak Budi"), None),
+                line(
+                    "batal_masuk",
+                    -5_000,
+                    0,
+                    None,
+                    Some(&pemilik.name),
+                    None,
+                    Some("Salah produk")
+                ),
+            ]
+        );
+        true
+    })
+    // Each stock entry links to the page that cancels it.
+    .equals("card.lines.0.stock_entry_id", entry.id)
+    .equals("card.lines.1.stock_entry_id", json!(null))
+    .equals("card.closing", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn karyawan_cannot_see_stock_cards(app: Application) -> laravel::Result<()> {
     let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
@@ -181,14 +227,15 @@ async fn karyawan_cannot_see_stock_cards(app: Application) -> laravel::Result<()
     Ok(())
 }
 
-/// Leaves out when each line happened, which the tests check on their own.
-fn without_times(lines: Vec<Value>) -> Vec<Value> {
+/// Leaves out when each line happened and the stock entry it links to, which the tests check on their own.
+fn without_times_or_links(lines: Vec<Value>) -> Vec<Value> {
     lines
         .into_iter()
         .map(|mut line| {
             if let Some(fields) = line.as_object_mut() {
                 fields.remove("first_at");
                 fields.remove("last_at");
+                fields.remove("stock_entry_id");
             }
             line
         })

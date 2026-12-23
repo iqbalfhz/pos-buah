@@ -22,6 +22,7 @@ describe('describeLine', () => {
         supplier_name: null,
         note: null,
         user_name: null,
+        stock_entry_id: null,
         ...fields,
     });
 

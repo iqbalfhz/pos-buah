@@ -1,7 +1,10 @@
 use laravel::Enum;
+use laravel::auth::policy;
 use laravel::model::model;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+
+use crate::models::{Shift, User};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -13,6 +16,8 @@ pub enum MovementKind {
     Batal,
     /// A stock count set the stock to what was weighed. Its value counts toward profit, minus or plus.
     Opname,
+    /// Takes a cancelled stock entry back out. Its note says why.
+    BatalMasuk,
 }
 
 /// Whether the supplier was paid when the stock came in, or the store pays later (tempo).
@@ -43,6 +48,46 @@ pub struct StockMovement {
     pub on_credit: bool,
     pub note: Option<String>,
     pub sale_id: Option<u64>,
+    /// Only for `masuk`: the product's average cost just before. Empty for entries older than cancelling.
+    pub previous_avg_cost: Option<u32>,
+    /// Only for `masuk`, once a `batal_masuk` took it back out.
+    pub cancelled_at: Option<Timestamp>,
+    pub cancelled_by: Option<u64>,
+    pub cancel_reason: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl StockMovement {
+    /// Stock that came in, or a `404` for any other change to the stock.
+    pub async fn stock_entry(id: u64) -> laravel::Result<StockMovement> {
+        StockMovement::query()
+            .filter(StockMovement::kind.eq(MovementKind::Masuk))
+            .find_or_fail(id)
+            .await
+    }
+}
+
+pub struct StockEntryPolicy;
+
+#[policy]
+impl StockEntryPolicy {
+    /// Karyawan see the stock they recorded.
+    pub fn view(user: &User, entry: &StockMovement) -> bool {
+        user.is_pemilik() || entry.user_id == user.id
+    }
+
+    /// Karyawan cancel only what they recorded during the shift they have open. Pemilik fix the rest.
+    pub async fn cancel(user: &User, entry: &StockMovement) -> laravel::Result<bool> {
+        if user.is_pemilik() {
+            return Ok(true);
+        }
+        if entry.user_id != user.id {
+            return Ok(false);
+        }
+
+        let open_shift = Shift::open_for(user).await?;
+
+        Ok(open_shift.is_some_and(|shift| entry.created_at >= shift.opened_at))
+    }
 }

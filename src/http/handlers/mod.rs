@@ -55,7 +55,7 @@ async fn confirm_current_password(auth: &Auth<User>, user: &User, current: Optio
     Ok(())
 }
 
-/// Who cancelled a bon payment, a cash out, or a supplier payment, and why.
+/// Who cancelled a bon payment, a cash out, a supplier payment, or a stock entry, and why.
 #[derive(Serialize)]
 struct Cancelling {
     by: String,

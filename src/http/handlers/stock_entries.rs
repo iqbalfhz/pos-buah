@@ -1,8 +1,12 @@
+pub mod cancellations;
+
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions;
-use crate::models::{Product, StockPayment, Supplier, User};
+use crate::http::handlers::Cancelling;
+use crate::models::{Product, StockEntryPolicy, StockMovement, StockPayment, Supplier, User, store_now};
+use crate::reports::{StockEntry, StoreDays};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -19,11 +23,18 @@ pub struct NewStockEntry {
     payment: StockPayment,
 }
 
-pub async fn create() -> laravel::Result<Page> {
+/// The form, under today's stock entries: everyone's for pemilik, their own for karyawan.
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let products = Product::active_options().await?;
     let suppliers = Supplier::options().await?;
+    let today = StoreDays::single(store_now()?.date());
+    let recorded_by = (!user.is_pemilik()).then_some(&user);
+    let entries = StockEntry::during(today, recorded_by).await?;
 
-    Ok(inertia::render("StockEntries/Create", props! { products, suppliers }))
+    Ok(inertia::render(
+        "StockEntries/Create",
+        props! { products, suppliers, entries },
+    ))
 }
 
 pub async fn store(
@@ -43,4 +54,22 @@ pub async fn store(
     .await?;
 
     Ok(redirect!(create).with("status", "Stok masuk dicatat."))
+}
+
+/// `{stock_entry}` names a stock movement, which route model binding would look for as `{stock_movement}`.
+pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
+    let entry = StockMovement::stock_entry(id).await?;
+    user.authorize(StockEntryPolicy::view, &entry).await?;
+
+    let cancelling = Cancelling::of(entry.cancelled_by, entry.cancel_reason.as_deref()).await?;
+    let can_cancel = entry.cancelled_at.is_none() && user.can(StockEntryPolicy::cancel, &entry).await?;
+
+    Ok(inertia::render(
+        "StockEntries/Show",
+        props! {
+            entry => StockEntry::of(&entry).await?,
+            cancelling,
+            can_cancel,
+        },
+    ))
 }
