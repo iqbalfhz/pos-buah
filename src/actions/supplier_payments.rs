@@ -19,7 +19,7 @@ pub async fn record(
             invalid!(amount => "Lebih dari sisa utang ke pemasok ini.");
         }
         if let Some(shift) = shift
-            && i64::from(amount) > shift.expected_cash().await?
+            && shift.id == 0
         {
             invalid!(amount => "Lebih dari uang yang seharusnya ada di laci.");
         }

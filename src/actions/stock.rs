@@ -55,7 +55,7 @@ pub async fn receive(
             cost: i64::from(cost),
             supplier_id: supplier.id,
             supplier_name: &supplier.name,
-            on_credit: false,
+            on_credit: payment == StockPayment::Tempo,
         })
         .await?;
 
