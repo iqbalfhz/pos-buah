@@ -184,10 +184,52 @@ export type DebtPayment = {
     created_at: string;
 };
 
-/** Who cancelled a bon payment or a cash out, and why. */
+/** Who cancelled a bon payment, a cash out, or a supplier payment, and why. */
 export type Cancelling = {
     by: string;
     reason: string | null;
+};
+
+/** Where the store buys its fruit and pakets, sometimes on credit (tempo). */
+export type Supplier = {
+    id: number;
+    name: string;
+    phone: string | null;
+    note: string | null;
+    is_active: boolean;
+};
+
+export type SupplierOption = Pick<Supplier, 'id' | 'name'>;
+
+export type SupplierWithDebt = Supplier & {
+    debt: number;
+    /** Store days since their oldest unpaid stock entry, or `null` while the store owes them nothing. */
+    debt_days: number | null;
+};
+
+/** `tempo` makes the stock's cost a debt to its supplier. */
+export type StockPayment = 'lunas' | 'tempo';
+
+/** Stock bought on credit and not paid off yet. Payments pay off the oldest first. */
+export type UnpaidStockIn = {
+    id: number;
+    product_name: string;
+    sell_by: SellBy;
+    quantity: number;
+    cost: number;
+    remaining: number;
+    created_at: string;
+};
+
+/** Money pemilik paid a supplier off stock bought on credit. */
+export type SupplierPayment = {
+    id: number;
+    supplier_id: number;
+    /** The shift whose drawer the cash came from, or `null` when paid outside the drawer. */
+    shift_id: number | null;
+    amount: number;
+    cancelled_at: string | null;
+    created_at: string;
 };
 
 /** `biaya_toko` lowers profit. `diambil_pemilik` only leaves the drawer. */

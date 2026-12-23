@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{DebtPayment, STORE_TIMEZONE, Sale, Settings, User};
+use crate::models::{DebtPayment, Sale, Settings, User, store_days_since};
 
 /// A regular pemilik know well enough to let them pay later (bon).
 #[model]
@@ -72,7 +72,7 @@ impl Customer {
 
         for customer in customers {
             let oldest = unpaid.remove(&customer.id).and_then(|bon| bon.into_iter().next());
-            let debt_days = oldest.map(|bon| days_since(bon.created_at, today)).transpose()?;
+            let debt_days = oldest.map(|bon| store_days_since(bon.created_at, today)).transpose()?;
             with_debts.push(CustomerWithDebt {
                 debt: debts.get(&customer.id).copied().unwrap_or(0),
                 debt_days,
@@ -215,11 +215,6 @@ fn is_overdue(debt_days: Option<i64>, reminder_days: Option<u32>) -> bool {
         (Some(days), Some(limit)) => days > i64::from(limit),
         _ => false,
     }
-}
-
-/// Whole store days from `time` to `today`, so bon from last night is a day old this morning.
-fn days_since(time: Timestamp, today: Date) -> laravel::Result<i64> {
-    Ok(i64::from(time.in_tz(STORE_TIMEZONE)?.date().until(today)?.get_days()))
 }
 
 pub struct CustomerPolicy;

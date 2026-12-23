@@ -1,7 +1,9 @@
 use app::actions;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
-use app::models::{CashOutKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User};
+use app::models::{
+    CashOutKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockPayment, Supplier, User,
+};
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
 use laravel::str;
@@ -28,6 +30,7 @@ fn weeks_run_from_monday_to_sunday() -> laravel::Result<()> {
 
 #[laravel::test]
 async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     app.travel_to(store_time(21, 10, 0));
     let pemilik = User::factory().pemilik().create().await?;
     let kasir = User::factory().create().await?;
@@ -47,7 +50,7 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
     actions::sales::void(&kasir, &voided, "Salah buah").await?;
     actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
     // A later price or cost change leaves past profit alone...
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, "Pak Budi").await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, &budi, StockPayment::Lunas).await?;
 
     app.get("/reports")
         .acting_as(&pemilik)
@@ -431,12 +434,13 @@ async fn weeks_and_months_add_up_their_days(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn daily_reports_list_typed_stock_notes(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     app.travel_to(store_time(21, 10, 0));
     let pemilik = User::factory().pemilik().create().await?;
     let kasir = User::factory().create().await?;
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
     let jeruk = jeruk().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
     sell(&kasir, &shift, PaymentMethod::Qris, &[(&jeruk, 1_000)]).await?;
     actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
 

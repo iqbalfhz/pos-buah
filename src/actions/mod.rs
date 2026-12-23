@@ -5,3 +5,4 @@ pub mod payrolls;
 pub mod sales;
 pub mod shifts;
 pub mod stock;
+pub mod supplier_payments;

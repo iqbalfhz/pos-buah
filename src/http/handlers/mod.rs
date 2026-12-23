@@ -18,6 +18,8 @@ pub mod shifts;
 pub mod stock_counts;
 pub mod stock_entries;
 pub mod stock_losses;
+pub mod supplier_payments;
+pub mod suppliers;
 pub mod users;
 
 use laravel::auth::Auth;
@@ -53,7 +55,7 @@ async fn confirm_current_password(auth: &Auth<User>, user: &User, current: Optio
     Ok(())
 }
 
-/// Who cancelled a bon payment or a cash out, and why.
+/// Who cancelled a bon payment, a cash out, or a supplier payment, and why.
 #[derive(Serialize)]
 struct Cancelling {
     by: String,

@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::validation::invalid;
 
-use crate::models::{MovementKind, Product, SellBy, Settings, StockMovement, User};
+use crate::models::{MovementKind, Product, SellBy, Settings, StockMovement, StockPayment, Supplier, User};
 
 const COST_TOO_LARGE: &str = "Modal per satuan jadi terlalu besar. Periksa lagi angkanya.";
 
@@ -26,13 +26,19 @@ pub struct CountOutcome {
     pub recount: Vec<u64>,
 }
 
+/// Adds stock bought from `supplier`. Bought on credit (tempo), its cost becomes a debt to them.
 pub async fn receive(
     user: &User,
     product_id: u64,
     quantity: u32,
     cost: u32,
-    supplier_name: &str,
+    supplier: &Supplier,
+    payment: StockPayment,
 ) -> laravel::Result<()> {
+    if !supplier.is_active {
+        invalid!(supplier_id => "Pemasok ini sudah nonaktif. Pilih pemasok lain.");
+    }
+
     db::transaction(async |_| {
         let mut product = lock(product_id).await?;
         let Some(avg_cost) = product.average_cost_after(quantity, i64::from(cost)) else {
@@ -47,7 +53,9 @@ pub async fn receive(
             kind: MovementKind::Masuk,
             quantity: i64::from(quantity),
             cost: i64::from(cost),
-            supplier_name,
+            supplier_id: supplier.id,
+            supplier_name: &supplier.name,
+            on_credit: false,
         })
         .await?;
 

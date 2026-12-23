@@ -7,6 +7,8 @@ mod sale;
 mod settings;
 mod shift;
 mod stock_movement;
+mod supplier;
+mod supplier_payment;
 mod user;
 
 pub use cash_out::{CashOut, CashOutKind, CashOutPolicy};
@@ -18,6 +20,10 @@ pub use payroll::{Payroll, PayrollPolicy};
 pub use product::{CashierProduct, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
 pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
-pub use shift::{STORE_TIMEZONE, Shift, ShiftKind, ShiftPolicy, store_now};
-pub use stock_movement::{MovementKind, StockMovement};
+pub use shift::{STORE_TIMEZONE, Shift, ShiftKind, ShiftPolicy, store_days_since, store_now};
+pub use stock_movement::{MovementKind, StockMovement, StockPayment};
+pub use supplier::{
+    StockInOnCredit, Supplier, SupplierFactory, SupplierOption, SupplierPolicy, SupplierWithDebt, UnpaidStockIn,
+};
+pub use supplier_payment::SupplierPayment;
 pub use user::{OfflinePass, Role, User, UserFactory, UserPolicy};

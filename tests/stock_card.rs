@@ -1,7 +1,8 @@
 use app::actions;
 use app::actions::sales::SaleLine;
 use app::actions::stock::StockCount;
-use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
+use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, StockPayment, Supplier, User};
+use laravel::model::create;
 use laravel::str;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ZonedDateTime, civil};
@@ -11,17 +12,19 @@ use serde_json::Value;
 async fn a_stock_card_shows_each_change_between_the_days_opening_and_closing_stock(
     app: Application,
 ) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let ani = create!(Supplier::factory() { name: "Bu Ani" }).await?;
     let pemilik = User::factory().pemilik().create().await?;
     let kasir = User::factory().create().await?;
     let jeruk = Product::factory().create().await?;
     let apel = Product::factory().create().await?;
 
     app.travel_to(store_time(21, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
 
     app.travel_to(store_time(22, 7, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, "Bu Ani").await?;
-    actions::stock::receive(&pemilik, apel.id, 3_000, 90_000, "Bu Ani").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, &ani, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 3_000, 90_000, &ani, StockPayment::Lunas).await?;
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
     app.travel_to(store_time(22, 10, 0));
     sell(&kasir, &shift, &[(&jeruk, 1_000)]).await?;
@@ -37,7 +40,7 @@ async fn a_stock_card_shows_each_change_between_the_days_opening_and_closing_sto
     count(&pemilik, &jeruk, 13_050, 13_000).await?;
 
     app.travel_to(store_time(23, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &budi, StockPayment::Lunas).await?;
 
     let kasir_name = kasir.name.as_str();
     app.get(format!(
@@ -86,13 +89,15 @@ async fn a_stock_card_shows_each_change_between_the_days_opening_and_closing_sto
 
 #[laravel::test]
 async fn a_weeks_stock_card_adds_up_sales_one_day_at_a_time(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let ani = create!(Supplier::factory() { name: "Bu Ani" }).await?;
     let pemilik = User::factory().pemilik().create().await?;
     let kasir = User::factory().create().await?;
     let jeruk = Product::factory().create().await?;
 
     // The week runs from Monday 21 to Sunday 27 December.
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(21, 9, 0));
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
     let monday = sell(&kasir, &shift, &[(&jeruk, 1_000)]).await?;
@@ -103,8 +108,8 @@ async fn a_weeks_stock_card_adds_up_sales_one_day_at_a_time(app: Application) ->
     actions::sales::void(&pemilik, &monday, "Pembeli batal").await?;
     // Only sales and voids add up: two stock entries in a row stay two lines.
     app.travel_to(store_time(23, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, "Pak Budi").await?;
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 15_000, "Bu Ani").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 15_000, &ani, StockPayment::Lunas).await?;
 
     app.get(format!(
         "/products/{}/stock-movements?period=minggu&date=2026-12-24",
@@ -145,10 +150,11 @@ async fn a_weeks_stock_card_adds_up_sales_one_day_at_a_time(app: Application) ->
 
 #[laravel::test]
 async fn a_day_without_changes_keeps_its_stock(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
 
     app.get(format!("/products/{}/stock-movements?date=2026-12-22", jeruk.id))
         .acting_as(&pemilik)

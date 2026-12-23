@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CashOut, DebtPayment, PaymentMethod, Sale, User};
+use crate::models::{CashOut, DebtPayment, PaymentMethod, Sale, SupplierPayment, User};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -117,7 +117,7 @@ impl Shift {
     }
 
     /// Opening cash plus the shift's cash sales that weren't voided and cash bon payments that weren't cancelled,
-    /// minus the cash taken out.
+    /// minus the cash taken out and paid to suppliers.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
         let cash_sales: Option<i64> = Sale::query()
             .filter(Sale::shift_id.eq(self.id))
@@ -134,7 +134,20 @@ impl Shift {
 
         let cash_in = cash_sales.unwrap_or(0) + cash_payments.unwrap_or(0);
 
-        Ok(i64::from(self.opening_cash) + cash_in - self.cash_taken_out().await?)
+        let cash_out = self.cash_taken_out().await? + self.paid_to_suppliers().await?;
+
+        Ok(i64::from(self.opening_cash) + cash_in - cash_out)
+    }
+
+    /// Cash paid to suppliers out of the drawer, leaving out cancelled payments.
+    pub async fn paid_to_suppliers(&self) -> laravel::Result<i64> {
+        let paid: Option<i64> = SupplierPayment::query()
+            .filter(SupplierPayment::shift_id.eq(self.id))
+            .filter(SupplierPayment::cancelled_at.is_null())
+            .sum(SupplierPayment::amount)
+            .await?;
+
+        Ok(paid.unwrap_or(0))
     }
 
     /// Cash out of the drawer that wasn't cancelled.
@@ -200,6 +213,11 @@ impl Shift {
 
 pub fn store_now() -> laravel::Result<ZonedDateTime> {
     Ok(laravel::now().in_tz(STORE_TIMEZONE)?)
+}
+
+/// Whole store days from `time` to `today`, so a debt from last night is a day old this morning.
+pub fn store_days_since(time: Timestamp, today: Date) -> laravel::Result<i64> {
+    Ok(i64::from(time.in_tz(STORE_TIMEZONE)?.date().until(today)?.get_days()))
 }
 
 pub struct ShiftPolicy;

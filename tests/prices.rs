@@ -1,5 +1,5 @@
 use app::actions;
-use app::models::{Product, STORE_TIMEZONE, User};
+use app::models::{Product, STORE_TIMEZONE, StockPayment, Supplier, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
@@ -115,6 +115,9 @@ async fn a_paket_with_wholesale_saves_nothing(app: Application) -> laravel::Resu
 
 #[laravel::test]
 async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let sri = create!(Supplier::factory() { name: "Bu Sri" }).await?;
+    let toko_parsel = create!(Supplier::factory() { name: "Toko Parsel" }).await?;
     let pemilik = User::factory().pemilik().create().await?;
     let apel = create!(Product::factory() { name: "Apel Malang" }).await?;
     let jeruk = create!(Product::factory() { name: "Jeruk Medan" }).await?;
@@ -122,11 +125,11 @@ async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> l
     create!(Product::factory() { name: "Semangka" }).await?;
 
     app.travel_to(store_time(21, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, "Pak Budi").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(22, 9, 0));
     // 2,5 kg for Rp40.001 is Rp16.000,40 a kg, and 3 paket for Rp200.000 is Rp66.666,67 each.
-    actions::stock::receive(&pemilik, jeruk.id, 2_500, 40_001, "Bu Sri").await?;
-    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, "Toko Parsel").await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_500, 40_001, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &toko_parsel, StockPayment::Lunas).await?;
     // Throwing fruit away buys nothing.
     actions::stock::discard(&pemilik, apel.id, 500, "busuk").await?;
 

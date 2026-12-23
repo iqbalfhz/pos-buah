@@ -118,6 +118,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 9. Perkiraan stok habis: stok cukup untuk berapa hari menurut pemakaian 7 hari terakhir, dan pengingat di Perlu dicek untuk yang hampir habis. Aturannya di bagian 7. Selesai 23 Desember 2026.
 10. Kas keluar: uang yang diambil dari laci saat shift (biaya toko atau diambil pemilik), supaya hitungan laci pas dan biaya toko mengurangi laba. Aturannya di bagian 7. Selesai 23 Desember 2026.
 11. Modal di halaman Harga: modal rata-rata, harga beli terakhir, dan untung setiap harga eceran dan grosir saat pemilik mengetik, supaya harga tidak terpasang di bawah modal tanpa sadar. Aturannya di bagian 7. Selesai 23 Desember 2026.
+12. Utang ke pemasok: daftar pemasok, stok masuk yang belum dibayar (tempo), sisa dan umur utang per pemasok, serta pembayaran dari laci atau di luar laci. Aturannya di bagian 7. Selesai 23 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -264,7 +265,9 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname` |
 | quantity | Gram atau jumlah, plus atau minus |
 | cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok |
-| supplier_name | Nama pemasok. Hanya untuk `masuk` |
+| supplier_id | Pemasok. Hanya untuk `masuk` |
+| supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` |
+| on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak |
 | note | `terbuang`: busuk, rusak, atau susut. `batal`: alasan pembatalan |
 | created_at | |
 
@@ -331,6 +334,32 @@ Kas keluar: uang yang diambil dari laci saat shift. Tidak dihapus, hanya dibatal
 | note | Untuk apa uangnya |
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau kas keluar sah |
 | created_at | Waktu diambil |
+
+### suppliers
+
+Pemasok: tempat membeli buah dan paket. Tidak dihapus, hanya dinonaktifkan.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| name | Nama, harus beda dari pemasok lain |
+| phone | Nomor HP, boleh kosong |
+| note | Catatan, boleh kosong |
+| is_active | Pemasok nonaktif tidak bisa dipilih di Stok masuk, tapi utangnya tetap bisa dibayar |
+
+### supplier_payments
+
+Pembayaran utang ke pemasok. Tidak dihapus, hanya dibatalkan satu kali.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| supplier_id | Pemasok yang dibayar |
+| user_id | Pemilik yang mencatat |
+| shift_id | Shift yang lacinya dipakai. Kosong kalau dibayar di luar laci |
+| amount | Jumlah, 1 sampai sisa utang (dan sampai isi laci kalau dari laci) |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau pembayaran sah |
+| created_at | Waktu dibayar |
 
 ## 6. Aturan
 
@@ -540,6 +569,19 @@ Diputuskan 23 Desember 2026, modal di halaman Harga:
 - Harga di bawah modal tampil merah "Rugi" dan tetap bisa disimpan, karena kadang buah sengaja dijual murah supaya tidak terbuang.
 - Beli terakhir adalah stok masuk paling akhir produk itu, dihitung per kg atau per paket dan dibulatkan ke rupiah terdekat, beserta tanggalnya. Hanya catatan, tidak dipakai menghitung untung. Produk yang belum pernah stok masuk tidak menampilkannya.
 - Produk tanpa modal tampil "Modal belum ada" dan tanpa untung.
+
+Diputuskan 23 Desember 2026, utang ke pemasok:
+- Pemasok dicatat di halaman Pemasok (menu Stok), hanya oleh pemilik: nama (harus beda), nomor HP, catatan, dan aktif atau tidak. Di Stok masuk, semua kasir memilih pemasok aktif dari daftar. Pemasok baru ditambahkan pemilik dulu.
+- Nama pemasok yang dulu diketik di stok masuk dipindah otomatis ke daftar, satu pemasok per nama (huruf besar dan kecil dianggap sama). Stok masuk lama dianggap lunas. Kartu stok tetap menampilkan nama saat stok masuk, jadi mengganti nama pemasok tidak mengubah catatan lama.
+- Setiap stok masuk dipilih "Lunas" (bawaan) atau "Belum dibayar (tempo)". Semua kasir boleh memilih tempo, karena merekalah yang menerima kiriman. Harga beli stok tempo menjadi utang toko ke pemasoknya. Modal rata-rata dan laba tidak berbeda antara lunas dan tempo.
+- Sisa utang = harga beli semua stok masuk tempo dikurangi semua pembayaran yang tidak dibatalkan. Angka ini dihitung, tidak disimpan.
+- Pembayaran tidak ditujukan ke satu stok masuk, jadi pembayaran melunasi stok masuk paling lama dulu. Umur utang adalah jumlah hari toko (WIB) sejak stok masuk tertua yang belum lunas.
+- Daftar Pemasok menampilkan sisa dan umur utang, urut dari utang yang paling lama, lalu nama. Tidak ada pengingat di Perlu dicek.
+- Hanya pemilik yang mencatat pembayaran, di rincian pemasok, sejumlah berapa pun sampai sisa utangnya (boleh dicicil). Uangnya dipilih dari laci atau di luar laci (transfer, atau uang pemilik sendiri).
+- Dari laci berarti laci shift yang sedang berjalan, siapa pun kasirnya, dan tidak boleh lebih dari uang yang seharusnya ada di laci. Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai - kas keluar - bayar pemasok dari laci. Halaman shift menampilkan baris "Bayar pemasok".
+- Pembayaran bukan biaya, karena modal buah sudah dihitung saat buahnya terjual. Jadi pembayaran tidak mengubah laba, dan belum tampil di Laporan selain lewat hitungan laci shift.
+- Pembatalan pembayaran hanya oleh pemilik, alasan wajib, sekali, dan tidak bisa diurungkan. Utangnya naik lagi, dan uang dari laci dihitung ada di laci lagi.
+- Stok masuk tetap belum bisa dibatalkan. Kalau stok masuk salah ditandai tempo, pemilik bisa mencatat pembayaran di luar laci sebesar harganya supaya utangnya hilang.
 
 ## 8. Risiko
 
