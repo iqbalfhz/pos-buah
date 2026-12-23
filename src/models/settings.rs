@@ -31,6 +31,8 @@ pub struct Settings {
     pub max_discount_percent: u32,
     /// Bon unpaid for more days than this goes to Perlu dicek. `None` turns the reminder off.
     pub debt_reminder_days: Option<u32>,
+    /// Stock that lasts fewer days than this goes to Perlu dicek. `None` turns the reminder off.
+    pub stock_reminder_days: Option<u32>,
     pub updated_at: Timestamp,
 }
 

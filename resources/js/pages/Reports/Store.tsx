@@ -23,6 +23,7 @@ import type {
     Period,
     Product,
     ProductEarnings,
+    ProductStock,
     Sale,
     ShiftSummary,
     StockNote,
@@ -52,12 +53,14 @@ interface Props {
     shifts_to_review: ShiftSummary[];
     /** Customers with bon unpaid too long as of today, whatever the period. */
     overdue_customers: CustomerWithDebt[];
+    /** Active products about to run out as of today, whatever the period. */
+    running_out: ProductStock[];
     shifts: ShiftSummary[];
 }
 
 export default function ReportsStore(props: Props) {
     const { period, date, days, total, payments, discounts, earnings, stock_notes, product_earnings } = props;
-    const { negative_stock, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
+    const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
     const range = formatDays(days.first, days.last);
 
     return (
@@ -101,6 +104,7 @@ export default function ReportsStore(props: Props) {
                 </Panel>
                 <ToCheck
                     negativeStock={negative_stock}
+                    runningOut={running_out}
                     salesToReview={sales_to_review}
                     uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
                     shiftsToReview={shifts_to_review}

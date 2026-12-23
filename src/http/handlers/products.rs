@@ -2,7 +2,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Product, ProductPolicy, SellBy, User};
+use crate::models::{Product, ProductPolicy, SellBy, User, store_now};
+use crate::reports::ProductStock;
 
 pub mod stock_movements;
 
@@ -52,7 +53,7 @@ pub async fn index(user: Authenticated<User>, Query(filters): Query<ProductFilte
 
     Ok(inertia::render(
         "Products/Index",
-        props! { products, search => filters.search },
+        props! { products => ProductStock::of(products, store_now()?.date()).await?, search => filters.search },
     ))
 }
 

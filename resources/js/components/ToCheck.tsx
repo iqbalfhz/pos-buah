@@ -1,14 +1,16 @@
-import { CircleCheck, Clock, HandCoins, type LucideIcon, PackageX, Wallet, WifiOff } from 'lucide-react';
+import { CircleCheck, Clock, HandCoins, type LucideIcon, PackageMinus, PackageX, Wallet, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import TextLink from '@/components/TextLink';
-import { formatQuantity, formatRupiah } from '@/lib/products';
+import { describeRunningOut, formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
-import type { CustomerWithDebt, Product, Sale, ShiftSummary } from '@/types';
+import type { CustomerWithDebt, Product, ProductStock, Sale, ShiftSummary } from '@/types';
 
 interface Props {
     negativeStock: Product[];
+    /** Products that run out sooner than Pengaturan allow, the soonest first. */
+    runningOut: ProductStock[];
     salesToReview: Sale[];
     /** Shifts closed without counting the drawer. */
     uncountedShifts: ShiftSummary[];
@@ -19,9 +21,10 @@ interface Props {
 }
 
 export default function ToCheck(props: Props) {
-    const { negativeStock, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } = props;
+    const { negativeStock, runningOut, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } = props;
     const count =
         negativeStock.length +
+        runningOut.length +
         salesToReview.length +
         uncountedShifts.length +
         shiftsToReview.length +
@@ -53,6 +56,16 @@ export default function ToCheck(props: Props) {
                             action="Catat stok masuk"
                         >
                             Stok {product.name} minus {formatQuantity(product.sell_by, -product.stock)}
+                        </CheckItem>
+                    ))}
+                    {runningOut.map((product) => (
+                        <CheckItem
+                            key={`running-out-${product.id}`}
+                            icon={PackageMinus}
+                            href="/stock-entries/create"
+                            action="Catat stok masuk"
+                        >
+                            {describeRunningOut({ ...product, days_left: product.days_left ?? 0 })}
                         </CheckItem>
                     ))}
                     {salesToReview.map((sale) => (

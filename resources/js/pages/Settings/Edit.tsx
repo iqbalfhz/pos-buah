@@ -17,6 +17,8 @@ const PAPER_OPTIONS: { value: PaperWidth; label: string }[] = [
 
 /** The server allows up to a year. */
 const MAX_REMINDER_DAYS = 365;
+/** Fruit doesn't keep longer, so the server allows up to a month. */
+const MAX_STOCK_REMINDER_DAYS = 30;
 
 export default function SettingsEdit({ settings }: { settings: Settings }) {
     const [paperWidth, setPaperWidth] = useState(settings.receipt_paper_width);
@@ -25,7 +27,7 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
         <AppLayout title="Pengaturan">
             <PageHeader
                 title="Pengaturan"
-                description="Data toko, struk, pajak, batas diskon karyawan, dan pengingat bon."
+                description="Data toko, struk, pajak, batas diskon karyawan, dan pengingat bon serta stok."
             />
 
             <Form action="/settings" method="put" className="flex max-w-md flex-col gap-12">
@@ -120,6 +122,23 @@ export default function SettingsEdit({ settings }: { settings: Settings }) {
                                 max={MAX_REMINDER_DAYS}
                                 hint="Kosongkan kalau tidak perlu diingatkan."
                                 error={errors.debt_reminder_days}
+                            />
+                        </FormSection>
+
+                        <FormSection
+                            title="Stok hampir habis"
+                            description="Perkiraan memakai rata-rata yang terjual dan dipakai packing selama 7 hari terakhir. Produk yang stoknya cukup untuk kurang dari ini masuk daftar Perlu dicek di Beranda dan Laporan."
+                        >
+                            <Field
+                                type="number"
+                                inputMode="numeric"
+                                label="Ingatkan stok yang cukup untuk kurang dari (hari)"
+                                name="stock_reminder_days"
+                                defaultValue={settings.stock_reminder_days ?? ''}
+                                min={1}
+                                max={MAX_STOCK_REMINDER_DAYS}
+                                hint="Kosongkan kalau tidak perlu diingatkan."
+                                error={errors.stock_reminder_days}
                             />
                         </FormSection>
 

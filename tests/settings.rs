@@ -75,7 +75,8 @@ async fn settings_start_without_tax_or_karyawan_discounts(app: Application) -> l
         .equals("settings.receipt_paper_width", "58")
         .equals("settings.tax_percent", 0)
         .equals("settings.max_discount_percent", 0)
-        .equals("settings.debt_reminder_days", 14);
+        .equals("settings.debt_reminder_days", 14)
+        .equals("settings.stock_reminder_days", 2);
 
     Ok(())
 }
@@ -123,6 +124,29 @@ async fn an_empty_reminder_turns_bon_reminders_off(app: Application) -> laravel:
         .assert_redirect_to("/settings/edit");
 
     assert_eq!(Settings::current().await?.debt_reminder_days, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn stock_reminders_last_one_to_thirty_days_or_are_off(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let save = |stock_reminder_days: &'static str| {
+        app.put("/settings").acting_as(&pemilik).json(json!({
+            "business_name": "Buah Segar Iqbal",
+            "receipt_paper_width": "58",
+            "tax_percent": "0",
+            "max_discount_percent": "0",
+            "stock_reminder_days": stock_reminder_days,
+        }))
+    };
+
+    save("0").await.assert_invalid(&["stock_reminder_days"]);
+    save("31").await.assert_invalid(&["stock_reminder_days"]);
+    save("30").await.assert_redirect_to("/settings/edit");
+    assert_eq!(Settings::current().await?.stock_reminder_days, Some(30));
+    save("").await.assert_redirect_to("/settings/edit");
+    assert_eq!(Settings::current().await?.stock_reminder_days, None);
 
     Ok(())
 }

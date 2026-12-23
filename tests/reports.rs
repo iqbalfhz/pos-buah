@@ -1,6 +1,6 @@
 use app::actions;
 use app::actions::sales::SaleLine;
-use app::actions::stock::StockCount;
+use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User};
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
@@ -158,6 +158,131 @@ async fn each_product_shows_what_it_added_to_profit(app: Application) -> laravel
                 },
             ]),
         );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn products_show_how_long_their_stock_lasts(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(14, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let jeruk = create!(Product::factory() { name: "Jeruk Medan", stock: 20_100 }).await?;
+    let mangga = create!(Product::factory() { name: "Mangga", stock: 9_000 }).await?;
+    let melon = create!(Product::factory() { name: "Melon", stock: 0 }).await?;
+    let mut salak = create!(Product::factory() { name: "Salak", stock: 5_000 }).await?;
+    let parsel = create!(Product::factory().paket() { name: "Parsel", stock: 5 }).await?;
+
+    // Before the last 7 full store days, so it doesn't count.
+    sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 5_000)]).await?;
+    // Still 14 December in UTC, but already the first of those days in the store.
+    app.travel_to(store_time(15, 0, 30));
+    let first_day = [(&jeruk, 1_000), (&mangga, 7_000), (&melon, 500), (&salak, 1_000)];
+    sell(&pemilik, &shift, PaymentMethod::Cash, &first_day).await?;
+    let voided = sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 2_000)]).await?;
+    actions::sales::void(&pemilik, &voided, "Salah buah").await?;
+    let jeruk_for_parsel = FruitPortion {
+        product_id: jeruk.id,
+        grams: 1_500,
+    };
+    actions::stock::pack(&pemilik, parsel.id, 1, &[jeruk_for_parsel]).await?;
+    app.travel_to(store_time(21, 23, 30));
+    sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+    update!(salak { is_active: false }).await?;
+    // Today isn't over, so it doesn't count either.
+    app.travel_to(store_time(22, 10, 0));
+    sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 3_000)]).await?;
+
+    // Jeruk used 3,5 kg in 7 days, half a kilo a day, so its 8,6 kg last 17 whole days. Melon is
+    // below zero, Parsel sold nothing, and Salak isn't sold anymore, so none of them is guessed.
+    app.get("/products")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("products.0.name", "Jeruk Medan")
+        .equals("products.0.stock", 8_600)
+        .equals("products.0.used_last_week", 1_000 + 1_500 + 1_000)
+        .equals("products.0.days_left", 17)
+        .equals("products.0.is_running_out", false)
+        .equals("products.1.name", "Mangga")
+        .equals("products.1.days_left", 2)
+        .equals("products.1.is_running_out", false)
+        .equals("products.2.name", "Melon")
+        .equals("products.2.used_last_week", 500)
+        .equals("products.2.days_left", json!(null))
+        .equals("products.3.name", "Parsel")
+        .equals("products.3.used_last_week", 0)
+        .equals("products.3.days_left", json!(null))
+        .equals("products.4.name", "Salak")
+        .equals("products.4.days_left", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_are_reminded_of_stock_running_out(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let anggur = create!(Product::factory() { name: "Anggur", stock: 4_000 }).await?;
+    let mangga = create!(Product::factory() { name: "Mangga", stock: 9_000 }).await?;
+    let pisang = create!(Product::factory() { name: "Pisang", stock: 1_000 }).await?;
+    let sold = [(&anggur, 3_500), (&mangga, 7_000), (&pisang, 1_000)];
+    sell(&pemilik, &shift, PaymentMethod::Cash, &sold).await?;
+    app.travel_to(store_time(22, 10, 0));
+
+    // Under 2 days by default: Pisang is gone and Anggur lasts a day, but Mangga lasts 2.
+    for page in ["/", "/reports"] {
+        app.get(page)
+            .acting_as(&pemilik)
+            .await
+            .assert_inertia()
+            .has_count("running_out", 2)
+            .equals("running_out.0.name", "Pisang")
+            .equals("running_out.0.days_left", 0)
+            .equals("running_out.1.name", "Anggur")
+            .equals("running_out.1.days_left", 1);
+    }
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("stock.0.name", "Anggur")
+        .equals("stock.0.days_left", 1)
+        .equals("stock.0.is_running_out", true)
+        .equals("stock.1.name", "Mangga")
+        .equals("stock.1.is_running_out", false);
+
+    let mut settings = Settings::current().await?;
+    update!(settings {
+        stock_reminder_days: Some(3)
+    })
+    .await?;
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("running_out", 3)
+        .equals("running_out.2.name", "Mangga");
+
+    update!(settings {
+        stock_reminder_days: None
+    })
+    .await?;
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("running_out", 0);
+
+    let kasir = User::factory().on_shift().create().await?;
+    for page in ["/", "/reports"] {
+        app.get(page)
+            .acting_as(&kasir)
+            .await
+            .assert_inertia()
+            .missing("running_out");
+    }
 
     Ok(())
 }

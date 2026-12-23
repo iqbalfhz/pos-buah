@@ -78,6 +78,16 @@ export type Product = {
 
 export type ProductOption = Pick<Product, 'id' | 'name' | 'sell_by'>;
 
+/** A product, and how long its stock lasts at the pace of the last 7 full store days. */
+export type ProductStock = Product & {
+    /** Grams or paket sold, and used for packing, during those days. */
+    used_last_week: number;
+    /** Whole days. `null` without use, below zero, or when no longer sold. */
+    days_left: number | null;
+    /** Lasts fewer days than Pengaturan allow. */
+    is_running_out: boolean;
+};
+
 /** A regular pemilik let pay later (bon). */
 export type Customer = {
     id: number;
@@ -383,4 +393,6 @@ export type Settings = {
     max_discount_percent: number;
     /** Bon unpaid for more days than this goes to Perlu dicek. `null` turns the reminder off. */
     debt_reminder_days: number | null;
+    /** Stock that lasts fewer days than this goes to Perlu dicek. `null` turns the reminder off. */
+    stock_reminder_days: number | null;
 };

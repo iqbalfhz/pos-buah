@@ -8,7 +8,7 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    DebtPayment, MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Shift,
+    DebtPayment, MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift,
     StockMovement, User,
 };
 
@@ -370,6 +370,104 @@ impl ProductCost {
             .group_by([StockMovement::product_id])
             .get()
             .await
+    }
+}
+
+/// Full store days whose sales and packing set the pace a product's stock runs out at.
+const USAGE_DAYS: i64 = 7;
+
+/// A product, and how long its stock lasts at the pace of the last full store days.
+#[derive(Serialize)]
+pub struct ProductStock {
+    #[serde(flatten)]
+    product: Product,
+    /// Grams or paket sold, and used for packing, during those days.
+    used_last_week: i64,
+    /// Whole days the stock lasts at that pace. `None` without use, below zero, or when no longer sold.
+    days_left: Option<i64>,
+    /// Lasts fewer days than the store's settings allow.
+    is_running_out: bool,
+}
+
+impl ProductStock {
+    /// `today` isn't over yet, so the pace comes from the days before it.
+    pub async fn of(products: Vec<Product>, today: Date) -> laravel::Result<Vec<ProductStock>> {
+        let last_week = StoreDays {
+            first: today.checked_sub(USAGE_DAYS.days())?,
+            last: today.yesterday()?,
+        };
+        let used = used_during(last_week).await?;
+        let reminder_days = Settings::current().await?.stock_reminder_days;
+
+        Ok(products
+            .into_iter()
+            .map(|product| {
+                let used_last_week = used.get(&product.id).copied().unwrap_or(0);
+                let days_left = days_left(&product, used_last_week);
+
+                ProductStock {
+                    used_last_week,
+                    days_left,
+                    is_running_out: is_running_out(days_left, reminder_days),
+                    product,
+                }
+            })
+            .collect())
+    }
+
+    /// Active products about to run out, the soonest first.
+    pub async fn running_out(today: Date) -> laravel::Result<Vec<ProductStock>> {
+        let products = Product::query()
+            .filter(Product::is_active.eq(true))
+            .order_by(Product::name)
+            .get()
+            .await?;
+        let mut running_out: Vec<ProductStock> = ProductStock::of(products, today)
+            .await?
+            .into_iter()
+            .filter(|product| product.is_running_out)
+            .collect();
+        running_out.sort_by_key(|product| product.days_left);
+
+        Ok(running_out)
+    }
+}
+
+/// Grams or paket each product sold in sales that weren't voided, or gave to packing, during `days`.
+async fn used_during(days: StoreDays) -> laravel::Result<HashMap<u64, i64>> {
+    let mut used: HashMap<u64, i64> = ProductSales::during(days)
+        .await?
+        .into_iter()
+        .map(|row| (row.product_id, row.quantity))
+        .collect();
+    let packed = StockMovement::query()
+        .filter(StockMovement::kind.eq(MovementKind::Packing))
+        .filter(StockMovement::quantity.lt(0))
+        .filter(days.include(StockMovement::created_at)?)
+        .get()
+        .await?;
+
+    for movement in packed {
+        *used.entry(movement.product_id).or_default() -= movement.quantity;
+    }
+
+    Ok(used)
+}
+
+/// Stock below zero is already flagged on its own, and a product nobody sells needs no guess.
+fn days_left(product: &Product, used_last_week: i64) -> Option<i64> {
+    if !product.is_active || product.stock < 0 || used_last_week <= 0 {
+        return None;
+    }
+
+    Some(product.stock * USAGE_DAYS / used_last_week)
+}
+
+/// Lasting fewer days than `reminder_days`. Without a setting, nothing is.
+fn is_running_out(days_left: Option<i64>, reminder_days: Option<u32>) -> bool {
+    match (days_left, reminder_days) {
+        (Some(days), Some(limit)) => days < i64::from(limit),
+        _ => false,
     }
 }
 

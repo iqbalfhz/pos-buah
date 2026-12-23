@@ -1,4 +1,4 @@
-import type { Product, ProductOption, SellBy } from '@/types';
+import type { Product, ProductOption, ProductStock, SellBy } from '@/types';
 
 export const GRAMS_PER_KG = 1000;
 /** The largest amount the server can store. */
@@ -61,4 +61,26 @@ export function withSign(amount: number, text: string): string {
 /** Stock below zero reads "minus 1,2 kg", since a sign alone is easy to miss. */
 export function formatStock(sellBy: SellBy, stock: number): string {
     return stock < 0 ? `minus ${formatQuantity(sellBy, -stock)}` : formatQuantity(sellBy, stock);
+}
+
+/** How long stock lasts at last week's pace, in whole days, short enough for a table. */
+export function formatDaysLeft(stock: number, daysLeft: number): string {
+    if (stock === 0) {
+        return 'Habis';
+    }
+
+    return daysLeft === 0 ? 'Kurang dari 1 hari' : `±${daysLeft} hari`;
+}
+
+/** A product Perlu dicek lists because it runs out before Pengaturan allow. */
+export function describeRunningOut(
+    product: Pick<ProductStock, 'name' | 'sell_by' | 'stock'> & { days_left: number },
+): string {
+    if (product.stock === 0) {
+        return `Stok ${product.name} habis`;
+    }
+
+    const lasts = product.days_left === 0 ? 'kurang dari sehari' : `sekitar ${product.days_left} hari`;
+
+    return `Stok ${product.name} tinggal ${formatQuantity(product.sell_by, product.stock)}, cukup ${lasts}`;
 }

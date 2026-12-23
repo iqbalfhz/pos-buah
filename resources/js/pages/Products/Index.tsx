@@ -4,15 +4,18 @@ import { Plus } from 'lucide-react';
 import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
 import DataTable from '@/components/DataTable';
+import DaysLeft from '@/components/DaysLeft';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import SearchForm from '@/components/SearchForm';
 import AppLayout from '@/layouts/AppLayout';
-import { formatKg, formatRupiah, formatStock, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
-import type { Product } from '@/types';
+import { formatKg, formatQuantity, formatRupiah, formatStock, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
+import type { ProductStock } from '@/types';
+
+const WIDE_ONLY = 'hidden sm:table-cell';
 
 interface Props {
-    products: Product[];
+    products: ProductStock[];
     search: string;
 }
 
@@ -42,11 +45,12 @@ export default function ProductsIndex({ products, search }: Props) {
                     <thead>
                         <tr>
                             <th>Nama</th>
-                            <th>Cara jual</th>
-                            <th className="text-right">Eceran</th>
-                            <th>Grosir</th>
+                            <th className={WIDE_ONLY}>Cara jual</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Eceran</th>
+                            <th className={WIDE_ONLY}>Grosir</th>
                             <th className="text-right">Stok</th>
-                            <th className="text-right">Modal</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Cukup untuk</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Modal</th>
                             <th />
                         </tr>
                     </thead>
@@ -61,7 +65,7 @@ export default function ProductsIndex({ products, search }: Props) {
     );
 }
 
-function ProductRow({ product }: { product: Product }) {
+function ProductRow({ product }: { product: ProductStock }) {
     const unit = PRICE_UNITS[product.sell_by];
 
     return (
@@ -72,19 +76,36 @@ function ProductRow({ product }: { product: Product }) {
                     {!product.is_active && <Badge>Nonaktif</Badge>}
                 </span>
             </td>
-            <td>{SELL_BY_LABELS[product.sell_by]}</td>
-            <td className="text-right">
+            <td className={WIDE_ONLY}>{SELL_BY_LABELS[product.sell_by]}</td>
+            <td className={`${WIDE_ONLY} text-right`}>
                 {formatRupiah(product.price)} /{unit}
             </td>
-            <td>
+            <td className={WIDE_ONLY}>
                 {product.wholesale_price !== null && product.wholesale_min_gram !== null
                     ? `${formatRupiah(product.wholesale_price)} /kg, mulai ${formatKg(product.wholesale_min_gram)}`
                     : '—'}
             </td>
             <td className={`text-right ${product.stock < 0 ? 'font-medium text-brick' : ''}`}>
                 {formatStock(product.sell_by, product.stock)}
+                <span className="block text-sm font-normal sm:hidden">
+                    <DaysLeft product={product} />
+                </span>
             </td>
-            <td className="text-right">{product.avg_cost > 0 ? `${formatRupiah(product.avg_cost)} /${unit}` : '—'}</td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                {product.days_left === null ? (
+                    '—'
+                ) : (
+                    <>
+                        <DaysLeft product={product} />
+                        <span className="block text-ink/60">
+                            {formatQuantity(product.sell_by, product.used_last_week)} dalam 7 hari
+                        </span>
+                    </>
+                )}
+            </td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                {product.avg_cost > 0 ? `${formatRupiah(product.avg_cost)} /${unit}` : '—'}
+            </td>
             <td className="text-right">
                 <span className="inline-flex gap-4">
                     <Link

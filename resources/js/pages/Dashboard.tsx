@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { type LucideIcon, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
+import DaysLeft from '@/components/DaysLeft';
 import EarningsChart from '@/components/EarningsChart';
 import { Figure, FigureRow } from '@/components/Figures';
 import Panel from '@/components/Panel';
@@ -20,6 +21,7 @@ import type {
     DayEarnings,
     Payments,
     Product,
+    ProductStock,
     Sale,
     SharedProps,
     ShiftSummary,
@@ -39,7 +41,9 @@ interface StoreProps {
     shifts_to_review: ShiftSummary[];
     /** Customers with bon unpaid longer than Pengaturan allow, longest first. */
     overdue_customers: CustomerWithDebt[];
-    stock: Product[];
+    /** Active products about to run out, the soonest first. */
+    running_out: ProductStock[];
+    stock: ProductStock[];
 }
 
 interface CashierProps {
@@ -76,7 +80,7 @@ function Greeting({ user, today }: { user: User; today: string }) {
 
 function StoreDashboard(props: StoreProps) {
     const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review } = props;
-    const { overdue_customers, stock } = props;
+    const { overdue_customers, running_out, stock } = props;
     const today = days[days.length - 1];
     const yesterday = days[days.length - 2];
 
@@ -112,6 +116,7 @@ function StoreDashboard(props: StoreProps) {
                 </Panel>
                 <ToCheck
                     negativeStock={negative_stock}
+                    runningOut={running_out}
                     salesToReview={sales_to_review}
                     uncountedShifts={uncounted_shifts}
                     shiftsToReview={shifts_to_review}
@@ -185,7 +190,7 @@ function BestSellers({ sellers }: { sellers: BestSeller[] }) {
     );
 }
 
-function StockList({ products }: { products: Product[] }) {
+function StockList({ products }: { products: ProductStock[] }) {
     if (products.length === 0) {
         return <p className="mt-4 text-sm text-ink/60">Belum ada produk aktif.</p>;
     }
@@ -195,10 +200,17 @@ function StockList({ products }: { products: Product[] }) {
             {products.map((product) => (
                 <li key={product.id} className="flex items-baseline justify-between gap-4 py-2.5">
                     <span className="truncate">{product.name}</span>
-                    <span className={`shrink-0 tabular-nums ${product.stock < 0 ? 'font-medium text-brick' : ''}`}>
-                        {product.stock < 0
-                            ? `minus ${formatQuantity(product.sell_by, -product.stock)}`
-                            : formatQuantity(product.sell_by, product.stock)}
+                    <span className="shrink-0 text-right tabular-nums">
+                        <span className={product.stock < 0 ? 'font-medium text-brick' : ''}>
+                            {product.stock < 0
+                                ? `minus ${formatQuantity(product.sell_by, -product.stock)}`
+                                : formatQuantity(product.sell_by, product.stock)}
+                        </span>
+                        {product.days_left !== null && (
+                            <span className="ml-2 text-xs">
+                                <DaysLeft product={product} />
+                            </span>
+                        )}
                     </span>
                 </li>
             ))}

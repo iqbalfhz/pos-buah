@@ -5,7 +5,8 @@ use laravel::time::civil::Date;
 
 use crate::models::{Customer, Product, Sale, User, store_now};
 use crate::reports::{
-    BestSeller, DayEarnings, PaymentTotals, ShiftSummary, StoreDays, ValidSale, negative_stock, sales_to_review,
+    BestSeller, DayEarnings, PaymentTotals, ProductStock, ShiftSummary, StoreDays, ValidSale, negative_stock,
+    sales_to_review,
 };
 
 const CHART_DAYS: i64 = 7;
@@ -30,6 +31,11 @@ async fn store_dashboard(today: Date) -> laravel::Result<Page> {
         last: today,
     };
     let today_only = StoreDays::single(today);
+    let active_products = Product::query()
+        .filter(Product::is_active.eq(true))
+        .order_by(Product::name)
+        .get()
+        .await?;
 
     Ok(inertia::render(
         "Dashboard",
@@ -43,11 +49,8 @@ async fn store_dashboard(today: Date) -> laravel::Result<Page> {
             uncounted_shifts => ShiftSummary::uncounted_during(week).await?,
             shifts_to_review => ShiftSummary::to_review().await?,
             overdue_customers => Customer::overdue(today).await?,
-            stock => Product::query()
-                .filter(Product::is_active.eq(true))
-                .order_by(Product::name)
-                .get()
-                .await?,
+            running_out => ProductStock::running_out(today).await?,
+            stock => ProductStock::of(active_products, today).await?,
         },
     ))
 }

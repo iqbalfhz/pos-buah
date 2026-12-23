@@ -25,6 +25,8 @@ pub struct NewSettings {
     max_discount_percent: u32,
     #[validate(max_value(365))]
     debt_reminder_days: Option<u32>,
+    #[validate(min_value(0), max_value(30))]
+    stock_reminder_days: Option<u32>,
 }
 
 pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
@@ -48,6 +50,7 @@ pub async fn update(Valid(input): Valid<NewSettings>) -> laravel::Result<Redirec
         tax_percent: input.tax_percent,
         max_discount_percent: input.max_discount_percent,
         debt_reminder_days: input.debt_reminder_days,
+        stock_reminder_days: input.stock_reminder_days,
     })
     .await?;
 

@@ -103,7 +103,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 9. Packing (pemilik saja): isi gram tiap buah yang dipakai dan jumlah paket yang jadi.
 10. Riwayat dan pembatalan transaksi.
 11. Laporan: penjualan, laba, buah terbuang, dan shift (selisih laci, lembur). Pemilik per hari, minggu, bulan. Karyawan hanya shift-nya sendiri hari itu. Peringatan untuk stok minus, shift "belum dihitung", dan transaksi offline yang hitungannya berbeda.
-12. Pengaturan: nama usaha, alamat, telepon, media sosial, kalimat di bawah struk, ukuran kertas struk, pajak, batas diskon karyawan, dan pengingat bon. Pemilik saja.
+12. Pengaturan: nama usaha, alamat, telepon, media sosial, kalimat di bawah struk, ukuran kertas struk, pajak, batas diskon karyawan, serta pengingat bon dan stok. Pemilik saja.
 
 ### Rencana versi 2
 
@@ -115,6 +115,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 6. Tagih bon lewat WhatsApp: pesan berisi sisa utang dan bon yang belum lunas, dikirim pemilik sendiri dari WhatsApp. Aturannya di bagian 7. Selesai 22 Desember 2026.
 7. Umur utang: berapa hari bon tertua pelanggan belum lunas, dan pengingat di Perlu dicek untuk yang terlalu lama. Aturannya di bagian 7. Selesai 22 Desember 2026.
 8. Laporan per produk: terjual, penjualan, modal, buah terbuang, dan laba setiap produk dalam periode laporan. Aturannya di bagian 7. Selesai 22 Desember 2026.
+9. Perkiraan stok habis: stok cukup untuk berapa hari menurut pemakaian 7 hari terakhir, dan pengingat di Perlu dicek untuk yang hampir habis. Aturannya di bagian 7. Selesai 23 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -282,6 +283,7 @@ Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 5
 | tax_percent | Pajak yang ditambahkan di atas harga barang, 0 sampai 100. Bawaannya 0 |
 | max_discount_percent | Batas diskon karyawan, dalam persen dari belanjaan. Bawaannya 0 (tidak boleh memberi diskon) |
 | debt_reminder_days | Bon yang belum lunas lebih dari sekian hari masuk Perlu dicek, 0 sampai 365. Bawaannya 14, kosong berarti tidak diingatkan |
+| stock_reminder_days | Produk yang stoknya cukup untuk kurang dari sekian hari masuk Perlu dicek, 1 sampai 30. Bawaannya 2, kosong berarti tidak diingatkan |
 | updated_at | |
 
 ### customers
@@ -500,6 +502,13 @@ Diputuskan 22 Desember 2026, laporan per produk:
 - Laba produk = penjualan − modal − buah terbuang ± selisih stok opname. Urutan dari laba terbesar, jadi produk yang rugi ada di bawah dan berwarna merah bata.
 - Total transaksi dibulatkan ke Rp500, dan pembulatan itu bukan milik produk mana pun. Karena itu tabel ditutup baris "Pembulatan total ke Rp500" dan "Jumlah", supaya jumlahnya sama dengan Laba di Laporan.
 - Transaksi yang dibatalkan tidak dihitung. Produk tanpa penjualan tapi ada buah terbuang atau opname tetap tampil. Produk tanpa catatan apa pun di periode itu tidak tampil. Nama produk memakai nama sekarang.
+
+Diputuskan 23 Desember 2026, perkiraan stok habis:
+- Pemakaian adalah jumlah terjual (transaksi batal tidak dihitung) ditambah buah yang dipakai packing, selama 7 hari toko penuh sebelum hari ini. Hari ini tidak dihitung karena belum selesai. Buah terbuang tidak dihitung karena tidak teratur.
+- Stok cukup untuk = stok × 7 ÷ pemakaian, dibulatkan ke bawah ke hari utuh. Tampil "±4 hari", "Kurang dari 1 hari", atau "Habis".
+- Tidak diperkirakan (tampil "—") untuk produk tanpa pemakaian, produk nonaktif, dan stok minus, karena stok minus sudah punya peringatannya sendiri.
+- Tampil di daftar Produk (kolom "Cukup untuk" beserta pemakaian 7 hari) dan di panel Stok Beranda. Keduanya hanya untuk pemilik.
+- Batasnya di Pengaturan, bawaannya 2 hari, boleh 1 sampai 30. Produk aktif yang cukup untuk kurang dari batas itu masuk Perlu dicek di Beranda dan Laporan, dari yang paling cepat habis, dengan tautan ke Stok masuk. Batas dikosongkan berarti tidak ada pengingat.
 
 ## 8. Risiko
 

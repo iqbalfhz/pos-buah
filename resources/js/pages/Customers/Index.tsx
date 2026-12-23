@@ -1,10 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { CircleAlert, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
+import FlaggedText from '@/components/FlaggedText';
 import LinkPills from '@/components/LinkPills';
 import PageHeader from '@/components/PageHeader';
 import SearchForm from '@/components/SearchForm';
@@ -145,17 +146,10 @@ function CustomerRow({ customer, canManage }: { customer: CustomerWithDebt; canM
     );
 }
 
-/** Past the days set in Pengaturan, the same bon pemilik see in Perlu dicek. */
 function DebtAge({ days, isOverdue }: { days: number; isOverdue: boolean }) {
-    if (!isOverdue) {
-        return <span className="text-ink/70">{formatDebtDays(days)}</span>;
-    }
-
     return (
-        <span className="inline-flex items-center gap-1 font-medium text-brick">
-            <CircleAlert size={14} aria-hidden />
+        <FlaggedText isFlagged={isOverdue} label="lewat batas">
             {formatDebtDays(days)}
-            <span className="sr-only">, lewat batas</span>
-        </span>
+        </FlaggedText>
     );
 }

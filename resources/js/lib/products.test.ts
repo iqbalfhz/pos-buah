@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { formatStock, stockValue } from '@/lib/products';
+import { describeRunningOut, formatDaysLeft, formatStock, stockValue } from '@/lib/products';
 
 // The same numbers as tests/stock.rs, so the stock count page shows what the server records.
 describe('stockValue', () => {
@@ -27,5 +27,34 @@ describe('formatStock', () => {
         expect(formatStock('paket', -2)).toBe('minus 2 paket');
         expect(formatStock('paket', -1)).toBe('minus 1 paket');
         expect(formatStock('berat', 0)).toBe('0 kg');
+    });
+});
+
+describe('formatDaysLeft', () => {
+    test('reads as a rough number of whole days', () => {
+        expect(formatDaysLeft(8_600, 17)).toBe('±17 hari');
+        expect(formatDaysLeft(1, 1)).toBe('±1 hari');
+    });
+
+    test('says when stock runs out today or is already gone', () => {
+        expect(formatDaysLeft(200, 0)).toBe('Kurang dari 1 hari');
+        expect(formatDaysLeft(0, 0)).toBe('Habis');
+    });
+});
+
+describe('describeRunningOut', () => {
+    const anggur = { name: 'Anggur', sell_by: 'berat' as const, stock: 500 };
+
+    test('says what is left and how long it lasts', () => {
+        expect(describeRunningOut({ ...anggur, days_left: 1 })).toBe(
+            'Stok Anggur tinggal 0,5 kg, cukup sekitar 1 hari',
+        );
+        expect(describeRunningOut({ ...anggur, days_left: 0 })).toBe(
+            'Stok Anggur tinggal 0,5 kg, cukup kurang dari sehari',
+        );
+    });
+
+    test('says when nothing is left', () => {
+        expect(describeRunningOut({ ...anggur, stock: 0, days_left: 0 })).toBe('Stok Anggur habis');
     });
 });
