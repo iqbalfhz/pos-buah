@@ -283,16 +283,16 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                             <th>Tanggal</th>
                             <th className="text-right">Transaksi</th>
                             <th className="text-right">Penjualan</th>
-                            <th className="text-right">Terbuang</th>
-                            {hasStockCount && <th className="text-right">Selisih stok</th>}
-                            {hasStoreCosts && <th className="text-right">Biaya toko</th>}
+                            <th className={`${WIDE_ONLY} text-right`}>Terbuang</th>
+                            {hasStockCount && <th className={`${WIDE_ONLY} text-right`}>Selisih stok</th>}
+                            {hasStoreCosts && <th className={`${WIDE_ONLY} text-right`}>Biaya toko</th>}
                             <th className="text-right">Laba</th>
                         </tr>
                     </thead>
                     <tbody>
                         {days.map(([day, amounts]) => (
                             <tr key={day}>
-                                <td>
+                                <td className={NAME_CELL}>
                                     <Link
                                         href={`/reports?period=hari&date=${day}`}
                                         className="font-medium text-pine hover:underline"
@@ -302,11 +302,15 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                                 </td>
                                 <td className="text-right">{amounts.transactions}</td>
                                 <td className="text-right">{formatRupiah(amounts.sales)}</td>
-                                <td className="text-right">{formatRupiah(amounts.discarded)}</td>
+                                <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(amounts.discarded)}</td>
                                 {hasStockCount && (
-                                    <td className="text-right">{formatRupiah(amounts.stock_difference)}</td>
+                                    <td className={`${WIDE_ONLY} text-right`}>
+                                        {formatRupiah(amounts.stock_difference)}
+                                    </td>
                                 )}
-                                {hasStoreCosts && <td className="text-right">{formatRupiah(amounts.store_costs)}</td>}
+                                {hasStoreCosts && (
+                                    <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(amounts.store_costs)}</td>
+                                )}
                                 <td className={`text-right ${amounts.profit < 0 ? 'text-brick' : ''}`}>
                                     {formatRupiah(amounts.profit)}
                                 </td>

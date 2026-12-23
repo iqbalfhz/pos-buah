@@ -194,6 +194,8 @@ async fn karyawan_cancel_cash_outs_only_while_that_shift_is_open(app: Applicatio
 
     cancel(&app, &pemilik, &cash_out, "Salah catat").await.assert_redirect();
     assert_eq!(shift.expected_cash().await?, 100_000);
+    let cash_out = CashOut::find_or_fail(cash_out.id).await?;
+    assert_eq!(cash_out.cancelled_by, Some(pemilik.id));
 
     Ok(())
 }

@@ -43,6 +43,7 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
             earnings,
             stock_notes,
             product_earnings => ProductEarnings::during(days).await?,
+            cash_outs => CashOutEntry::during(days).await?,
             negative_stock => negative_stock().await?,
             sales_to_review => sales_to_review().await?,
             shifts_to_review => ShiftSummary::to_review().await?,
