@@ -25,7 +25,7 @@ pub struct NewSettings {
     max_discount_percent: u32,
     #[validate(max_value(365))]
     debt_reminder_days: Option<u32>,
-    #[validate(min_value(0), max_value(30))]
+    #[validate(min_value(1), max_value(30))]
     stock_reminder_days: Option<u32>,
 }
 

@@ -13,6 +13,8 @@ import { formatKg, formatQuantity, formatRupiah, formatStock, PRICE_UNITS, SELL_
 import type { ProductStock } from '@/types';
 
 const WIDE_ONLY = 'hidden sm:table-cell';
+/** The price units already say how a product is sold, so this column waits for a very wide screen. */
+const EXTRA_WIDE_ONLY = 'hidden 2xl:table-cell';
 
 interface Props {
     products: ProductStock[];
@@ -45,7 +47,7 @@ export default function ProductsIndex({ products, search }: Props) {
                     <thead>
                         <tr>
                             <th>Nama</th>
-                            <th className={WIDE_ONLY}>Cara jual</th>
+                            <th className={EXTRA_WIDE_ONLY}>Cara jual</th>
                             <th className={`${WIDE_ONLY} text-right`}>Eceran</th>
                             <th className={WIDE_ONLY}>Grosir</th>
                             <th className="text-right">Stok</th>
@@ -70,24 +72,29 @@ function ProductRow({ product }: { product: ProductStock }) {
 
     return (
         <tr className={product.is_active ? '' : 'text-ink/45'}>
-            <td>
+            <td className="whitespace-normal">
                 <span className="flex items-center gap-2">
                     <span className="font-medium">{product.name}</span>
                     {!product.is_active && <Badge>Nonaktif</Badge>}
                 </span>
             </td>
-            <td className={WIDE_ONLY}>{SELL_BY_LABELS[product.sell_by]}</td>
+            <td className={EXTRA_WIDE_ONLY}>{SELL_BY_LABELS[product.sell_by]}</td>
             <td className={`${WIDE_ONLY} text-right`}>
                 {formatRupiah(product.price)} /{unit}
             </td>
             <td className={WIDE_ONLY}>
-                {product.wholesale_price !== null && product.wholesale_min_gram !== null
-                    ? `${formatRupiah(product.wholesale_price)} /kg, mulai ${formatKg(product.wholesale_min_gram)}`
-                    : '—'}
+                {product.wholesale_price !== null && product.wholesale_min_gram !== null ? (
+                    <>
+                        {formatRupiah(product.wholesale_price)} /kg
+                        <span className="block text-ink/60">mulai {formatKg(product.wholesale_min_gram)}</span>
+                    </>
+                ) : (
+                    '—'
+                )}
             </td>
             <td className={`text-right ${product.stock < 0 ? 'font-medium text-brick' : ''}`}>
                 {formatStock(product.sell_by, product.stock)}
-                <span className="block text-sm font-normal sm:hidden">
+                <span className="block text-xs font-normal sm:hidden">
                     <DaysLeft product={product} />
                 </span>
             </td>
@@ -107,7 +114,7 @@ function ProductRow({ product }: { product: ProductStock }) {
                 {product.avg_cost > 0 ? `${formatRupiah(product.avg_cost)} /${unit}` : '—'}
             </td>
             <td className="text-right">
-                <span className="inline-flex gap-4">
+                <span className="inline-flex flex-col items-end gap-1">
                     <Link
                         href={`/products/${product.id}/stock-movements`}
                         className="font-medium text-pine hover:underline"
