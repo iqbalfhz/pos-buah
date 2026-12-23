@@ -175,20 +175,22 @@ function PaymentTable({ payments }: { payments: SupplierPayment[] }) {
             <thead>
                 <tr>
                     <th>Waktu</th>
-                    <th>Uang dari</th>
+                    <th className={WIDE_ONLY}>Uang dari</th>
                     <th className="text-right">Dibayar</th>
                     <th />
                 </tr>
             </thead>
             <tbody>
                 {payments.map((payment) => (
-                    <tr key={payment.id} className={payment.cancelled_at ? 'text-ink/45' : ''}>
-                        <td>{formatStoreTime(payment.created_at)}</td>
-                        <td>
-                            <span className="flex items-center gap-2">
-                                {payment.shift_id === null ? 'Di luar laci' : 'Laci'}
-                                {payment.cancelled_at && <Badge tone="danger">Dibatalkan</Badge>}
+                    <tr key={payment.id} className={`align-top ${payment.cancelled_at ? 'text-ink/45' : ''}`}>
+                        <td className="whitespace-normal sm:whitespace-nowrap">
+                            {formatStoreTime(payment.created_at)}
+                            <span className="mt-1 block sm:hidden">
+                                <PaymentSource payment={payment} />
                             </span>
+                        </td>
+                        <td className={WIDE_ONLY}>
+                            <PaymentSource payment={payment} />
                         </td>
                         <td className="text-right font-medium">{formatRupiah(payment.amount)}</td>
                         <td className="text-right">
@@ -203,5 +205,14 @@ function PaymentTable({ payments }: { payments: SupplierPayment[] }) {
                 ))}
             </tbody>
         </DataTable>
+    );
+}
+
+function PaymentSource({ payment }: { payment: SupplierPayment }) {
+    return (
+        <span className="flex items-center gap-2">
+            {payment.shift_id === null ? 'Di luar laci' : 'Laci'}
+            {payment.cancelled_at && <Badge tone="danger">Dibatalkan</Badge>}
+        </span>
     );
 }
