@@ -8,8 +8,8 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    DebtPayment, MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift,
-    StockMovement, User,
+    CashOut, CashOutKind, DebtPayment, MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem,
+    SellBy, Settings, Shift, StockMovement, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -151,7 +151,7 @@ impl PaymentTotals {
 }
 
 /// Profit is what sales leave after tax and the cost of the fruit sold and of the fruit thrown away,
-/// corrected by what stock counts found missing or extra.
+/// corrected by what stock counts found missing or extra, and minus what the store paid from the drawer.
 #[derive(Default, Serialize)]
 pub struct Earnings {
     transactions: u32,
@@ -161,6 +161,8 @@ pub struct Earnings {
     discarded: i64,
     /// Minus when counts found less fruit than recorded, plus when they found more.
     stock_difference: i64,
+    /// Plastic bags, ice, parking, and the like, paid from the drawer.
+    store_costs: i64,
     profit: i64,
 }
 
@@ -175,6 +177,7 @@ impl Earnings {
             total.cost += day.cost;
             total.discarded += day.discarded;
             total.stock_difference += day.stock_difference;
+            total.store_costs += day.store_costs;
             total.profit += day.profit;
         }
 
@@ -196,12 +199,24 @@ impl Earnings {
         }
         self.profit += movement.cost;
     }
+
+    fn add_store_cost(&mut self, cash_out: &CashOut) {
+        self.store_costs += i64::from(cash_out.amount);
+        self.profit -= i64::from(cash_out.amount);
+    }
 }
 
-/// Earnings of each store day that sold fruit, threw it away, or counted stock.
+/// Earnings of each store day that sold fruit, threw it away, counted stock, or paid store costs.
 pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::Result<BTreeMap<Date, Earnings>> {
     let movements = profit_movements(days).await?;
     let mut earnings: BTreeMap<Date, Earnings> = BTreeMap::new();
+
+    for cash_out in &store_costs(days).await? {
+        earnings
+            .entry(store_date(cash_out.created_at)?)
+            .or_default()
+            .add_store_cost(cash_out);
+    }
 
     for sale in sales {
         earnings.entry(store_date(sale.created_at)?).or_default().add_sale(sale);
@@ -214,6 +229,16 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
     }
 
     Ok(earnings)
+}
+
+/// Money the store spent from the drawer, unless the cash out was cancelled.
+async fn store_costs(days: StoreDays) -> laravel::Result<Vec<CashOut>> {
+    CashOut::query()
+        .filter(CashOut::kind.eq(CashOutKind::BiayaToko))
+        .filter(CashOut::cancelled_at.is_null())
+        .filter(days.include(CashOut::created_at)?)
+        .get()
+        .await
 }
 
 /// Stock changes outside sales that change profit: fruit thrown away, and what stock counts found.
@@ -614,6 +639,50 @@ impl StockNote {
                 "users.name as user_name",
             ])
             .order_by(StockMovement::id)
+            .get()
+            .await
+    }
+}
+
+/// Money taken out of the drawer, and who took it.
+#[derive(db::FromRow, Serialize)]
+pub struct CashOutEntry {
+    id: u64,
+    shift_id: u64,
+    #[db(rename = "type")]
+    kind: CashOutKind,
+    amount: u32,
+    note: String,
+    cancelled_at: Option<Timestamp>,
+    cancel_reason: Option<String>,
+    created_at: Timestamp,
+    user_name: String,
+}
+
+impl CashOutEntry {
+    /// Cash taken out during `days`, cancelled or not, oldest first.
+    pub async fn during(days: StoreDays) -> laravel::Result<Vec<CashOutEntry>> {
+        CashOutEntry::matching(days.include(CashOut::created_at)?).await
+    }
+
+    /// Cash taken out of `shift`'s drawer, cancelled or not, oldest first.
+    pub async fn from_drawer(shift: &Shift) -> laravel::Result<Vec<CashOutEntry>> {
+        CashOutEntry::matching(CashOut::shift_id.eq(shift.id)).await
+    }
+
+    pub async fn of(cash_out: &CashOut) -> laravel::Result<CashOutEntry> {
+        CashOutEntry::matching(CashOut::id.eq(cash_out.id))
+            .await?
+            .pop()
+            .or_abort(404)
+    }
+
+    async fn matching(condition: Condition) -> laravel::Result<Vec<CashOutEntry>> {
+        db::table("cash_outs")
+            .join("users", User::id.eq(CashOut::user_id))
+            .filter(condition)
+            .select(["cash_outs.*", "users.name as user_name"])
+            .order_by(CashOut::id)
             .get()
             .await
     }

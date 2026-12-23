@@ -3,6 +3,7 @@ import {
     BookUser,
     ChartColumn,
     Citrus,
+    HandCoins,
     House,
     LogOut,
     type LucideIcon,
@@ -54,6 +55,7 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 icon: BookUser,
                 isCurrent: (url) => url.startsWith('/customers') || url.startsWith('/debt-payments'),
             },
+            { label: 'Kas keluar', href: '/cash-outs/create', icon: HandCoins, isCurrent: startsWith('/cash-outs') },
         ],
     },
     {

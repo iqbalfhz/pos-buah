@@ -2,9 +2,9 @@ pub mod cancellations;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use serde::Serialize;
 
 use crate::actions;
+use crate::http::handlers::Cancelling;
 use crate::models::{Customer, DebtPayment, DebtPaymentPolicy, PaymentMethod, Settings, Shift, User};
 
 #[laravel::input]
@@ -20,13 +20,6 @@ pub struct NewDebtPayment {
             .message("Pilih tunai, QRIS, atau transfer.")
     )]
     payment_method: PaymentMethod,
-}
-
-/// Who cancelled a payment and why.
-#[derive(Serialize)]
-struct Cancelling {
-    by: String,
-    reason: Option<String>,
 }
 
 pub async fn store(
@@ -50,7 +43,7 @@ pub async fn store(
 pub async fn show(user: Authenticated<User>, debt_payment: DebtPayment) -> laravel::Result<Page> {
     let customer = Customer::find_or_fail(debt_payment.customer_id).await?;
     let cashier = User::find_or_fail(debt_payment.user_id).await?.name;
-    let cancelling = cancelling_of(&debt_payment).await?;
+    let cancelling = Cancelling::of(debt_payment.cancelled_by, debt_payment.cancel_reason.as_deref()).await?;
     let can_cancel = debt_payment.cancelled_at.is_none() && user.can(DebtPaymentPolicy::cancel, &debt_payment).await?;
 
     Ok(inertia::render(
@@ -65,15 +58,4 @@ pub async fn show(user: Authenticated<User>, debt_payment: DebtPayment) -> larav
             settings => Settings::current().await?,
         },
     ))
-}
-
-async fn cancelling_of(payment: &DebtPayment) -> laravel::Result<Option<Cancelling>> {
-    let Some(cancelled_by) = payment.cancelled_by else {
-        return Ok(None);
-    };
-
-    Ok(Some(Cancelling {
-        by: User::find_or_fail(cancelled_by).await?.name,
-        reason: payment.cancel_reason.clone(),
-    }))
 }

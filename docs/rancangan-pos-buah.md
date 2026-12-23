@@ -116,6 +116,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 7. Umur utang: berapa hari bon tertua pelanggan belum lunas, dan pengingat di Perlu dicek untuk yang terlalu lama. Aturannya di bagian 7. Selesai 22 Desember 2026.
 8. Laporan per produk: terjual, penjualan, modal, buah terbuang, dan laba setiap produk dalam periode laporan. Aturannya di bagian 7. Selesai 22 Desember 2026.
 9. Perkiraan stok habis: stok cukup untuk berapa hari menurut pemakaian 7 hari terakhir, dan pengingat di Perlu dicek untuk yang hampir habis. Aturannya di bagian 7. Selesai 23 Desember 2026.
+10. Kas keluar: uang yang diambil dari laci saat shift (biaya toko atau diambil pemilik), supaya hitungan laci pas dan biaya toko mengurangi laba. Aturannya di bagian 7. Selesai 23 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -315,6 +316,21 @@ Pembayaran (pelunasan) bon. Tidak dihapus, hanya dibatalkan satu kali.
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau pembayaran sah |
 | created_at | Waktu dibayar |
 
+### cash_outs
+
+Kas keluar: uang yang diambil dari laci saat shift. Tidak dihapus, hanya dibatalkan satu kali.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| user_id | Yang mengambil uangnya |
+| shift_id | Shift yang lacinya dipakai |
+| type | `biaya_toko` (plastik, es batu, parkir; mengurangi laba) atau `diambil_pemilik` (hanya mengurangi isi laci) |
+| amount | Jumlah, 1 sampai uang yang seharusnya ada di laci |
+| note | Untuk apa uangnya |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau kas keluar sah |
+| created_at | Waktu diambil |
+
 ## 6. Aturan
 
 1. Harga dan total dihitung di server. Angka dari browser tidak dipercaya.
@@ -322,7 +338,7 @@ Pembayaran (pelunasan) bon. Tidak dihapus, hanya dibatalkan satu kali.
 2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
 3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan, senilai modal saat dijual. Modal rata-rata tidak berubah.
 4. Perubahan harga tidak mengubah transaksi lama.
-5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang + selisih stok opname (minus kalau kurang, plus kalau lebih).
+5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang + selisih stok opname (minus kalau kurang, plus kalau lebih) - biaya toko.
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
 7. Modal rata-rata diperbarui setiap stok masuk dan packing: (modal lama x stok lama + nilai masuk) / stok baru, dibulatkan ke rupiah terdekat. Kalau stok lama 0 atau minus, modal baru = harga yang masuk saja. Buah terbuang menurunkan stok tanpa mengubah modal rata-rata.
 8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.
@@ -509,6 +525,14 @@ Diputuskan 23 Desember 2026, perkiraan stok habis:
 - Tidak diperkirakan (tampil "—") untuk produk tanpa pemakaian, produk nonaktif, dan stok minus, karena stok minus sudah punya peringatannya sendiri.
 - Tampil di daftar Produk (kolom "Cukup untuk" beserta pemakaian 7 hari) dan di panel Stok Beranda. Keduanya hanya untuk pemilik.
 - Batasnya di Pengaturan, bawaannya 2 hari, boleh 1 sampai 30. Produk aktif yang cukup untuk kurang dari batas itu masuk Perlu dicek di Beranda dan Laporan, dari yang paling cepat habis, dengan tautan ke Stok masuk. Batas dikosongkan berarti tidak ada pengingat.
+
+Diputuskan 23 Desember 2026, kas keluar:
+- Dua jenis. Biaya toko (plastik, es batu, parkir) mengurangi laba di hari diambil, tampil sebagai baris "Biaya toko" di Rincian laba, Per produk, dan Per hari. Diambil pemilik hanya mengurangi isi laci, karena uangnya tidak hilang.
+- Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai - kas keluar. Kas keluar tidak boleh lebih dari uang yang seharusnya ada di laci saat itu.
+- Karyawan mencatat ke laci shift-nya sendiri. Pemilik mencatat ke laci shift yang sedang berjalan, siapa pun kasirnya. Shift 1 yang sudah lewat jam 15.00 tidak dihitung berjalan. Keterangan wajib diisi.
+- Karyawan hanya membatalkan catatannya sendiri selama shift itu masih buka. Pemilik bisa membatalkan semua. Alasan wajib diisi, dan pembatalan hanya sekali. Yang dibatalkan tetap tampil, ditandai "Dibatalkan".
+- Karyawan melihat kas keluar dari lacinya sendiri, termasuk yang dicatat pemilik. Pemilik melihat semua di Laporan.
+- Hanya online. Saat offline, kasir mencatatnya setelah online lagi selama shift masih buka.
 
 ## 8. Risiko
 

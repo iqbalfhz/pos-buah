@@ -179,10 +179,27 @@ export type DebtPayment = {
     created_at: string;
 };
 
-/** Who cancelled a payment and why. */
+/** Who cancelled a bon payment or a cash out, and why. */
 export type Cancelling = {
     by: string;
     reason: string | null;
+};
+
+/** `biaya_toko` lowers profit. `diambil_pemilik` only leaves the drawer. */
+export type CashOutKind = 'biaya_toko' | 'diambil_pemilik';
+
+/** Money taken out of the drawer during a shift, and who took it. */
+export type CashOutEntry = {
+    id: number;
+    shift_id: number;
+    kind: CashOutKind;
+    amount: number;
+    /** What the money was for. */
+    note: string;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
+    created_at: string;
+    user_name: string;
 };
 
 export type SaleItem = {
@@ -271,6 +288,8 @@ export type Earnings = {
     discarded: number;
     /** Minus when stock counts found less fruit than recorded, plus when they found more. */
     stock_difference: number;
+    /** Plastic bags, ice, parking, and the like, paid from the drawer. */
+    store_costs: number;
     profit: number;
 };
 

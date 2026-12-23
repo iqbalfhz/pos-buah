@@ -1,7 +1,7 @@
 use app::actions;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
-use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User};
+use app::models::{CashOutKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User};
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
 use laravel::str;
@@ -64,6 +64,59 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
             "payments",
             json!({ "cash": 24_500, "qris": 169_500, "transfer": 0, "bon": 0, "bon_paid": 0 }),
         );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn store_costs_lower_profit_but_cash_pemilik_take_does_not(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().create().await?;
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
+    let jeruk = jeruk().await?;
+    // Rp19.500 of sales on Rp15.000 of cost leaves Rp4.500.
+    sell(&kasir, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+    actions::cash_outs::record(&kasir, &shift, CashOutKind::BiayaToko, 3_000, "Plastik").await?;
+    actions::cash_outs::record(&pemilik, &shift, CashOutKind::DiambilPemilik, 100_000, "Setor ke bank").await?;
+    let cancelled = actions::cash_outs::record(&kasir, &shift, CashOutKind::BiayaToko, 2_000, "Es batu").await?;
+    actions::cash_outs::cancel(&pemilik, &cancelled, "Tidak jadi").await?;
+    app.travel_to(store_time(22, 10, 0));
+    let next = actions::shifts::open(&kasir, ShiftKind::Shift1, 100_000).await?;
+    actions::cash_outs::record(&kasir, &next, CashOutKind::BiayaToko, 1_000, "Parkir").await?;
+
+    app.get("/reports?date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.store_costs", 3_000)
+        .equals("total.profit", 4_500 - 3_000)
+        .equals("earnings.2026-12-21.store_costs", 3_000)
+        .has_count("cash_outs", 3)
+        .equals("cash_outs.0.note", "Plastik")
+        .equals("cash_outs.0.user_name", kasir.name.as_str())
+        .equals("cash_outs.1.kind", "diambil_pemilik")
+        .equals("cash_outs.2.cancel_reason", "Tidak jadi");
+    app.get("/reports?period=minggu&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.store_costs", 4_000)
+        .equals("total.profit", 4_500 - 4_000)
+        .equals("earnings.2026-12-22.store_costs", 1_000)
+        .has_count("cash_outs", 4);
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("days.5.store_costs", 3_000)
+        .equals("days.6.store_costs", 1_000)
+        .equals("days.6.profit", -1_000);
+    app.get("/reports")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .missing("cash_outs");
 
     Ok(())
 }

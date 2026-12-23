@@ -1,3 +1,4 @@
+mod cash_out;
 mod customer;
 mod debt_payment;
 mod payroll;
@@ -8,6 +9,7 @@ mod shift;
 mod stock_movement;
 mod user;
 
+pub use cash_out::{CashOut, CashOutKind, CashOutPolicy};
 pub use customer::{
     BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, UnpaidBon, longest_unpaid_first,
 };

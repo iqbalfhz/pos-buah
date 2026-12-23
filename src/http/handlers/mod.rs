@@ -1,3 +1,4 @@
+pub mod cash_outs;
 pub mod customers;
 pub mod dashboard;
 pub mod debt_payments;
@@ -23,6 +24,7 @@ use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::models::User;
 
@@ -49,4 +51,25 @@ async fn confirm_current_password(auth: &Auth<User>, user: &User, current: Optio
     }
 
     Ok(())
+}
+
+/// Who cancelled a bon payment or a cash out, and why.
+#[derive(Serialize)]
+struct Cancelling {
+    by: String,
+    reason: Option<String>,
+}
+
+impl Cancelling {
+    /// `None` until someone cancels it.
+    async fn of(cancelled_by: Option<u64>, reason: Option<&str>) -> laravel::Result<Option<Cancelling>> {
+        let Some(cancelled_by) = cancelled_by else {
+            return Ok(None);
+        };
+
+        Ok(Some(Cancelling {
+            by: User::find_or_fail(cancelled_by).await?.name,
+            reason: reason.map(String::from),
+        }))
+    }
 }

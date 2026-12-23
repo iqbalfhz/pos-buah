@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import CashOutTable from '@/components/CashOutTable';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import { Figure, FigureRow } from '@/components/Figures';
@@ -17,6 +18,7 @@ import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
 import type {
+    CashOutEntry,
     CustomerWithDebt,
     Earnings,
     Payments,
@@ -46,6 +48,8 @@ interface Props {
     stock_notes: StockNote[];
     /** Most profitable first. */
     product_earnings: ProductEarnings[];
+    /** Oldest first, cancelled ones too. */
+    cash_outs: CashOutEntry[];
     negative_stock: Product[];
     /** Offline sales whose numbers don't match the server's, whatever their date. */
     sales_to_review: Sale[];
@@ -59,7 +63,8 @@ interface Props {
 }
 
 export default function ReportsStore(props: Props) {
-    const { period, date, days, total, payments, discounts, earnings, stock_notes, product_earnings } = props;
+    const { period, date, days, total, payments, discounts, earnings, stock_notes, product_earnings, cash_outs } =
+        props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
     const range = formatDays(days.first, days.last);
 
@@ -116,6 +121,14 @@ export default function ReportsStore(props: Props) {
 
             {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
 
+            <Section title="Kas keluar">
+                {cash_outs.length === 0 ? (
+                    <EmptyState>Tidak ada uang yang diambil dari laci.</EmptyState>
+                ) : (
+                    <CashOutTable cashOuts={cash_outs} />
+                )}
+            </Section>
+
             <Section title="Shift">
                 <ShiftTable shifts={shifts} />
             </Section>
@@ -133,6 +146,7 @@ function EarningsLedger({ total }: { total: Earnings }) {
             {total.stock_difference !== 0 && (
                 <LedgerRow label="Selisih stok opname">{formatRupiah(total.stock_difference)}</LedgerRow>
             )}
+            {total.store_costs > 0 && <LedgerRow label="Biaya toko">{formatRupiah(-total.store_costs)}</LedgerRow>}
             <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-ink/30 pt-3">
                 <dt className="font-medium">Laba</dt>
                 <dd className={`font-serif text-3xl ${total.profit < 0 ? 'text-brick' : 'text-pine'}`}>
@@ -183,6 +197,17 @@ function ProductTable({ products, total }: { products: ProductEarnings[]; total:
                                 <td className={WIDE_ONLY} />
                                 {hasStockCount && <td className={WIDE_ONLY} />}
                                 <td className="text-right">{formatRupiah(rounding)}</td>
+                            </tr>
+                        )}
+                        {total.store_costs > 0 && (
+                            <tr className="text-ink/60">
+                                <td className={NAME_CELL}>Biaya toko</td>
+                                <td className={WIDE_ONLY} />
+                                <td />
+                                <td className={WIDE_ONLY} />
+                                <td className={WIDE_ONLY} />
+                                {hasStockCount && <td className={WIDE_ONLY} />}
+                                <td className="text-right">{formatRupiah(-total.store_costs)}</td>
                             </tr>
                         )}
                         <tr className="font-medium">
@@ -243,8 +268,9 @@ function ProductRow({ product, hasStockCount }: { product: ProductEarnings; hasS
 
 function Days({ earnings }: { earnings: Record<string, Earnings> }) {
     const days = Object.entries(earnings);
-    // Shown only for a range that had a stock count, to keep the table narrow on a phone.
+    // Shown only for a range that had them, to keep the table narrow on a phone.
     const hasStockCount = days.some(([, amounts]) => amounts.stock_difference !== 0);
+    const hasStoreCosts = days.some(([, amounts]) => amounts.store_costs > 0);
 
     return (
         <Section title="Per hari">
@@ -259,6 +285,7 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                             <th className="text-right">Penjualan</th>
                             <th className="text-right">Terbuang</th>
                             {hasStockCount && <th className="text-right">Selisih stok</th>}
+                            {hasStoreCosts && <th className="text-right">Biaya toko</th>}
                             <th className="text-right">Laba</th>
                         </tr>
                     </thead>
@@ -279,6 +306,7 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                                 {hasStockCount && (
                                     <td className="text-right">{formatRupiah(amounts.stock_difference)}</td>
                                 )}
+                                {hasStoreCosts && <td className="text-right">{formatRupiah(amounts.store_costs)}</td>}
                                 <td className={`text-right ${amounts.profit < 0 ? 'text-brick' : ''}`}>
                                     {formatRupiah(amounts.profit)}
                                 </td>

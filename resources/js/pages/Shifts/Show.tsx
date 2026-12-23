@@ -15,6 +15,8 @@ interface Props {
     /** The shared `shift` is the user's open one, maybe another. */
     shown_shift: Shift;
     expected_cash: number;
+    /** Cash out of the drawer that wasn't cancelled. */
+    cash_taken_out: number;
     cash_difference: number | null;
     cashier: string;
     /** `null` while running or uncounted. */
@@ -26,7 +28,8 @@ interface Props {
 }
 
 export default function ShiftsShow(props: Props) {
-    const { shown_shift: shift, expected_cash, cash_difference, cashier, can_review, can_review_overtime } = props;
+    const { shown_shift: shift, expected_cash, cash_taken_out, cash_difference, cashier } = props;
+    const { can_review, can_review_overtime } = props;
     const { user } = usePage<SharedProps & { user: User }>().props;
 
     return (
@@ -52,13 +55,14 @@ export default function ShiftsShow(props: Props) {
                         {shift.closed_at === null ? 'Masih berjalan' : formatStoreTime(shift.closed_at)}
                     </Row>
                     <Row label="Uang awal">{formatRupiah(shift.opening_cash)}</Row>
+                    {cash_taken_out > 0 && <Row label="Kas keluar">{formatRupiah(-cash_taken_out)}</Row>}
                     <Row label="Seharusnya di laci">{formatRupiah(expected_cash)}</Row>
                     <Row label="Uang dihitung">
                         {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}
                     </Row>
                 </dl>
                 <p className="mt-4 text-sm text-ink/60">
-                    Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai.
+                    Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai − kas keluar.
                 </p>
             </Panel>
 

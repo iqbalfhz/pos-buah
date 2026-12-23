@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{DebtPayment, PaymentMethod, Sale, User};
+use crate::models::{CashOut, DebtPayment, PaymentMethod, Sale, User};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -106,7 +106,18 @@ impl Shift {
         Ok(time >= self.opened_at.checked_sub(drift)? && time <= end.checked_add(drift)?)
     }
 
-    /// Opening cash plus the shift's cash sales that weren't voided and cash bon payments that weren't cancelled.
+    /// The shift whose drawer is in use now, whoever runs it. The store has one drawer, so one shift is open.
+    pub async fn running() -> laravel::Result<Option<Shift>> {
+        let open = Shift::query().filter(Shift::closed_at.is_null()).first().await?;
+
+        match open {
+            Some(shift) if !shift.has_ended()? => Ok(Some(shift)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Opening cash plus the shift's cash sales that weren't voided and cash bon payments that weren't cancelled,
+    /// minus the cash taken out.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
         let cash_sales: Option<i64> = Sale::query()
             .filter(Sale::shift_id.eq(self.id))
@@ -121,7 +132,20 @@ impl Shift {
             .sum(DebtPayment::amount)
             .await?;
 
-        Ok(i64::from(self.opening_cash) + cash_sales.unwrap_or(0) + cash_payments.unwrap_or(0))
+        let cash_in = cash_sales.unwrap_or(0) + cash_payments.unwrap_or(0);
+
+        Ok(i64::from(self.opening_cash) + cash_in - self.cash_taken_out().await?)
+    }
+
+    /// Cash out of the drawer that wasn't cancelled.
+    pub async fn cash_taken_out(&self) -> laravel::Result<i64> {
+        let taken: Option<i64> = CashOut::query()
+            .filter(CashOut::shift_id.eq(self.id))
+            .filter(CashOut::cancelled_at.is_null())
+            .sum(CashOut::amount)
+            .await?;
+
+        Ok(taken.unwrap_or(0))
     }
 
     /// Minus means cash is missing from the drawer. `None` while uncounted.

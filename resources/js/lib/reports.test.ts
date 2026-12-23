@@ -50,6 +50,7 @@ describe('roundingOf', () => {
         cost: 0,
         discarded: 0,
         stock_difference: 0,
+        store_costs: 0,
         profit: 0,
     });
 
