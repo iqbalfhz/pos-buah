@@ -72,7 +72,7 @@ pub async fn cancel_entry(user: &User, entry: &StockMovement, reason: &str) -> l
     db::transaction(async |_| {
         // Supplier payments hold the settings too, so none can pay off this entry while it's cancelled.
         Settings::hold().await?;
-        let mut entry = StockMovement::query().lock_for_update().find_or_fail(entry.id).await?;
+        let entry = StockMovement::query().lock_for_update().find_or_fail(entry.id).await?;
         if entry.cancelled_at.is_some() {
             invalid!(reason => "Stok masuk ini sudah dibatalkan.");
         }
@@ -83,23 +83,7 @@ pub async fn cancel_entry(user: &User, entry: &StockMovement, reason: &str) -> l
         let stock = product.stock - entry.quantity;
 
         update!(product { stock, avg_cost }).await?;
-        create!(StockMovement {
-            product_id: product.id,
-            user_id: user.id,
-            kind: MovementKind::BatalMasuk,
-            quantity: -entry.quantity,
-            cost: -entry.cost,
-            note: reason,
-        })
-        .await?;
-        update!(entry {
-            cancelled_at: laravel::now(),
-            cancelled_by: user.id,
-            cancel_reason: reason,
-        })
-        .await?;
-
-        Ok(())
+        undo(user, entry, MovementKind::BatalMasuk, reason).await
     })
     .await
 }
@@ -121,16 +105,16 @@ async fn reject_paid_entry(entry: &StockMovement) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The average cost from before `entry`. Once anything else changed the product's stock after it,
-/// the average holds that change too, so it stays as it is.
-async fn average_cost_without(entry: &StockMovement, product: &Product) -> laravel::Result<u32> {
-    let Some(previous_avg_cost) = entry.previous_avg_cost else {
+/// The average cost from before `movement`. Once anything else changed the product's stock after
+/// it, the average holds that change too, so it stays as it is.
+async fn average_cost_without(movement: &StockMovement, product: &Product) -> laravel::Result<u32> {
+    let Some(previous_avg_cost) = movement.previous_avg_cost else {
         return Ok(product.avg_cost);
     };
 
     let changed_since = StockMovement::query()
-        .filter(StockMovement::product_id.eq(entry.product_id))
-        .filter(StockMovement::id.gt(entry.id))
+        .filter(StockMovement::product_id.eq(movement.product_id))
+        .filter(StockMovement::id.gt(movement.id))
         .exists()
         .await?;
 
@@ -169,56 +153,26 @@ pub async fn cancel_discard(user: &User, loss: &StockMovement, reason: &str) -> 
     db::transaction(async |_| {
         // Stock counts hold the settings too, so none can weigh this product while its fruit comes back.
         Settings::hold().await?;
-        let mut loss = StockMovement::query().lock_for_update().find_or_fail(loss.id).await?;
+        let loss = StockMovement::query().lock_for_update().find_or_fail(loss.id).await?;
         if loss.cancelled_at.is_some() {
             invalid!(reason => "Buah terbuang ini sudah dibatalkan.");
         }
-        reject_counted_since(&loss).await?;
+        if counted_since(&loss, &[loss.product_id]).await? {
+            invalid!(reason => "Stok produk ini sudah disamakan lewat stok opname sesudah buah terbuang ini dicatat, jadi tidak perlu dibatalkan lagi.");
+        }
 
         let mut product = lock(loss.product_id).await?;
         let stock = product.stock - loss.quantity;
 
         update!(product { stock }).await?;
-        create!(StockMovement {
-            product_id: product.id,
-            user_id: user.id,
-            kind: MovementKind::BatalTerbuang,
-            quantity: -loss.quantity,
-            cost: -loss.cost,
-            note: reason,
-        })
-        .await?;
-        update!(loss {
-            cancelled_at: laravel::now(),
-            cancelled_by: user.id,
-            cancel_reason: reason,
-        })
-        .await?;
-
-        Ok(())
+        undo(user, loss, MovementKind::BatalTerbuang, reason).await
     })
     .await
 }
 
-/// A stock count after the discard already set the stock to what was weighed, so putting the fruit
-/// back would count it twice.
-async fn reject_counted_since(loss: &StockMovement) -> laravel::Result<()> {
-    let counted_since = StockMovement::query()
-        .filter(StockMovement::product_id.eq(loss.product_id))
-        .filter(StockMovement::kind.eq(MovementKind::Opname))
-        .filter(StockMovement::id.gt(loss.id))
-        .exists()
-        .await?;
-
-    if counted_since {
-        invalid!(reason => "Stok produk ini sudah disamakan lewat stok opname sesudah buah terbuang ini dicatat, jadi tidak perlu dibatalkan lagi.");
-    }
-
-    Ok(())
-}
-
 /// Moves fruit into `count` new pakets. The pakets take the fruit's cost, so the fruit's average
-/// cost per kg stays the same.
+/// cost per kg stays the same. Each fruit's row names the pakets' row, which cancelling the packing
+/// starts from.
 pub async fn pack(user: &User, paket_id: u64, count: u32, fruits: &[FruitPortion]) -> laravel::Result<()> {
     db::transaction(async |_| {
         Settings::hold().await?;
@@ -228,31 +182,144 @@ pub async fn pack(user: &User, paket_id: u64, count: u32, fruits: &[FruitPortion
         }
 
         let mut packed_cost = 0;
+        let mut packed_fruit = Vec::with_capacity(fruits.len());
         for (index, portion) in fruits.iter().enumerate() {
-            let mut fruit = lock(portion.product_id).await?;
-            if fruit.sell_by != SellBy::Berat {
-                invalid!(format!("fruits.{index}.product_id") => "Pilih buah timbang.");
-            }
-
-            let cost = fruit.cost_of(portion.grams);
-            let stock = fruit.stock - i64::from(portion.grams);
-            packed_cost += cost;
-
-            update!(fruit { stock }).await?;
-            record_packing(user, &fruit, -i64::from(portion.grams), -cost).await?;
+            let taken = take_for_packing(user, index, portion).await?;
+            packed_cost -= taken.cost;
+            packed_fruit.push(taken.id);
         }
 
         let Some(avg_cost) = paket.average_cost_after(count, packed_cost) else {
             invalid!(quantity => COST_TOO_LARGE);
         };
         let stock = paket.stock + i64::from(count);
+        let previous_avg_cost = paket.avg_cost;
 
         update!(paket { stock, avg_cost }).await?;
-        record_packing(user, &paket, i64::from(count), packed_cost).await?;
+        let packing = create!(StockMovement {
+            product_id: paket.id,
+            user_id: user.id,
+            kind: MovementKind::Packing,
+            quantity: i64::from(count),
+            cost: packed_cost,
+            previous_avg_cost,
+        })
+        .await?;
+        update!(StockMovement::query().filter(StockMovement::id.is_in(&packed_fruit)) {
+            packing_id: packing.id,
+        })
+        .await?;
 
         Ok(())
     })
     .await
+}
+
+/// Takes `portion` out of a fruit's stock at its average cost. Its row is minus, as the fruit leaves.
+async fn take_for_packing(user: &User, index: usize, portion: &FruitPortion) -> laravel::Result<StockMovement> {
+    let mut fruit = lock(portion.product_id).await?;
+    if fruit.sell_by != SellBy::Berat {
+        invalid!(format!("fruits.{index}.product_id") => "Pilih buah timbang.");
+    }
+
+    let cost = fruit.cost_of(portion.grams);
+    let stock = fruit.stock - i64::from(portion.grams);
+
+    update!(fruit { stock }).await?;
+    create!(StockMovement {
+        product_id: fruit.id,
+        user_id: user.id,
+        kind: MovementKind::Packing,
+        quantity: -i64::from(portion.grams),
+        cost: -cost,
+    })
+    .await
+}
+
+/// Puts a packing's fruit back, and takes its pakets out again, also those sold or thrown away
+/// since. The fruit's average cost stays, as packing left it alone. A packing can only be cancelled
+/// once.
+pub async fn cancel_packing(user: &User, packing: &StockMovement, reason: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        // Stock counts and packings hold the settings too, so none can change these products meanwhile.
+        Settings::hold().await?;
+        let packing = StockMovement::query().lock_for_update().find_or_fail(packing.id).await?;
+        if packing.cancelled_at.is_some() {
+            invalid!(reason => "Packing ini sudah dibatalkan.");
+        }
+        let fruits = fruit_packed_by(&packing).await?;
+        let mut product_ids: Vec<u64> = fruits.iter().map(|fruit| fruit.product_id).collect();
+        product_ids.push(packing.product_id);
+        if counted_since(&packing, &product_ids).await? {
+            invalid!(reason => "Stok paket atau buahnya sudah disamakan lewat stok opname sesudah packing ini dicatat, jadi packing ini tidak bisa dibatalkan lagi.");
+        }
+
+        let mut paket = lock(packing.product_id).await?;
+        let avg_cost = average_cost_without(&packing, &paket).await?;
+        let stock = paket.stock - packing.quantity;
+
+        update!(paket { stock, avg_cost }).await?;
+        undo(user, packing, MovementKind::BatalPacking, reason).await?;
+
+        for packed in fruits {
+            let mut fruit = lock(packed.product_id).await?;
+            let stock = fruit.stock - packed.quantity;
+
+            update!(fruit { stock }).await?;
+            undo(user, packed, MovementKind::BatalPacking, reason).await?;
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+/// The fruit `packing` took. Packings from before they could be cancelled don't name their fruit,
+/// so what to put back is unknown.
+async fn fruit_packed_by(packing: &StockMovement) -> laravel::Result<Vec<StockMovement>> {
+    let fruits = StockMovement::query()
+        .filter(StockMovement::packing_id.eq(packing.id))
+        .order_by(StockMovement::id)
+        .get()
+        .await?;
+
+    if fruits.is_empty() {
+        invalid!(reason => "Packing ini dicatat sebelum packing bisa dibatalkan, jadi buah yang dipakai tidak tercatat. Samakan stoknya lewat stok opname.");
+    }
+
+    Ok(fruits)
+}
+
+/// A stock count of any of `product_ids` after `movement` already set the stock to what was
+/// weighed, so undoing `movement` would count it twice.
+async fn counted_since(movement: &StockMovement, product_ids: &[u64]) -> laravel::Result<bool> {
+    StockMovement::query()
+        .filter(StockMovement::product_id.is_in(product_ids))
+        .filter(StockMovement::kind.eq(MovementKind::Opname))
+        .filter(StockMovement::id.gt(movement.id))
+        .exists()
+        .await
+}
+
+/// Records `kind` to take back what `movement` did to the stock, and marks `movement` cancelled.
+async fn undo(user: &User, mut movement: StockMovement, kind: MovementKind, reason: &str) -> laravel::Result<()> {
+    create!(StockMovement {
+        product_id: movement.product_id,
+        user_id: user.id,
+        kind,
+        quantity: -movement.quantity,
+        cost: -movement.cost,
+        note: reason,
+    })
+    .await?;
+    update!(movement {
+        cancelled_at: laravel::now(),
+        cancelled_by: user.id,
+        cancel_reason: reason,
+    })
+    .await?;
+
+    Ok(())
 }
 
 /// Sets each product's stock to what was weighed. A product sold or restocked since the page showed
@@ -313,17 +380,4 @@ async fn record_count(user: &User, mut product: Product, counted: u32) -> larave
 /// both read the old stock and overwrite each other.
 async fn lock(product_id: u64) -> laravel::Result<Product> {
     Product::query().lock_for_update().find_or_fail(product_id).await
-}
-
-async fn record_packing(user: &User, product: &Product, quantity: i64, cost: i64) -> laravel::Result<()> {
-    create!(StockMovement {
-        product_id: product.id,
-        user_id: user.id,
-        kind: MovementKind::Packing,
-        quantity,
-        cost,
-    })
-    .await?;
-
-    Ok(())
 }

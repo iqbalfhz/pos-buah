@@ -517,7 +517,8 @@ impl ProductStock {
     }
 }
 
-/// Grams or paket each product sold in sales that weren't voided, or gave to packing, during `days`.
+/// Grams or paket each product sold in sales that weren't voided, or gave to packings that weren't
+/// cancelled, during `days`.
 async fn used_during(days: StoreDays) -> laravel::Result<HashMap<u64, i64>> {
     let mut used: HashMap<u64, i64> = ProductSales::during(days)
         .await?
@@ -527,6 +528,7 @@ async fn used_during(days: StoreDays) -> laravel::Result<HashMap<u64, i64>> {
     let packed = StockMovement::query()
         .filter(StockMovement::kind.eq(MovementKind::Packing))
         .filter(StockMovement::quantity.lt(0))
+        .filter(StockMovement::cancelled_at.is_null())
         .filter(days.include(StockMovement::created_at)?)
         .get()
         .await?;
@@ -663,8 +665,8 @@ fn store_date(time: Timestamp) -> laravel::Result<Date> {
     Ok(time.in_tz(STORE_TIMEZONE)?.date())
 }
 
-/// A stock change someone typed in: stock in, fruit thrown away, the cancelling of either, packing,
-/// or a stock count.
+/// A stock change someone typed in: stock in, fruit thrown away, packing, the cancelling of any of
+/// them, or a stock count.
 #[derive(db::FromRow, Serialize)]
 pub struct StockNote {
     id: u64,
@@ -691,6 +693,7 @@ impl StockNote {
                 MovementKind::Terbuang,
                 MovementKind::BatalTerbuang,
                 MovementKind::Packing,
+                MovementKind::BatalPacking,
                 MovementKind::Opname,
             ]))
             .filter(days.include(StockMovement::created_at)?)
@@ -807,6 +810,98 @@ impl StockLoss {
             .order_by(StockMovement::id.desc())
             .get()
             .await
+    }
+}
+
+/// Fruit moved into pakets, and who packed it.
+#[derive(Serialize)]
+pub struct Packing {
+    #[serde(flatten)]
+    pakets: PackedPakets,
+    fruits: Vec<PackedFruit>,
+}
+
+/// The paket's row of a packing: how many pakets it made, and the fruit's cost they took on.
+#[derive(db::FromRow, Serialize)]
+struct PackedPakets {
+    id: u64,
+    quantity: i64,
+    cost: i64,
+    cancelled_at: Option<Timestamp>,
+    created_at: Timestamp,
+    product_name: String,
+    user_name: String,
+}
+
+/// One fruit a packing took. `quantity` and `cost` are minus, as stored.
+#[derive(db::FromRow, Serialize)]
+struct PackedFruit {
+    #[serde(skip)]
+    packing_id: u64,
+    quantity: i64,
+    cost: i64,
+    product_name: String,
+    sell_by: SellBy,
+}
+
+impl Packing {
+    /// Packings during `days`, cancelled or not, newest first.
+    pub async fn during(days: StoreDays) -> laravel::Result<Vec<Packing>> {
+        Packing::matching(days.include(StockMovement::created_at)?).await
+    }
+
+    pub async fn of(packing: &StockMovement) -> laravel::Result<Packing> {
+        Packing::matching(StockMovement::id.eq(packing.id))
+            .await?
+            .pop()
+            .or_abort(404)
+    }
+
+    async fn matching(condition: Condition) -> laravel::Result<Vec<Packing>> {
+        let pakets: Vec<PackedPakets> = db::table("stock_movements")
+            .join("products", Product::id.eq(StockMovement::product_id))
+            .join("users", User::id.eq(StockMovement::user_id))
+            .filter(StockMovement::kind.eq(MovementKind::Packing))
+            .filter(StockMovement::quantity.gt(0))
+            .filter(condition)
+            .select([
+                "stock_movements.*",
+                "products.name as product_name",
+                "users.name as user_name",
+            ])
+            .order_by(StockMovement::id.desc())
+            .get()
+            .await?;
+        let mut fruits = PackedFruit::of(&pakets).await?;
+
+        Ok(pakets
+            .into_iter()
+            .map(|pakets| Packing {
+                fruits: fruits.remove(&pakets.id).unwrap_or_default(),
+                pakets,
+            })
+            .collect())
+    }
+}
+
+impl PackedFruit {
+    /// The fruit each packing took, by the id of its paket's row.
+    async fn of(pakets: &[PackedPakets]) -> laravel::Result<HashMap<u64, Vec<PackedFruit>>> {
+        let packing_ids: Vec<u64> = pakets.iter().map(|packing| packing.id).collect();
+        let fruits: Vec<PackedFruit> = db::table("stock_movements")
+            .join("products", Product::id.eq(StockMovement::product_id))
+            .filter(StockMovement::packing_id.is_in(&packing_ids))
+            .select(["stock_movements.*", "products.name as product_name", "products.sell_by"])
+            .order_by(StockMovement::id)
+            .get()
+            .await?;
+
+        let mut by_packing: HashMap<u64, Vec<PackedFruit>> = HashMap::new();
+        for fruit in fruits {
+            by_packing.entry(fruit.packing_id).or_default().push(fruit);
+        }
+
+        Ok(by_packing)
     }
 }
 

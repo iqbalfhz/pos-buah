@@ -121,6 +121,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 12. Utang ke pemasok: daftar pemasok, stok masuk yang belum dibayar (tempo), sisa dan umur utang per pemasok, serta pembayaran dari laci atau di luar laci. Aturannya di bagian 7. Selesai 23 Desember 2026.
 13. Batalkan stok masuk: daftar stok masuk hari ini di halaman Stok masuk, lalu pembatalan dengan alasan yang menarik lagi stok, utang tempo, dan modalnya. Aturannya di bagian 7. Selesai 23 Desember 2026.
 14. Batalkan buah terbuang: daftar buah terbuang hari ini di halaman Buah terbuang, lalu pembatalan dengan alasan yang mengembalikan stoknya dan mengeluarkannya dari laba. Aturannya di bagian 7. Selesai 24 Desember 2026.
+15. Batalkan packing: daftar packing hari ini di halaman Packing, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan buahnya dan menarik paketnya. Aturannya di bagian 7. Selesai 24 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -264,23 +265,25 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | product_id | |
 | user_id | Yang mencatat |
 | sale_id | Diisi kalau terkait transaksi |
-| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang` |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang`, `batal_packing` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik |
 | supplier_id | Pemasok. Hanya untuk `masuk` |
 | supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` |
 | on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak |
-| previous_avg_cost | Modal rata-rata produk tepat sebelum stok masuk ini, untuk dikembalikan saat dibatalkan. Hanya untuk `masuk`. Kosong untuk stok masuk yang dicatat sebelum 23 Desember 2026 |
-| cancelled_at | Kapan stok masuk atau buah terbuang ini dibatalkan. Hanya untuk `masuk` dan `terbuang` |
+| previous_avg_cost | Modal rata-rata produk tepat sebelum baris ini, untuk dikembalikan saat dibatalkan. Hanya untuk `masuk` dan baris paket dari `packing`. Kosong untuk stok masuk yang dicatat sebelum 23 Desember 2026 dan packing sebelum 24 Desember 2026 |
+| packing_id | Hanya untuk baris buah dari `packing`: baris paket dari packing yang sama. Kosong untuk packing yang dicatat sebelum 24 Desember 2026 |
+| cancelled_at | Kapan stok masuk, buah terbuang, atau packing ini dibatalkan. Hanya untuk `masuk`, `terbuang`, dan `packing` |
 | cancelled_by | Yang membatalkan |
 | cancel_reason | Alasan pembatalan |
-| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, dan `batal_terbuang`: alasan pembatalan |
+| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, `batal_terbuang`, dan `batal_packing`: alasan pembatalan |
 | created_at | |
 
-Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi.
+Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi. Setiap baris buah menunjuk ke baris paketnya lewat `packing_id`.
 Stok opname dicatat sebagai satu baris `opname` per produk yang berubah: minus kalau buahnya kurang, plus kalau lebih.
 Stok masuk yang dibatalkan tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_masuk` menarik lagi jumlah dan harga belinya.
 Buah terbuang yang dibatalkan juga tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_terbuang` mengembalikan jumlah dan nilainya.
+Packing yang dibatalkan juga tetap ada. Semua barisnya diberi `cancelled_at`, lalu satu baris `batal_packing` untuk setiap baris itu mengembalikan buahnya dan menarik paketnya.
 
 ### settings
 
@@ -558,7 +561,7 @@ Diputuskan 22 Desember 2026, laporan per produk:
 - Transaksi yang dibatalkan tidak dihitung. Produk tanpa penjualan tapi ada buah terbuang atau opname tetap tampil. Produk tanpa catatan apa pun di periode itu tidak tampil. Nama produk memakai nama sekarang.
 
 Diputuskan 23 Desember 2026, perkiraan stok habis:
-- Pemakaian adalah jumlah terjual (transaksi batal tidak dihitung) ditambah buah yang dipakai packing, selama 7 hari toko penuh sebelum hari ini. Hari ini tidak dihitung karena belum selesai. Buah terbuang tidak dihitung karena tidak teratur.
+- Pemakaian adalah jumlah terjual (transaksi batal tidak dihitung) ditambah buah yang dipakai packing (packing batal tidak dihitung), selama 7 hari toko penuh sebelum hari ini. Hari ini tidak dihitung karena belum selesai. Buah terbuang tidak dihitung karena tidak teratur.
 - Stok cukup untuk = stok × 7 ÷ pemakaian, dibulatkan ke bawah ke hari utuh. Tampil "±4 hari", "Kurang dari 1 hari", atau "Habis".
 - Tidak diperkirakan (tampil "—") untuk produk tanpa pemakaian, produk nonaktif, dan stok minus, karena stok minus sudah punya peringatannya sendiri.
 - Tampil di daftar Produk (kolom "Cukup untuk" beserta pemakaian 7 hari) dan di panel Stok Beranda. Keduanya hanya untuk pemilik.
@@ -607,6 +610,15 @@ Diputuskan 24 Desember 2026, batalkan buah terbuang:
 - Pembatalan mengembalikan jumlah dan nilainya lewat satu baris "Batal terbuang", yang tampil di kartu stok dan catatan stok Laporan bersama alasannya. Buah terbuang yang dibatalkan tidak lagi mengurangi laba dan tidak dihitung di Laporan per produk. Modal rata-rata tidak berubah, sama seperti saat buahnya dicatat terbuang.
 - Kalau sesudah buah terbuang itu ada stok opname untuk produk yang sama, pembatalan ditolak. Stok opname sudah menyamakan stok dengan hasil timbang, dan selisihnya sudah ikut dihitung di laba, jadi mengembalikan buahnya akan menghitungnya dua kali.
 - Batalkan stok masuk tetap boleh walaupun sesudahnya ada stok opname, supaya utang tempo yang salah tetap bisa dihapus. Stok yang jadi kurang disamakan lagi oleh pemilik lewat stok opname.
+
+Diputuskan 24 Desember 2026, batalkan packing:
+- Halaman Packing menampilkan "Packing hari ini" (hari toko WIB), yang terbaru di atas, bersama isi tiap paket. Yang dibatalkan tetap tampil, ditandai "Dibatalkan". Setiap baris membuka rinciannya.
+- Hanya pemilik yang membatalkan, karena hanya pemilik yang mencatat packing. Hanya packing hari ini, supaya catatan stok hari yang sudah lewat tidak pernah berubah. Salah packing dari hari lalu diperbaiki lewat stok opname. Alasan wajib diisi, pembatalan hanya sekali, dan tidak bisa diurungkan.
+- Pembatalan mengembalikan setiap buah ke stoknya dan menarik semua paket dari packing itu, masing-masing lewat satu baris "Batal packing" bersama alasannya. Modal rata-rata buah tidak berubah, sama seperti saat dipacking.
+- Paket yang sudah terjual atau terbuang tetap ikut ditarik, jadi stok paket bisa minus sampai pemilik packing ulang. Modal paket kembali seperti sebelum packing itu kalau belum ada perubahan lain pada paket itu sesudahnya. Kalau sudah ada, modal tetap, sama dengan aturan batal stok masuk.
+- Kalau sesudah packing itu ada stok opname untuk paketnya atau salah satu buahnya, pembatalan ditolak, karena stok opname sudah menyamakan stok dengan hasil timbang.
+- Buah dari packing yang dibatalkan tidak dihitung sebagai pemakaian di perkiraan stok habis.
+- Packing yang dicatat sebelum 24 Desember 2026 tidak mencatat buah mana yang dipakai, jadi tidak bisa dibatalkan.
 
 ## 8. Risiko
 

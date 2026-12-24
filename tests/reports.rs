@@ -2,8 +2,8 @@ use app::actions;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
-    CashOutKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockMovement, StockPayment,
-    Supplier, User,
+    CashOutKind, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockMovement,
+    StockPayment, Supplier, User,
 };
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
@@ -243,6 +243,13 @@ async fn products_show_how_long_their_stock_lasts(app: Application) -> laravel::
         grams: 1_500,
     };
     actions::stock::pack(&pemilik, parsel.id, 1, &[jeruk_for_parsel]).await?;
+    // Cancelled the same day, so its fruit wasn't used.
+    let packed_by_mistake = FruitPortion {
+        product_id: jeruk.id,
+        grams: 2_000,
+    };
+    actions::stock::pack(&pemilik, parsel.id, 1, &[packed_by_mistake]).await?;
+    actions::stock::cancel_packing(&pemilik, &latest_packing().await?, "Salah buah").await?;
     app.travel_to(store_time(21, 23, 30));
     sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
     update!(salak { is_active: false }).await?;
@@ -511,6 +518,38 @@ async fn a_cancelled_discard_no_longer_counts_against_profit(app: Application) -
 }
 
 #[laravel::test]
+async fn a_cancelled_packing_stays_in_the_stock_notes(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = jeruk().await?;
+    let parsel = create!(Product::factory().paket() { name: "Parsel" }).await?;
+    let portion = FruitPortion {
+        product_id: jeruk.id,
+        grams: 1_000,
+    };
+    actions::stock::pack(&pemilik, parsel.id, 2, &[portion]).await?;
+    actions::stock::cancel_packing(&pemilik, &latest_packing().await?, "Salah paket").await?;
+
+    // Packing only moves the fruit's cost into the pakets, and cancelling it moves it back.
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.profit", 0)
+        .has_count("stock_notes", 4)
+        .equals("stock_notes.2.kind", "batal_packing")
+        .equals("stock_notes.2.product_name", "Parsel")
+        .equals("stock_notes.2.quantity", -2)
+        .equals("stock_notes.2.cost", -15_000)
+        .equals("stock_notes.3.kind", "batal_packing")
+        .equals("stock_notes.3.quantity", 1_000)
+        .equals("stock_notes.3.cost", 15_000)
+        .equals("stock_notes.3.note", "Salah paket");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn reports_warn_about_negative_stock_and_uncounted_shifts(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     let kasir = User::factory().create().await?;
@@ -598,6 +637,16 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
         .missing("negative_stock");
 
     Ok(())
+}
+
+/// The paket's row of the latest packing.
+async fn latest_packing() -> laravel::Result<StockMovement> {
+    StockMovement::query()
+        .filter(StockMovement::kind.eq(MovementKind::Packing))
+        .filter(StockMovement::quantity.gt(0))
+        .order_by(StockMovement::id.desc())
+        .first_or_fail()
+        .await
 }
 
 async fn jeruk() -> laravel::Result<Product> {

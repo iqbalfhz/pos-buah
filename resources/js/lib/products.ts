@@ -1,4 +1,4 @@
-import type { Product, ProductOption, ProductStock, SellBy } from '@/types';
+import type { PackedFruit, Product, ProductOption, ProductStock, SellBy } from '@/types';
 
 export const GRAMS_PER_KG = 1000;
 /** The largest amount the server can store. */
@@ -110,4 +110,9 @@ export function describeProfit(price: number, cost: number, unit: string): Profi
     const label = amount > 0 ? 'Untung' : 'Rugi';
 
     return { text: `${label} ${formatRupiah(Math.abs(amount))}/${unit} (${percent}%)`, isLoss: amount < 0 };
+}
+
+/** Like "Jeruk 3 kg, Apel 1,5 kg": the fruit a packing took, as plus. */
+export function describePackedFruit(fruits: PackedFruit[]): string {
+    return fruits.map((fruit) => `${fruit.product_name} ${formatQuantity(fruit.sell_by, -fruit.quantity)}`).join(', ');
 }

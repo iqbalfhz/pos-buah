@@ -378,7 +378,8 @@ export type MovementKind =
     | 'packing'
     | 'opname'
     | 'batal_masuk'
-    | 'batal_terbuang';
+    | 'batal_terbuang'
+    | 'batal_packing';
 
 /** Stock that came in, and who recorded it. */
 export type StockEntry = {
@@ -409,6 +410,32 @@ export type StockLoss = {
     product_name: string;
     sell_by: SellBy;
     user_name: string;
+};
+
+/** One fruit a packing took. */
+export type PackedFruit = {
+    /** Minus, as stored: the grams it took. */
+    quantity: number;
+    /** Minus, as stored: the cost it moved into the pakets. */
+    cost: number;
+    product_name: string;
+    sell_by: SellBy;
+};
+
+/** Fruit moved into pakets, and who packed it. */
+export type Packing = {
+    id: number;
+    /** The pakets it made. */
+    quantity: number;
+    /** The fruit's cost the pakets took on. */
+    cost: number;
+    cancelled_at: string | null;
+    created_at: string;
+    /** The paket's name. */
+    product_name: string;
+    user_name: string;
+    /** Empty for packings older than cancelling them. */
+    fruits: PackedFruit[];
 };
 
 export type StockNote = {

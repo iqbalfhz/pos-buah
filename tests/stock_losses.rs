@@ -143,6 +143,8 @@ async fn karyawan_cancel_only_what_they_recorded_during_their_open_shift(app: Ap
         .assert_redirect();
     let during_shift = StockMovement::find_or_fail(during_shift.id).await?;
     assert_eq!(during_shift.cancelled_by, Some(pemilik.id));
+    // Whoever cancels records the row that puts the fruit back.
+    assert_eq!(latest_movement().await?.user_id, pemilik.id);
 
     Ok(())
 }

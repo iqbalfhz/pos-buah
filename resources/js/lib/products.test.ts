@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import {
+    describePackedFruit,
     describeProfit,
     describeRunningOut,
     formatDaysLeft,
@@ -34,6 +35,20 @@ describe('formatQuantity', () => {
         expect(formatQuantity('berat', -500)).toBe('−0,5 kg');
         expect(formatQuantity('paket', -2)).toBe('−2 paket');
         expect(formatRupiah(-2_000)).toBe('−Rp2.000');
+    });
+});
+
+describe('describePackedFruit', () => {
+    test('lists each fruit with the grams it gave, which are stored as minus', () => {
+        const fruit = (product_name: string, quantity: number) => ({
+            product_name,
+            sell_by: 'berat' as const,
+            quantity,
+            cost: -quantity * 20,
+        });
+
+        expect(describePackedFruit([fruit('Jeruk', -3_000), fruit('Apel', -1_500)])).toBe('Jeruk 3 kg, Apel 1,5 kg');
+        expect(describePackedFruit([])).toBe('');
     });
 });
 

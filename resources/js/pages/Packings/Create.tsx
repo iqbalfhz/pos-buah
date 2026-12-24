@@ -1,23 +1,31 @@
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
+import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import Field from '@/components/Field';
 import PageHeader from '@/components/PageHeader';
 import ProductSelect from '@/components/ProductSelect';
+import Section from '@/components/Section';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
-import type { ProductOption } from '@/types';
+import { describePackedFruit, formatQuantity, formatRupiah } from '@/lib/products';
+import { formatStoreClock } from '@/lib/shifts';
+import type { Packing, ProductOption } from '@/types';
 
 const TITLE = 'Packing';
 const DESCRIPTION =
     'Tulis total berat tiap buah untuk semua paket yang dibuat. Stok buah berkurang, stok paket bertambah, dan modal buah pindah ke paket.';
+const WIDE_ONLY = 'hidden sm:table-cell';
 
 interface Props {
     products: ProductOption[];
+    /** Today's, newest first. */
+    packings: Packing[];
 }
 
 interface FruitRow {
@@ -27,7 +35,7 @@ interface FruitRow {
 
 const FIRST_ROW: FruitRow[] = [{ key: 0, productId: '' }];
 
-export default function PackingsCreate({ products }: Props) {
+export default function PackingsCreate({ products, packings }: Props) {
     const pakets = products.filter((product) => product.sell_by === 'paket');
     const fruits = products.filter((product) => product.sell_by === 'berat');
 
@@ -100,20 +108,27 @@ export default function PackingsCreate({ products }: Props) {
                             required
                         />
 
-                        <fieldset className="flex flex-col gap-4 rounded-xl bg-white/70 p-5 ring-1 ring-ink/10">
+                        {/* A fieldset is never narrower than its content unless told, which pushed the page wide on a phone. */}
+                        <fieldset className="flex min-w-0 flex-col gap-4 rounded-xl bg-white/70 p-5 ring-1 ring-ink/10">
                             <legend className="float-left mb-1 font-serif text-xl">Isi paket</legend>
                             {errors.fruits && <span className="text-sm text-brick">{errors.fruits}</span>}
 
                             {rows.map((row, index) => (
-                                <div key={row.key} className="grid grid-cols-[1fr_8rem_auto] items-start gap-3">
-                                    <ProductSelect
-                                        label="Buah"
-                                        name={`fruits[${index}][product_id]`}
-                                        products={fruits}
-                                        value={row.productId}
-                                        onChange={(productId) => chooseFruit(row.key, productId)}
-                                        error={errors[`fruits.${index}.product_id`]}
-                                    />
+                                <div
+                                    key={row.key}
+                                    className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
+                                >
+                                    {/* On a phone the fruit takes its own line, so its name isn't cut off. */}
+                                    <div className="col-span-2 sm:col-span-1">
+                                        <ProductSelect
+                                            label="Buah"
+                                            name={`fruits[${index}][product_id]`}
+                                            products={fruits}
+                                            value={row.productId}
+                                            onChange={(productId) => chooseFruit(row.key, productId)}
+                                            error={errors[`fruits.${index}.product_id`]}
+                                        />
+                                    </div>
                                     <Field
                                         label="Berat (gram)"
                                         name={`fruits[${index}][grams]`}
@@ -146,6 +161,64 @@ export default function PackingsCreate({ products }: Props) {
                     </>
                 )}
             </Form>
+
+            <Section
+                title="Packing hari ini"
+                description="Yang salah bisa dibatalkan dari rinciannya, selama masih hari ini."
+            >
+                {packings.length === 0 ? (
+                    <EmptyState>Belum ada packing hari ini.</EmptyState>
+                ) : (
+                    <PackingTable packings={packings} />
+                )}
+            </Section>
         </AppLayout>
+    );
+}
+
+/** Cancelled packings stay on the list, faded, so nothing disappears quietly. */
+function PackingTable({ packings }: { packings: Packing[] }) {
+    return (
+        <DataTable>
+            <thead>
+                <tr>
+                    <th>Paket</th>
+                    <th className={WIDE_ONLY}>Isi</th>
+                    <th className={WIDE_ONLY}>Dicatat</th>
+                    <th className="text-right">Nilai</th>
+                </tr>
+            </thead>
+            <tbody>
+                {packings.map((packing) => (
+                    <PackingRow key={packing.id} packing={packing} />
+                ))}
+            </tbody>
+        </DataTable>
+    );
+}
+
+function PackingRow({ packing }: { packing: Packing }) {
+    const isCancelled = packing.cancelled_at !== null;
+    const fruits = describePackedFruit(packing.fruits);
+    const recorded = `${packing.user_name}, ${formatStoreClock(packing.created_at)}`;
+
+    return (
+        <tr className={isCancelled ? 'text-ink/45' : ''}>
+            <td className="whitespace-normal">
+                <span className="flex flex-wrap items-center gap-2">
+                    <Link href={`/packings/${packing.id}`} className="font-medium text-pine hover:underline">
+                        {packing.product_name}, {formatQuantity('paket', packing.quantity)}
+                    </Link>
+                    {isCancelled && <Badge tone="danger">Dibatalkan</Badge>}
+                </span>
+                <span className="block text-ink/60 sm:hidden">
+                    {fruits && `${fruits} · `}
+                    {recorded}
+                </span>
+            </td>
+            <td className={`${WIDE_ONLY} whitespace-normal`}>{fruits}</td>
+            <td className={WIDE_ONLY}>{recorded}</td>
+            <td className={`text-right ${isCancelled ? 'line-through' : ''}`}>{formatRupiah(packing.cost)}</td>
+        </tr>
     );
 }

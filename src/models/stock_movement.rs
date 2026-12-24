@@ -20,6 +20,9 @@ pub enum MovementKind {
     BatalMasuk,
     /// Puts back fruit a cancelled discard took away. Its note says why.
     BatalTerbuang,
+    /// Undoes one row of a cancelled packing: its fruit comes back in, its pakets go out. Its note
+    /// says why.
+    BatalPacking,
 }
 
 /// Whether the supplier was paid when the stock came in, or the store pays later (tempo).
@@ -50,9 +53,14 @@ pub struct StockMovement {
     pub on_credit: bool,
     pub note: Option<String>,
     pub sale_id: Option<u64>,
-    /// Only for `masuk`: the product's average cost just before. Empty for entries older than cancelling.
+    /// Only for `masuk` and the paket's `packing` row: the product's average cost just before. Empty
+    /// for rows older than cancelling them.
     pub previous_avg_cost: Option<u32>,
-    /// Only for `masuk` and `terbuang`, once a `batal_masuk` or `batal_terbuang` undid it.
+    /// Only for the fruit a packing took: the paket's `packing` row. Empty for packings older than
+    /// cancelling them.
+    pub packing_id: Option<u64>,
+    /// Only for `masuk`, `terbuang`, and every `packing` row, once a `batal_masuk`, `batal_terbuang`,
+    /// or `batal_packing` undid it.
     pub cancelled_at: Option<Timestamp>,
     pub cancelled_by: Option<u64>,
     pub cancel_reason: Option<String>,
@@ -69,6 +77,16 @@ impl StockMovement {
     /// Fruit thrown away, or a `404` for any other change to the stock.
     pub async fn stock_loss(id: u64) -> laravel::Result<StockMovement> {
         StockMovement::of_kind(MovementKind::Terbuang, id).await
+    }
+
+    /// The paket's row of a packing, the one pakets came in on, or a `404` for any other change to
+    /// the stock, the fruit the packing took included.
+    pub async fn packing(id: u64) -> laravel::Result<StockMovement> {
+        StockMovement::query()
+            .filter(StockMovement::kind.eq(MovementKind::Packing))
+            .filter(StockMovement::quantity.gt(0))
+            .find_or_fail(id)
+            .await
     }
 
     async fn of_kind(kind: MovementKind, id: u64) -> laravel::Result<StockMovement> {
@@ -109,7 +127,7 @@ impl StockLossPolicy {
 
     /// Only today's, so a past day's report never changes.
     pub async fn cancel(user: &User, loss: &StockMovement) -> laravel::Result<bool> {
-        if store_days_since(loss.created_at, store_now()?.date())? != 0 {
+        if !recorded_today(loss)? {
             return Ok(false);
         }
         if user.is_pemilik() {
@@ -118,6 +136,21 @@ impl StockLossPolicy {
 
         recorded_during_open_shift(user, loss).await
     }
+}
+
+pub struct PackingPolicy;
+
+#[policy]
+impl PackingPolicy {
+    /// Only pemilik pack, and only today's packing, so a past day's stock notes never change.
+    pub async fn cancel(user: &User, packing: &StockMovement) -> laravel::Result<bool> {
+        Ok(user.is_pemilik() && recorded_today(packing)?)
+    }
+}
+
+/// On the store's day (WIB) that is today.
+fn recorded_today(movement: &StockMovement) -> laravel::Result<bool> {
+    Ok(store_days_since(movement.created_at, store_now()?.date())? == 0)
 }
 
 /// Karyawan fix only what they recorded during the shift they have open.
