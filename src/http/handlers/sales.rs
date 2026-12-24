@@ -110,7 +110,7 @@ pub async fn index(
 
     Ok(inertia::render(
         "Sales/Index",
-        props! { sales, date, search => None::<String>, search_limit => SEARCH_LIMIT },
+        props! { sales, date, search => filters.search, search_limit => SEARCH_LIMIT },
     ))
 }
 

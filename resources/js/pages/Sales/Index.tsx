@@ -14,6 +14,8 @@ import { PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { ListedSale } from '@/types';
 
+const WIDE_ONLY = 'hidden sm:table-cell';
+
 interface Props {
     sales: ListedSale[];
     /** The store day shown to pemilik. Karyawan always see their open shift. */
@@ -44,7 +46,7 @@ export default function SalesIndex({ sales, date, search, search_limit }: Props)
                     action="/sales"
                     search={search ?? ''}
                     label="Cari struk"
-                    placeholder="Nomor struk atau nama pelanggan bon"
+                    placeholder="Nomor struk atau nama pelanggan"
                 />
             )}
 
@@ -72,8 +74,8 @@ export default function SalesIndex({ sales, date, search, search_limit }: Props)
                         <tr>
                             <th>Nomor struk</th>
                             <th className="text-right">Total</th>
-                            <th>Bayar</th>
-                            <th>Waktu</th>
+                            <th className={WIDE_ONLY}>Bayar</th>
+                            <th className={WIDE_ONLY}>Waktu</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -107,23 +109,28 @@ function describeEmptyList(date: string | null, search: string | null): string {
 
 function SaleRow({ sale }: { sale: ListedSale }) {
     const isVoided = sale.voided_at !== null;
+    const payment = PAYMENT_LABELS[sale.payment_method];
+    const time = formatStoreTime(sale.created_at);
 
     return (
         <tr className={isVoided ? 'text-ink/45' : ''}>
-            <td>
-                <span className="flex items-center gap-2">
+            <td className="whitespace-normal sm:whitespace-nowrap">
+                <span className="flex flex-wrap items-center gap-2">
                     <Link href={`/sales/${sale.id}`} className="font-medium text-pine hover:underline">
                         {sale.number}
                     </Link>
                     {isVoided && <Badge tone="danger">Dibatalkan</Badge>}
                 </span>
+                <span className="block text-ink/60 sm:hidden">
+                    {sale.customer === null ? payment : `${payment} ${sale.customer}`}, {time}
+                </span>
             </td>
             <td className={`text-right ${isVoided ? 'line-through' : ''}`}>{formatRupiah(sale.total)}</td>
-            <td>
-                {PAYMENT_LABELS[sale.payment_method]}
+            <td className={WIDE_ONLY}>
+                {payment}
                 {sale.customer !== null && <span className="block text-xs text-ink/60">{sale.customer}</span>}
             </td>
-            <td>{formatStoreTime(sale.created_at)}</td>
+            <td className={WIDE_ONLY}>{time}</td>
         </tr>
     );
 }
