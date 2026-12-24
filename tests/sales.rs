@@ -1,7 +1,8 @@
 use app::actions;
+use app::actions::sales::SaleLine;
 use app::models::{
-    MovementKind, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, ShiftKind, StockMovement, User,
-    round_total,
+    Customer, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, ShiftKind,
+    StockMovement, User, round_total,
 };
 use laravel::model::{create, update};
 use laravel::str;
@@ -11,6 +12,7 @@ use laravel::time::{ZonedDateTime, civil};
 use serde_json::Value;
 
 const MAX_SALE_LINES: usize = 100;
+const SEARCH_LIMIT: usize = 50;
 
 #[test]
 fn totals_round_to_the_nearest_500_with_halves_going_down() {
@@ -544,6 +546,83 @@ async fn history_shows_a_shift_to_karyawan_and_a_day_to_pemilik(app: Application
     Ok(())
 }
 
+#[laravel::test]
+async fn pemilik_search_every_day_by_receipt_number_or_bon_customer(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let siti = create!(Customer::factory() { name: "Bu Siti" }).await?;
+
+    app.travel_to(store_time(20, 10, 30));
+    let yesterday = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
+    app.travel_to(store_time(21, 9, 0));
+    let bon_sale = sell(&app, &kasir, bon(&siti, &[(&parsel, 1)])).await?;
+    let latest = sell(&app, &kasir, qris(&[(&parsel, 1)])).await?;
+
+    app.get("/sales?search=1030")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("search", "1030")
+        .has_count("sales", 1)
+        .equals("sales.0.id", yesterday.id);
+
+    app.get("/sales?search=Siti")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("sales", 1)
+        .equals("sales.0.id", bon_sale.id)
+        .equals("sales.0.customer", "Bu Siti");
+
+    app.get("/sales?search=21-12-26")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("sales", 2)
+        .equals("sales.0.id", latest.id)
+        .equals("sales.0.customer", Value::Null)
+        .equals("sales.1.id", bon_sale.id);
+
+    // ...and karyawan only ever see their open shift.
+    app.get("/sales?search=1030")
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("search", Value::Null)
+        .has_count("sales", 3)
+        .equals("sales.1.customer", "Bu Siti");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_search_shows_only_the_newest_receipts(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let shift = Shift::open_for(&kasir).await?.expect("the kasir should be on shift");
+    let lines = [SaleLine {
+        product_id: parsel.id,
+        quantity: 1,
+        discount: 0,
+    }];
+    for _ in 0..=SEARCH_LIMIT {
+        actions::sales::record(&kasir, &shift, str::uuid(), &lines, PaymentMethod::Qris, None, None).await?;
+    }
+    let newest = Sale::query().latest(Sale::id).first_or_fail().await?;
+
+    app.get("/sales?search=-")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("search_limit", SEARCH_LIMIT)
+        .has_count("sales", SEARCH_LIMIT)
+        .equals("sales.0.id", newest.id);
+
+    Ok(())
+}
+
 async fn void(app: &Application, user: &User, sale: &Sale, reason: &str) -> TestResponse {
     app.post(format!("/sales/{}/voids", sale.id))
         .acting_as(user)
@@ -567,6 +646,14 @@ fn qris(lines: &[(&Product, u32)]) -> Value {
         .collect();
 
     json!({ "uuid": str::uuid(), "payment_method": "qris", "items": items })
+}
+
+fn bon(customer: &Customer, lines: &[(&Product, u32)]) -> Value {
+    let mut sale = qris(lines);
+    sale["payment_method"] = json!("bon");
+    sale["customer_id"] = json!(customer.id);
+
+    sale
 }
 
 async fn items_of(sale: &Sale) -> laravel::Result<Vec<SaleItem>> {

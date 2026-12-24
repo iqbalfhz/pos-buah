@@ -7,12 +7,19 @@ interface Props {
     action: string;
     search: string;
     label: string;
+    placeholder?: string;
     /** Hidden inputs that keep the rest of the page's filters. */
     children?: ReactNode;
 }
 
-/** Searches a list by name. The page filters on the server, so it runs on Enter. */
-export default function SearchForm({ action, search, label, children }: Props) {
+/** Searches a list, by name unless told otherwise. The page filters on the server, so it runs on Enter. */
+export default function SearchForm({
+    action,
+    search,
+    label,
+    placeholder = 'Cari nama, lalu tekan Enter',
+    children,
+}: Props) {
     return (
         <Form action={action} method="get" className="mb-6 max-w-md">
             <label className="relative block">
@@ -25,7 +32,7 @@ export default function SearchForm({ action, search, label, children }: Props) {
                     type="search"
                     name="search"
                     defaultValue={search}
-                    placeholder="Cari nama, lalu tekan Enter"
+                    placeholder={placeholder}
                     aria-label={label}
                     className="w-full rounded-full bg-ink/[0.06] py-3 pr-4 pl-11 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
                 />

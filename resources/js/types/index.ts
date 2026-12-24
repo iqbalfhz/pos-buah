@@ -159,6 +159,9 @@ export type Sale = {
     created_at: string;
 };
 
+/** A sale in the history, with the name of who owes it when it is a bon. */
+export type ListedSale = Sale & { customer: string | null };
+
 /** Who voided a sale and why. */
 export type Voiding = {
     by: string;

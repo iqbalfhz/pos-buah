@@ -17,9 +17,14 @@ use crate::models::{
 };
 use crate::reports::StoreDays;
 
+/// A short search like "26" matches almost every receipt, so only the newest are listed.
+const SEARCH_LIMIT: u64 = 50;
+
 #[laravel::query]
 pub struct SaleFilters {
     date: Option<Date>,
+    /// Part of a receipt number or of a bon customer's name, looked up on every day.
+    search: Option<String>,
 }
 
 #[laravel::input]
@@ -50,6 +55,14 @@ pub struct NewSaleItem {
     discount: Option<u32>,
 }
 
+/// A sale in the history, with the name of who owes it when it is a bon.
+#[derive(Serialize)]
+struct ListedSale {
+    #[serde(flatten)]
+    sale: Sale,
+    customer: Option<String>,
+}
+
 /// Who voided a sale and why, as recorded with the stock it returned.
 #[derive(Serialize)]
 struct Voiding {
@@ -71,24 +84,34 @@ struct OfflineAccount {
     pin_set_at: Option<Timestamp>,
 }
 
-/// Pemilik browse sales by store day. Karyawan see the sales of their open shift.
+/// Pemilik browse sales by store day or search them. Karyawan see the sales of their open shift.
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(filters): Query<SaleFilters>,
 ) -> laravel::Result<Page> {
     if !user.is_pemilik() {
-        let sales = sales_in_open_shift(&user).await?;
+        let sales = with_customers(sales_in_open_shift(&user).await?).await?;
 
-        return Ok(inertia::render("Sales/Index", props! { sales, date => None::<Date> }));
+        return Ok(inertia::render(
+            "Sales/Index",
+            props! { sales, date => None::<Date>, search => None::<String>, search_limit => SEARCH_LIMIT },
+        ));
     }
 
     let date = match filters.date {
         Some(date) => date,
         None => store_now()?.date(),
     };
-    let sales = sales_on(date).await?;
+    let sales = match &filters.search {
+        Some(search) => sales_matching(search).await?,
+        None => sales_on(date).await?,
+    };
+    let sales = with_customers(sales).await?;
 
-    Ok(inertia::render("Sales/Index", props! { sales, date }))
+    Ok(inertia::render(
+        "Sales/Index",
+        props! { sales, date, search => None::<String>, search_limit => SEARCH_LIMIT },
+    ))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -213,6 +236,40 @@ async fn sales_on(date: Date) -> laravel::Result<Vec<Sale>> {
         .latest(Sale::id)
         .get()
         .await
+}
+
+/// Newest first, on every day.
+async fn sales_matching(search: &str) -> laravel::Result<Vec<Sale>> {
+    let customers = Customer::query()
+        .filter(Customer::name.contains(search))
+        .select_column(Customer::id);
+
+    Sale::query()
+        .filter(Sale::number.contains(search) | Sale::customer_id.is_in(customers))
+        .latest(Sale::id)
+        .limit(SEARCH_LIMIT)
+        .get()
+        .await
+}
+
+async fn with_customers(sales: Vec<Sale>) -> laravel::Result<Vec<ListedSale>> {
+    let customer_ids: Vec<u64> = sales.iter().filter_map(|sale| sale.customer_id).collect();
+    let customers = Customer::query()
+        .filter(Customer::id.is_in(&customer_ids))
+        .get()
+        .await?;
+
+    Ok(sales
+        .into_iter()
+        .map(|sale| {
+            let customer = customers
+                .iter()
+                .find(|customer| sale.customer_id == Some(customer.id))
+                .map(|customer| customer.name.clone());
+
+            ListedSale { sale, customer }
+        })
+        .collect())
 }
 
 async fn voiding_of(sale: &Sale) -> laravel::Result<Option<Voiding>> {

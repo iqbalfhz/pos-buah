@@ -123,6 +123,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 14. Batalkan buah terbuang: daftar buah terbuang hari ini di halaman Buah terbuang, lalu pembatalan dengan alasan yang mengembalikan stoknya dan mengeluarkannya dari laba. Aturannya di bagian 7. Selesai 24 Desember 2026.
 15. Batalkan packing: daftar packing hari ini di halaman Packing, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan buahnya dan menarik paketnya. Aturannya di bagian 7. Selesai 24 Desember 2026.
 16. Laba setelah gaji: Rincian laba di Laporan menampilkan gaji yang dibayar di periode itu dan laba setelah gaji. Aturannya di bagian 7. Selesai 24 Desember 2026.
+17. Cari struk di Riwayat: pemilik mencari transaksi dari sebagian nomor struk atau nama pelanggan bon, di semua tanggal, misalnya untuk membatalkan atau mencetak ulang struk lama. Aturannya di bagian 7. Selesai 24 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -627,6 +628,13 @@ Diputuskan 24 Desember 2026, laba setelah gaji:
 - Baris "Gaji dibayar" dan "Laba setelah gaji" tampil di Rincian laba di bawah Laba, hanya kalau ada gaji yang dibayar di periode itu, bersama tautan ke halaman Gaji. Angka Laba di atas, tabel per hari, Laporan per produk, dan Beranda tetap tanpa gaji.
 - Hanya pemilik yang melihatnya, sama seperti upah dan gaji. Laporan karyawan tidak berubah.
 - Gaji yang dibayar dari uang laci dicatat sebagai kas keluar "Diambil pemilik", bukan "Biaya toko", supaya hitungan laci pas dan gaji tidak mengurangi laba dua kali. Halaman Kas keluar menuliskan petunjuk ini.
+
+Diputuskan 24 Desember 2026, cari struk di Riwayat:
+- Hanya pemilik yang mencari. Karyawan tetap melihat transaksi shift-nya yang masih buka saja.
+- Kotak cari mencocokkan sebagian nomor struk (misalnya "1030" atau "21-12-26") atau sebagian nama pelanggan bon, tanpa membedakan huruf besar dan kecil.
+- Pencarian melihat semua tanggal, bukan hanya tanggal yang dipilih. Hasilnya yang terbaru di atas, paling banyak 50 struk. Kalau hasilnya sampai 50, halaman menuliskan bahwa hanya 50 struk terbaru yang tampil, supaya pemilik mengetik lebih lengkap.
+- Memilih tanggal lagi menghapus pencarian. Kotak cari yang dikosongkan kembali ke daftar per tanggal.
+- Daftar Riwayat menampilkan nama pelanggan di bawah "Bon", untuk pemilik dan karyawan.
 
 ## 8. Risiko
 
