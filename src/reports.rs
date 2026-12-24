@@ -241,10 +241,12 @@ async fn store_costs(days: StoreDays) -> laravel::Result<Vec<CashOut>> {
         .await
 }
 
-/// Stock changes outside sales that change profit: fruit thrown away, and what stock counts found.
+/// Stock changes outside sales that change profit: fruit thrown away, unless the discard was
+/// cancelled, and what stock counts found.
 async fn profit_movements(days: StoreDays) -> laravel::Result<Vec<StockMovement>> {
     StockMovement::query()
         .filter(StockMovement::kind.is_in([MovementKind::Terbuang, MovementKind::Opname]))
+        .filter(StockMovement::cancelled_at.is_null())
         .filter(days.include(StockMovement::created_at)?)
         .get()
         .await
@@ -661,7 +663,8 @@ fn store_date(time: Timestamp) -> laravel::Result<Date> {
     Ok(time.in_tz(STORE_TIMEZONE)?.date())
 }
 
-/// A stock change someone typed in: stock in or its cancelling, fruit thrown away, packing, or a stock count.
+/// A stock change someone typed in: stock in, fruit thrown away, the cancelling of either, packing,
+/// or a stock count.
 #[derive(db::FromRow, Serialize)]
 pub struct StockNote {
     id: u64,
@@ -686,6 +689,7 @@ impl StockNote {
                 MovementKind::Masuk,
                 MovementKind::BatalMasuk,
                 MovementKind::Terbuang,
+                MovementKind::BatalTerbuang,
                 MovementKind::Packing,
                 MovementKind::Opname,
             ]))
@@ -741,6 +745,58 @@ impl StockEntry {
             .join("products", Product::id.eq(StockMovement::product_id))
             .join("users", User::id.eq(StockMovement::user_id))
             .filter(StockMovement::kind.eq(MovementKind::Masuk))
+            .filter(condition)
+            .select([
+                "stock_movements.*",
+                "products.name as product_name",
+                "products.sell_by",
+                "users.name as user_name",
+            ])
+            .order_by(StockMovement::id.desc())
+            .get()
+            .await
+    }
+}
+
+/// Fruit thrown away, and who recorded it. `quantity` and `cost` are minus, as stored.
+#[derive(db::FromRow, Serialize)]
+pub struct StockLoss {
+    id: u64,
+    quantity: i64,
+    cost: i64,
+    #[db(rename = "note")]
+    reason: String,
+    cancelled_at: Option<Timestamp>,
+    created_at: Timestamp,
+    product_name: String,
+    sell_by: SellBy,
+    user_name: String,
+}
+
+impl StockLoss {
+    /// Fruit thrown away during `days`, cancelled or not, newest first. `recorded_by` narrows it to
+    /// what one person recorded.
+    pub async fn during(days: StoreDays, recorded_by: Option<&User>) -> laravel::Result<Vec<StockLoss>> {
+        let mut condition = days.include(StockMovement::created_at)?;
+        if let Some(user) = recorded_by {
+            condition &= StockMovement::user_id.eq(user.id);
+        }
+
+        StockLoss::matching(condition).await
+    }
+
+    pub async fn of(loss: &StockMovement) -> laravel::Result<StockLoss> {
+        StockLoss::matching(StockMovement::id.eq(loss.id))
+            .await?
+            .pop()
+            .or_abort(404)
+    }
+
+    async fn matching(condition: Condition) -> laravel::Result<Vec<StockLoss>> {
+        db::table("stock_movements")
+            .join("products", Product::id.eq(StockMovement::product_id))
+            .join("users", User::id.eq(StockMovement::user_id))
+            .filter(StockMovement::kind.eq(MovementKind::Terbuang))
             .filter(condition)
             .select([
                 "stock_movements.*",

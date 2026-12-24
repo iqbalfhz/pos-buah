@@ -163,6 +163,60 @@ pub async fn discard(user: &User, product_id: u64, quantity: u32, reason: &str) 
     .await
 }
 
+/// Puts fruit recorded as thrown away by mistake back into stock, so it no longer counts against
+/// profit. The average cost stays, as the discard left it alone. A discard can only be cancelled once.
+pub async fn cancel_discard(user: &User, loss: &StockMovement, reason: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        // Stock counts hold the settings too, so none can weigh this product while its fruit comes back.
+        Settings::hold().await?;
+        let mut loss = StockMovement::query().lock_for_update().find_or_fail(loss.id).await?;
+        if loss.cancelled_at.is_some() {
+            invalid!(reason => "Buah terbuang ini sudah dibatalkan.");
+        }
+        reject_counted_since(&loss).await?;
+
+        let mut product = lock(loss.product_id).await?;
+        let stock = product.stock - loss.quantity;
+
+        update!(product { stock }).await?;
+        create!(StockMovement {
+            product_id: product.id,
+            user_id: user.id,
+            kind: MovementKind::BatalTerbuang,
+            quantity: -loss.quantity,
+            cost: -loss.cost,
+            note: reason,
+        })
+        .await?;
+        update!(loss {
+            cancelled_at: laravel::now(),
+            cancelled_by: user.id,
+            cancel_reason: reason,
+        })
+        .await?;
+
+        Ok(())
+    })
+    .await
+}
+
+/// A stock count after the discard already set the stock to what was weighed, so putting the fruit
+/// back would count it twice.
+async fn reject_counted_since(loss: &StockMovement) -> laravel::Result<()> {
+    let counted_since = StockMovement::query()
+        .filter(StockMovement::product_id.eq(loss.product_id))
+        .filter(StockMovement::kind.eq(MovementKind::Opname))
+        .filter(StockMovement::id.gt(loss.id))
+        .exists()
+        .await?;
+
+    if counted_since {
+        invalid!(reason => "Stok produk ini sudah disamakan lewat stok opname sesudah buah terbuang ini dicatat, jadi tidak perlu dibatalkan lagi.");
+    }
+
+    Ok(())
+}
+
 /// Moves fruit into `count` new pakets. The pakets take the fruit's cost, so the fruit's average
 /// cost per kg stays the same.
 pub async fn pack(user: &User, paket_id: u64, count: u32, fruits: &[FruitPortion]) -> laravel::Result<()> {

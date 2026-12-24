@@ -61,6 +61,7 @@ pub fn routes(route: &mut Router) {
             resource!(stock_entries);
             resource!(stock_entries::cancellations::{store});
             resource!(stock_losses);
+            resource!(stock_losses::cancellations::{store});
             resource!(packings);
             resource!(stock_counts::{create, store});
             resource!(suppliers::{index, create, store, show, edit, update});

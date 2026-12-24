@@ -370,7 +370,15 @@ export type BestSeller = {
     sales: number;
 };
 
-export type MovementKind = 'masuk' | 'terjual' | 'terbuang' | 'batal' | 'packing' | 'opname' | 'batal_masuk';
+export type MovementKind =
+    | 'masuk'
+    | 'terjual'
+    | 'terbuang'
+    | 'batal'
+    | 'packing'
+    | 'opname'
+    | 'batal_masuk'
+    | 'batal_terbuang';
 
 /** Stock that came in, and who recorded it. */
 export type StockEntry = {
@@ -380,6 +388,22 @@ export type StockEntry = {
     supplier_name: string | null;
     /** Bought on credit (tempo). */
     on_credit: boolean;
+    cancelled_at: string | null;
+    created_at: string;
+    product_name: string;
+    sell_by: SellBy;
+    user_name: string;
+};
+
+/** Fruit thrown away, and who recorded it. */
+export type StockLoss = {
+    id: number;
+    /** Minus, as stored: the stock it took away. */
+    quantity: number;
+    /** Minus, as stored: the value it took away. */
+    cost: number;
+    /** Busuk, rusak, or susut. */
+    reason: string;
     cancelled_at: string | null;
     created_at: string;
     product_name: string;

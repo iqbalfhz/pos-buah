@@ -483,6 +483,34 @@ async fn daily_reports_list_cancelled_stock_entries(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn a_cancelled_discard_no_longer_counts_against_profit(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = jeruk().await?;
+    actions::stock::discard(&pemilik, jeruk.id, 500, "busuk").await?;
+    let mistake = StockMovement::query().first_or_fail().await?;
+    actions::stock::cancel_discard(&pemilik, &mistake, "Salah produk").await?;
+    actions::stock::discard(&pemilik, jeruk.id, 200, "rusak").await?;
+
+    // Only the 200 g that stands counts, at Rp15.000 per kg.
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.discarded", 3_000)
+        .equals("total.profit", -3_000)
+        .equals("product_earnings.0.discarded_quantity", 200)
+        .equals("product_earnings.0.discarded", 3_000)
+        .has_count("stock_notes", 3)
+        .equals("stock_notes.1.kind", "batal_terbuang")
+        .equals("stock_notes.1.quantity", 500)
+        .equals("stock_notes.1.cost", 7_500)
+        .equals("stock_notes.1.note", "Salah produk");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn reports_warn_about_negative_stock_and_uncounted_shifts(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     let kasir = User::factory().create().await?;

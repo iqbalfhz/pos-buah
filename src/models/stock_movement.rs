@@ -4,7 +4,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Shift, User};
+use crate::models::{Shift, User, store_days_since, store_now};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -18,6 +18,8 @@ pub enum MovementKind {
     Opname,
     /// Takes a cancelled stock entry back out. Its note says why.
     BatalMasuk,
+    /// Puts back fruit a cancelled discard took away. Its note says why.
+    BatalTerbuang,
 }
 
 /// Whether the supplier was paid when the stock came in, or the store pays later (tempo).
@@ -50,7 +52,7 @@ pub struct StockMovement {
     pub sale_id: Option<u64>,
     /// Only for `masuk`: the product's average cost just before. Empty for entries older than cancelling.
     pub previous_avg_cost: Option<u32>,
-    /// Only for `masuk`, once a `batal_masuk` took it back out.
+    /// Only for `masuk` and `terbuang`, once a `batal_masuk` or `batal_terbuang` undid it.
     pub cancelled_at: Option<Timestamp>,
     pub cancelled_by: Option<u64>,
     pub cancel_reason: Option<String>,
@@ -61,8 +63,17 @@ pub struct StockMovement {
 impl StockMovement {
     /// Stock that came in, or a `404` for any other change to the stock.
     pub async fn stock_entry(id: u64) -> laravel::Result<StockMovement> {
+        StockMovement::of_kind(MovementKind::Masuk, id).await
+    }
+
+    /// Fruit thrown away, or a `404` for any other change to the stock.
+    pub async fn stock_loss(id: u64) -> laravel::Result<StockMovement> {
+        StockMovement::of_kind(MovementKind::Terbuang, id).await
+    }
+
+    async fn of_kind(kind: MovementKind, id: u64) -> laravel::Result<StockMovement> {
         StockMovement::query()
-            .filter(StockMovement::kind.eq(MovementKind::Masuk))
+            .filter(StockMovement::kind.eq(kind))
             .find_or_fail(id)
             .await
     }
@@ -77,17 +88,45 @@ impl StockEntryPolicy {
         user.is_pemilik() || entry.user_id == user.id
     }
 
-    /// Karyawan cancel only what they recorded during the shift they have open. Pemilik fix the rest.
+    /// Pemilik fix any stock entry, whenever.
     pub async fn cancel(user: &User, entry: &StockMovement) -> laravel::Result<bool> {
         if user.is_pemilik() {
             return Ok(true);
         }
-        if entry.user_id != user.id {
+
+        recorded_during_open_shift(user, entry).await
+    }
+}
+
+pub struct StockLossPolicy;
+
+#[policy]
+impl StockLossPolicy {
+    /// Karyawan see the fruit they threw away.
+    pub fn view(user: &User, loss: &StockMovement) -> bool {
+        user.is_pemilik() || loss.user_id == user.id
+    }
+
+    /// Only today's, so a past day's report never changes.
+    pub async fn cancel(user: &User, loss: &StockMovement) -> laravel::Result<bool> {
+        if store_days_since(loss.created_at, store_now()?.date())? != 0 {
             return Ok(false);
         }
+        if user.is_pemilik() {
+            return Ok(true);
+        }
 
-        let open_shift = Shift::open_for(user).await?;
-
-        Ok(open_shift.is_some_and(|shift| entry.created_at >= shift.opened_at))
+        recorded_during_open_shift(user, loss).await
     }
+}
+
+/// Karyawan fix only what they recorded during the shift they have open.
+async fn recorded_during_open_shift(user: &User, movement: &StockMovement) -> laravel::Result<bool> {
+    if movement.user_id != user.id {
+        return Ok(false);
+    }
+
+    let open_shift = Shift::open_for(user).await?;
+
+    Ok(open_shift.is_some_and(|shift| movement.created_at >= shift.opened_at))
 }

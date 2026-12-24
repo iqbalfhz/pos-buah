@@ -120,6 +120,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 11. Modal di halaman Harga: modal rata-rata, harga beli terakhir, dan untung setiap harga eceran dan grosir saat pemilik mengetik, supaya harga tidak terpasang di bawah modal tanpa sadar. Aturannya di bagian 7. Selesai 23 Desember 2026.
 12. Utang ke pemasok: daftar pemasok, stok masuk yang belum dibayar (tempo), sisa dan umur utang per pemasok, serta pembayaran dari laci atau di luar laci. Aturannya di bagian 7. Selesai 23 Desember 2026.
 13. Batalkan stok masuk: daftar stok masuk hari ini di halaman Stok masuk, lalu pembatalan dengan alasan yang menarik lagi stok, utang tempo, dan modalnya. Aturannya di bagian 7. Selesai 23 Desember 2026.
+14. Batalkan buah terbuang: daftar buah terbuang hari ini di halaman Buah terbuang, lalu pembatalan dengan alasan yang mengembalikan stoknya dan mengeluarkannya dari laba. Aturannya di bagian 7. Selesai 24 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -263,22 +264,23 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | product_id | |
 | user_id | Yang mencatat |
 | sale_id | Diisi kalau terkait transaksi |
-| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk` |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali |
 | supplier_id | Pemasok. Hanya untuk `masuk` |
 | supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` |
 | on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak |
 | previous_avg_cost | Modal rata-rata produk tepat sebelum stok masuk ini, untuk dikembalikan saat dibatalkan. Hanya untuk `masuk`. Kosong untuk stok masuk yang dicatat sebelum 23 Desember 2026 |
-| cancelled_at | Kapan stok masuk ini dibatalkan. Hanya untuk `masuk` |
+| cancelled_at | Kapan stok masuk atau buah terbuang ini dibatalkan. Hanya untuk `masuk` dan `terbuang` |
 | cancelled_by | Yang membatalkan |
 | cancel_reason | Alasan pembatalan |
-| note | `terbuang`: busuk, rusak, atau susut. `batal` dan `batal_masuk`: alasan pembatalan |
+| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, dan `batal_terbuang`: alasan pembatalan |
 | created_at | |
 
 Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi.
 Stok opname dicatat sebagai satu baris `opname` per produk yang berubah: minus kalau buahnya kurang, plus kalau lebih.
 Stok masuk yang dibatalkan tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_masuk` menarik lagi jumlah dan harga belinya.
+Buah terbuang yang dibatalkan juga tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_terbuang` mengembalikan jumlah dan nilainya.
 
 ### settings
 
@@ -374,7 +376,7 @@ Pembayaran utang ke pemasok. Tidak dihapus, hanya dibatalkan satu kali.
 2. Transaksi, perubahan stok, dan catatan stok disimpan dalam satu transaksi database. Kalau satu gagal, semua batal.
 3. Transaksi tidak dihapus, hanya dibatalkan satu kali. Stok kembali saat dibatalkan, senilai modal saat dijual. Modal rata-rata tidak berubah.
 4. Perubahan harga tidak mengubah transaksi lama.
-5. Transaksi yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang + selisih stok opname (minus kalau kurang, plus kalau lebih) - biaya toko.
+5. Transaksi dan buah terbuang yang dibatalkan tidak dihitung di laporan. Laba = penjualan - pajak - modal buah terjual - buah terbuang + selisih stok opname (minus kalau kurang, plus kalau lebih) - biaya toko.
 6. Stok boleh minus. Penjualan tidak ditolak karena stok, tapi pemilik mendapat peringatan.
 7. Modal rata-rata diperbarui setiap stok masuk dan packing: (modal lama x stok lama + nilai masuk) / stok baru, dibulatkan ke rupiah terdekat. Kalau stok lama 0 atau minus, modal baru = harga yang masuk saja. Buah terbuang menurunkan stok tanpa mengubah modal rata-rata.
 8. Metode pembayaran hanya bisa diganti sebelum transaksi disimpan.
@@ -597,6 +599,14 @@ Diputuskan 23 Desember 2026, batalkan stok masuk:
 - Modal rata-rata kembali persis seperti sebelum stok masuk itu, selama belum ada perubahan stok lain pada produk itu sesudahnya. Kalau sudah ada (penjualan, buah terbuang, packing, stok opname, atau stok masuk lain), modal tetap, karena perubahan itu sudah dihitung dengan modal yang sekarang. Stok masuk yang dicatat sebelum fitur ini juga membuat modal tetap.
 - Stok masuk tempo yang dibatalkan tidak lagi menjadi utang. Kalau sisa utang ke pemasoknya kurang dari harga stok itu, berarti sebagian sudah dibayar, jadi pembatalan ditolak: batalkan dulu pembayarannya, lalu minta uangnya kembali dari pemasok. Sama seperti aturan bon.
 - Stok masuk yang dibatalkan tidak dipakai sebagai Beli terakhir di halaman Harga. Laba tidak berubah, karena stok masuk tidak mengubah laba.
+
+Diputuskan 24 Desember 2026, batalkan buah terbuang:
+- Halaman Buah terbuang menampilkan "Buah terbuang hari ini" (hari toko WIB), yang terbaru di atas. Pemilik melihat semua, karyawan hanya catatannya sendiri. Yang dibatalkan tetap tampil, ditandai "Dibatalkan". Setiap baris membuka rinciannya.
+- Hanya buah terbuang hari ini yang bisa dibatalkan, juga oleh pemilik, supaya laporan hari yang sudah lewat tidak pernah berubah. Salah catat dari hari lalu diperbaiki pemilik lewat stok opname.
+- Karyawan hanya membatalkan catatannya sendiri yang dicatat selama shift-nya yang masih buka. Alasan wajib diisi, pembatalan hanya sekali, dan tidak bisa diurungkan.
+- Pembatalan mengembalikan jumlah dan nilainya lewat satu baris "Batal terbuang", yang tampil di kartu stok dan catatan stok Laporan bersama alasannya. Buah terbuang yang dibatalkan tidak lagi mengurangi laba dan tidak dihitung di Laporan per produk. Modal rata-rata tidak berubah, sama seperti saat buahnya dicatat terbuang.
+- Kalau sesudah buah terbuang itu ada stok opname untuk produk yang sama, pembatalan ditolak. Stok opname sudah menyamakan stok dengan hasil timbang, dan selisihnya sudah ikut dihitung di laba, jadi mengembalikan buahnya akan menghitungnya dua kali.
+- Batalkan stok masuk tetap boleh walaupun sesudahnya ada stok opname, supaya utang tempo yang salah tetap bisa dihapus. Stok yang jadi kurang disamakan lagi oleh pemilik lewat stok opname.
 
 ## 8. Risiko
 
