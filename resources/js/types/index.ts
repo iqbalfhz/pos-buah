@@ -78,6 +78,17 @@ export type Product = {
 
 export type ProductOption = Pick<Product, 'id' | 'name' | 'sell_by'>;
 
+/** Prices pemilik gave a product, next to the ones it had before. */
+export type PriceChange = Pick<Product, 'price' | 'wholesale_price' | 'wholesale_min_gram' | 'avg_cost'> & {
+    id: number;
+    /** Empty when the product was just added with this price. */
+    previous_price: number | null;
+    previous_wholesale_price: number | null;
+    previous_wholesale_min_gram: number | null;
+    created_at: string;
+    by: string;
+};
+
 /** A product, and how long its stock lasts at the pace of the last 7 full store days. */
 export type ProductStock = Product & {
     /** Grams or paket sold, and used for packing, during those days. */

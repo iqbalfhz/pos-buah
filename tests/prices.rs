@@ -1,8 +1,9 @@
 use app::actions;
-use app::models::{Product, STORE_TIMEZONE, StockMovement, StockPayment, Supplier, User};
+use app::models::{PriceChange, Product, STORE_TIMEZONE, StockMovement, StockPayment, Supplier, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
+use serde_json::Value;
 
 #[laravel::test]
 async fn karyawan_cannot_change_prices(app: Application) -> laravel::Result<()> {
@@ -109,6 +110,7 @@ async fn a_paket_with_wholesale_saves_nothing(app: Application) -> laravel::Resu
         .assert_invalid(&["products.1.wholesale_price"]);
 
     assert_eq!(Product::find_or_fail(jeruk.id).await?.price, 30_000);
+    assert_eq!(PriceChange::query().count().await?, 0);
 
     Ok(())
 }
@@ -190,6 +192,135 @@ async fn a_price_below_cost_still_saves(app: Application) -> laravel::Result<()>
     assert_eq!(Product::find_or_fail(jeruk.id).await?.price, 12_000);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn a_new_product_keeps_the_price_it_was_added_with(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+
+    add_jeruk(&app, &pemilik).await;
+
+    let jeruk = Product::query().first_or_fail().await?;
+    let change = PriceChange::query().first_or_fail().await?;
+    assert_eq!((change.product_id, change.user_id), (jeruk.id, pemilik.id));
+    assert_eq!(
+        (
+            change.previous_price,
+            change.price,
+            change.wholesale_price,
+            change.avg_cost
+        ),
+        (None, 30_000, None, 0)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn saving_prices_keeps_each_change_with_the_cost_at_the_time(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = create!(Product::factory() {
+        price: 30_000,
+        wholesale_price: 27_000,
+        wholesale_min_gram: 5_000,
+        avg_cost: 20_000_u32,
+    })
+    .await?;
+    let semangka = create!(Product::factory() {
+        price: 25_000,
+        wholesale_price: 22_000,
+        wholesale_min_gram: 5_000,
+    })
+    .await?;
+    let mangga = create!(Product::factory() {
+        price: 25_000,
+        wholesale_price: 22_000,
+        wholesale_min_gram: 5_000,
+    })
+    .await?;
+    let apel = create!(Product::factory() { price: 40_000 }).await?;
+
+    app.put("/prices")
+        .acting_as(&pemilik)
+        .json(json!({ "products": [
+            { "id": jeruk.id, "price": 32_000, "wholesale_price": 28_000, "wholesale_min_gram": 5_000 },
+            { "id": semangka.id, "price": 25_000, "wholesale_price": 21_000, "wholesale_min_gram": 5_000 },
+            { "id": mangga.id, "price": 25_000, "wholesale_price": 22_000, "wholesale_min_gram": 3_000 },
+            { "id": apel.id, "price": 40_000 },
+        ]}))
+        .await
+        .assert_redirect_to("/prices/edit");
+
+    // Apel kept its price, so only the other three changed.
+    let changes = PriceChange::query().order_by(PriceChange::id).get().await?;
+    let products: Vec<u64> = changes.iter().map(|change| change.product_id).collect();
+    assert_eq!(products, [jeruk.id, semangka.id, mangga.id]);
+    let jeruk_change = &changes[0];
+    assert_eq!(
+        (jeruk_change.previous_price, jeruk_change.price),
+        (Some(30_000), 32_000)
+    );
+    assert_eq!(
+        (jeruk_change.previous_wholesale_price, jeruk_change.wholesale_price),
+        (Some(27_000), Some(28_000))
+    );
+    assert_eq!(jeruk_change.avg_cost, 20_000);
+    assert!(changes.iter().all(|change| change.user_id == pemilik.id));
+    let mangga_change = &changes[2];
+    assert_eq!(
+        (
+            mangga_change.previous_wholesale_min_gram,
+            mangga_change.wholesale_min_gram
+        ),
+        (Some(5_000), Some(3_000))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_see_a_products_price_history_newest_first(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().on_shift().create().await?;
+    app.travel_to(store_time(21, 9, 0));
+    add_jeruk(&app, &pemilik).await;
+    let jeruk = Product::query().first_or_fail().await?;
+    let apel = Product::factory().create().await?;
+    app.travel_to(store_time(22, 9, 0));
+    app.put("/prices")
+        .acting_as(&pemilik)
+        .json(json!({ "products": [
+            { "id": jeruk.id, "price": 32_000 },
+            { "id": apel.id, "price": 1_000 },
+        ]}))
+        .await
+        .assert_redirect();
+
+    app.get(format!("/products/{}/prices", jeruk.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Products/Prices/Index")
+        .equals("product.id", jeruk.id)
+        .has_count("changes", 2)
+        .equals("changes.0.previous_price", 30_000)
+        .equals("changes.0.price", 32_000)
+        .equals("changes.0.by", pemilik.name.as_str())
+        .equals("changes.1.previous_price", Value::Null);
+    app.get(format!("/products/{}/prices", jeruk.id))
+        .acting_as(&kasir)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+async fn add_jeruk(app: &Application, pemilik: &User) {
+    app.post("/products")
+        .acting_as(pemilik)
+        .form([("name", "Jeruk Medan"), ("sell_by", "berat"), ("price", "30000")])
+        .await
+        .assert_redirect_to("/products");
 }
 
 fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {

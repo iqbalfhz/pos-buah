@@ -4,6 +4,7 @@ import {
     describePackedFruit,
     describeProfit,
     describeRunningOut,
+    describeWholesale,
     formatDaysLeft,
     formatQuantity,
     formatRupiah,
@@ -112,5 +113,16 @@ describe('describeProfit', () => {
         expect(describeProfit(19_500, 0, 'kg')).toBeNull();
         expect(describeProfit(Number.NaN, 15_000, 'kg')).toBeNull();
         expect(describeProfit(0, 15_000, 'kg')).toBeNull();
+    });
+});
+
+describe('describeWholesale', () => {
+    test('gives the price per kg and the weight it starts at', () => {
+        expect(describeWholesale(28_000, 5_000)).toBe('Rp28.000/kg mulai 5 kg');
+        expect(describeWholesale(28_000, 2_500)).toBe('Rp28.000/kg mulai 2,5 kg');
+    });
+
+    test('says when fruit is not sold wholesale', () => {
+        expect(describeWholesale(null, null)).toBe('Tidak ada');
     });
 });

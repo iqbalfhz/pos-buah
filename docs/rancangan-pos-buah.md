@@ -125,6 +125,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 16. Laba setelah gaji: Rincian laba di Laporan menampilkan gaji yang dibayar di periode itu dan laba setelah gaji. Aturannya di bagian 7. Selesai 24 Desember 2026.
 17. Cari struk di Riwayat: pemilik mencari transaksi dari sebagian nomor struk atau nama pelanggan bon, di semua tanggal, misalnya untuk membatalkan atau mencetak ulang struk lama. Aturannya di bagian 7. Selesai 24 Desember 2026.
 18. Batalkan gaji: rincian setiap gaji di halaman Gaji, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan shift-nya menjadi belum dibayar dan mengeluarkan gajinya dari Laporan. Aturannya di bagian 7. Selesai 24 Desember 2026.
+19. Riwayat harga: setiap perubahan harga eceran dan grosir dicatat bersama modal saat itu, lalu tampil per produk, dibuka dari halaman Harga dan kartu stok. Aturannya di bagian 7. Selesai 24 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -375,6 +376,20 @@ Pembayaran utang ke pemasok. Tidak dihapus, hanya dibatalkan satu kali.
 | amount | Jumlah, 1 sampai sisa utang (dan sampai isi laci kalau dari laci) |
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau pembayaran sah |
 | created_at | Waktu dibayar |
+
+### price_changes
+
+Riwayat harga. Satu baris untuk harga awal produk baru dan untuk setiap simpan harga yang mengubah harga produk itu. Tidak pernah diubah atau dihapus.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| product_id | Produk yang harganya berubah |
+| user_id | Pemilik yang mengubah |
+| previous_price, previous_wholesale_price, previous_wholesale_min_gram | Harga eceran, harga grosir, dan berat minimal grosir sebelumnya. Semua kosong untuk harga awal |
+| price, wholesale_price, wholesale_min_gram | Harga sesudahnya |
+| avg_cost | Modal rata-rata produk saat harganya diubah |
+| created_at | Waktu diubah |
 
 ## 6. Aturan
 
@@ -646,6 +661,13 @@ Diputuskan 24 Desember 2026, batalkan gaji:
 - Pembatalan mengembalikan semua shift gaji itu menjadi belum dibayar, jadi tampil lagi di "Belum dibayar" dan bisa digaji ulang dengan upah yang berlaku sekarang. Pemilik juga bisa lagi mengubah keputusan cek shift dan lembur untuk shift itu.
 - Gaji yang dibatalkan tidak dihitung di "Gaji dibayar" dan "Laba setelah gaji" di Laporan.
 - Kas keluar "Diambil pemilik" untuk gaji itu tidak ikut batal, karena tidak terhubung dengan gajinya. Halaman pembatalan mengingatkan pemilik untuk membatalkannya sendiri kalau uangnya kembali ke laci.
+
+Diputuskan 24 Desember 2026, riwayat harga:
+- Yang dicatat: harga awal saat produk ditambahkan, dan setiap simpan di halaman Harga yang mengubah harga eceran, harga grosir, atau berat minimal grosir suatu produk. Halaman Harga menyimpan semua produk sekaligus, tapi produk yang harganya tetap tidak dicatat.
+- Setiap baris menyimpan harga sebelum dan sesudah, siapa yang mengubah, dan modal rata-rata produk saat itu, supaya pemilik bisa melihat apakah harga naik karena modalnya naik.
+- Produk yang ada sebelum 24 Desember 2026 mulai tercatat dari perubahan harga berikutnya.
+- Riwayat tampil di halaman per produk, terbaru di atas. Halaman Harga punya tautan "Riwayat harga" di setiap produk yang membuka tab baru, supaya harga yang sudah diketik tapi belum disimpan tidak hilang. Kartu stok juga punya tautan ke riwayat harga.
+- Hanya pemilik yang melihatnya, sama seperti halaman Harga. Riwayat harga tidak bisa diubah atau dihapus.
 
 ## 8. Risiko
 

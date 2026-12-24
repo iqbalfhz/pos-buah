@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import DataTable from '@/components/DataTable';
 import PageHeader from '@/components/PageHeader';
 import PeriodPicker from '@/components/PeriodPicker';
+import TextLink from '@/components/TextLink';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatStock, withSign } from '@/lib/products';
 import { describeLine, formatDays, MOVEMENT_LABELS } from '@/lib/reports';
@@ -25,7 +26,12 @@ export default function ProductsStockMovementsIndex({ product, period, date, day
         <AppLayout title={`Kartu stok ${product.name}`}>
             <PageHeader
                 title={product.name}
-                description={`Kartu stok, ${formatDays(days.first, days.last)}`}
+                description={
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        Kartu stok, {formatDays(days.first, days.last)}
+                        <TextLink href={`/products/${product.id}/prices`}>Riwayat harga</TextLink>
+                    </span>
+                }
                 back={{ href: '/products', label: 'Produk' }}
                 actions={<PeriodPicker path={`/products/${product.id}/stock-movements`} period={period} date={date} />}
             />

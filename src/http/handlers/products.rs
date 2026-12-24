@@ -1,10 +1,12 @@
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Product, ProductPolicy, SellBy, User, store_now};
+use crate::models::{PriceChange, Product, ProductPolicy, SellBy, User, store_now};
 use crate::reports::ProductStock;
 
+pub mod prices;
 pub mod stock_movements;
 
 #[laravel::query]
@@ -63,8 +65,15 @@ pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Products/Create", props! {}))
 }
 
-pub async fn store(Valid(input): Valid<NewProduct>) -> laravel::Result<Redirect> {
-    create!(Product { ..input }).await?;
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewProduct>,
+) -> laravel::Result<Redirect> {
+    db::transaction(async |_| {
+        let product = create!(Product { ..input }).await?;
+        PriceChange::record(&user, &product, None).await
+    })
+    .await?;
 
     Ok(redirect!(index).with("status", "Produk ditambahkan."))
 }

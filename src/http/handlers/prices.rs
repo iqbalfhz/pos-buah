@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::models::{Product, ProductPolicy, SellBy, Settings, User};
+use crate::models::{PriceChange, Product, ProductPolicy, SellBy, Settings, User};
 use crate::reports::PricedProduct;
 
 #[laravel::input]
@@ -41,17 +41,20 @@ pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Prices/Edit", props! { products }))
 }
 
-pub async fn update(Valid(input): Valid<NewPrices>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewPrices>,
+) -> laravel::Result<Redirect> {
     db::transaction(async |_| {
         Settings::hold().await?;
-        save(&input.products).await
+        save(&user, &input.products).await
     })
     .await?;
 
     Ok(redirect!(edit).with("status", "Harga disimpan."))
 }
 
-async fn save(prices: &[NewPrice]) -> laravel::Result<()> {
+async fn save(user: &User, prices: &[NewPrice]) -> laravel::Result<()> {
     for (index, new_price) in prices.iter().enumerate() {
         let mut product = Product::find_or_fail(new_price.id).await?;
 
@@ -59,12 +62,14 @@ async fn save(prices: &[NewPrice]) -> laravel::Result<()> {
             invalid!(format!("products.{index}.wholesale_price") => "Paket tidak punya harga grosir.");
         }
 
+        let previous = product.clone();
         update!(product {
             price: new_price.price,
             wholesale_price: new_price.wholesale_price,
             wholesale_min_gram: new_price.wholesale_min_gram,
         })
         .await?;
+        PriceChange::record(user, &product, Some(&previous)).await?;
     }
 
     Ok(())

@@ -43,6 +43,15 @@ export function formatKg(gram: number): string {
     return `${numberFormat.format(gram / GRAMS_PER_KG)} kg`;
 }
 
+/** Like "Rp28.000/kg mulai 5 kg". */
+export function describeWholesale(price: number | null, minGram: number | null): string {
+    if (price === null || minGram === null) {
+        return 'Tidak ada';
+    }
+
+    return `${formatRupiah(price)}/kg mulai ${formatKg(minGram)}`;
+}
+
 export function formatQuantity(sellBy: SellBy, quantity: number): string {
     const sign = quantity < 0 ? MINUS_SIGN : '';
     const magnitude = Math.abs(quantity);

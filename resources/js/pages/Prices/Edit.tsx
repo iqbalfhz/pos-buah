@@ -153,6 +153,15 @@ function CostNotes({ product }: { product: PricedProduct }) {
                     Beli terakhir {formatRupiah(purchase.unit_cost)}/{unit}, {formatStoreDay(purchase.bought_at)}
                 </span>
             )}
+            {/* A new tab, so prices typed but not saved yet stay. */}
+            <a
+                href={`/products/${product.id}/prices`}
+                target="_blank"
+                rel="noopener"
+                className="mt-1 block font-medium text-pine hover:underline"
+            >
+                Riwayat harga
+            </a>
         </span>
     );
 }

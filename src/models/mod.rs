@@ -2,6 +2,7 @@ mod cash_out;
 mod customer;
 mod debt_payment;
 mod payroll;
+mod price_change;
 mod product;
 mod sale;
 mod settings;
@@ -17,6 +18,7 @@ pub use customer::{
 };
 pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
+pub use price_change::PriceChange;
 pub use product::{CashierProduct, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
 pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
