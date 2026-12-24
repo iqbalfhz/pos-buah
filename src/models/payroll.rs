@@ -3,9 +3,10 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::User;
+use crate::models::{User, store_days_since, store_now};
 
-/// Wages paid to a karyawan. The numbers stay as they were paid, whatever changes later.
+/// Wages paid to a karyawan. The numbers stay as they were paid, whatever changes later. Cancelling
+/// one puts its shifts back unpaid.
 #[model]
 pub struct Payroll {
     pub id: u64,
@@ -22,6 +23,21 @@ pub struct Payroll {
     pub note: Option<String>,
     pub total: u32,
     pub created_at: Timestamp,
+    pub cancelled_at: Option<Timestamp>,
+    pub cancelled_by: Option<u64>,
+    pub cancel_reason: Option<String>,
+}
+
+impl Payroll {
+    /// A payment for the same karyawan made after this one and still standing.
+    async fn has_later_payment(&self) -> laravel::Result<bool> {
+        Payroll::query()
+            .filter(Payroll::user_id.eq(self.user_id))
+            .filter(Payroll::id.gt(self.id))
+            .filter(Payroll::cancelled_at.is_null())
+            .exists()
+            .await
+    }
 }
 
 pub struct PayrollPolicy;
@@ -35,5 +51,15 @@ impl PayrollPolicy {
     /// Pemilik keep the profit, so only karyawan are paid wages.
     pub fn create(user: &User, account: &User) -> bool {
         user.is_pemilik() && !account.is_pemilik()
+    }
+
+    /// Only today's, so a past day's report never changes, and only the karyawan's latest, so a shift
+    /// opened again on a paid day still counts once when it's paid again.
+    pub async fn cancel(user: &User, payroll: &Payroll) -> laravel::Result<bool> {
+        if !user.is_pemilik() || store_days_since(payroll.created_at, store_now()?.date())? != 0 {
+            return Ok(false);
+        }
+
+        Ok(!payroll.has_later_payment().await?)
     }
 }

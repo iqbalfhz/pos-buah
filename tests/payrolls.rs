@@ -502,6 +502,126 @@ async fn wages_are_set_and_seen_by_pemilik_only(app: Application) -> laravel::Re
     Ok(())
 }
 
+#[laravel::test]
+async fn cancelling_a_payment_puts_its_shifts_back_unpaid(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let shift = work(&app, &rina, ShiftKind::Shift1, (21, 8, 0), (21, 14, 50)).await?;
+    let payroll = pay_one_shift(&app, &pemilik, &rina, "2026-12-21").await?;
+
+    cancel(&app, &pemilik, &payroll, "Salah pilih tanggal")
+        .await
+        .assert_redirect_to(format!("/payrolls/{}", payroll.id));
+
+    let payroll = Payroll::find_or_fail(payroll.id).await?;
+    assert!(payroll.cancelled_at.is_some());
+    assert_eq!(
+        (payroll.cancelled_by, payroll.cancel_reason.as_deref()),
+        (Some(pemilik.id), Some("Salah pilih tanggal"))
+    );
+    assert_eq!(Shift::find_or_fail(shift.id).await?.payroll_id, None);
+    show(&app, &pemilik, &payroll)
+        .await
+        .assert_inertia()
+        .component("Payrolls/Show")
+        .equals("payroll.karyawan", rina.name.as_str())
+        .equals("payroll.total", SHIFT_WAGE)
+        .equals(
+            "cancelling",
+            json!({ "by": pemilik.name, "reason": "Salah pilih tanggal" }),
+        )
+        .equals("can_cancel", false);
+    app.get("/payrolls")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("unpaid.0.wages", SHIFT_WAGE)
+        .has_count("payments", 1)
+        .equals("payments.0.cancelled_at", payroll.cancelled_at);
+
+    // ...so they can be paid again.
+    let repaid = pay_one_shift(&app, &pemilik, &rina, "2026-12-21").await?;
+    assert_ne!(repaid.id, payroll.id);
+    assert_eq!(Shift::find_or_fail(shift.id).await?.payroll_id, Some(repaid.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_latest_payment_of_today_can_be_cancelled(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    let budi = karyawan().await?;
+    let paid_yesterday = work(&app, &rina, ShiftKind::Shift1, (20, 8, 0), (20, 14, 50)).await?;
+    let yesterday = pay_one_shift(&app, &pemilik, &rina, "2026-12-20").await?;
+    work(&app, &rina, ShiftKind::Shift1, (21, 8, 0), (21, 14, 50)).await?;
+    let earlier = pay_one_shift(&app, &pemilik, &rina, "2026-12-21").await?;
+    work(&app, &rina, ShiftKind::Shift2, (21, 15, 0), (21, 22, 0)).await?;
+    let latest = pay_one_shift(&app, &pemilik, &rina, "2026-12-21").await?;
+    // Another karyawan's payment holds nobody back.
+    let budi_shift = work(&app, &budi, ShiftKind::Shift2, (21, 15, 0), (21, 22, 0)).await?;
+    let budi_payroll = pay_one_shift(&app, &pemilik, &budi, "2026-12-21").await?;
+
+    cancel(&app, &pemilik, &earlier, "Salah").await.assert_forbidden();
+    show(&app, &pemilik, &earlier)
+        .await
+        .assert_inertia()
+        .equals("can_cancel", false);
+    show(&app, &pemilik, &latest)
+        .await
+        .assert_inertia()
+        .equals("can_cancel", true);
+
+    cancel(&app, &pemilik, &latest, "Salah").await.assert_redirect();
+    cancel(&app, &pemilik, &earlier, "Salah").await.assert_redirect();
+
+    // Yesterday's is rina's latest now, but its day is over.
+    cancel(&app, &pemilik, &yesterday, "Salah").await.assert_forbidden();
+    show(&app, &pemilik, &yesterday)
+        .await
+        .assert_inertia()
+        .equals("can_cancel", false);
+    assert!(Payroll::find_or_fail(yesterday.id).await?.cancelled_at.is_none());
+    // Other payments keep their shifts.
+    assert_eq!(
+        Shift::find_or_fail(paid_yesterday.id).await?.payroll_id,
+        Some(yesterday.id)
+    );
+    assert_eq!(
+        Shift::find_or_fail(budi_shift.id).await?.payroll_id,
+        Some(budi_payroll.id)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_cancel_a_payment_once_with_a_reason(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = karyawan().await?;
+    work(&app, &rina, ShiftKind::Shift1, (21, 8, 0), (21, 14, 50)).await?;
+    let payroll = pay_one_shift(&app, &pemilik, &rina, "2026-12-21").await?;
+    let kasir = User::factory().on_shift().create().await?;
+
+    show(&app, &kasir, &payroll).await.assert_forbidden();
+    cancel(&app, &kasir, &payroll, "Salah").await.assert_forbidden();
+    cancel(&app, &pemilik, &payroll, "")
+        .await
+        .assert_invalid_messages(&[("reason", "Tulis alasan pembatalan.")]);
+    assert!(Payroll::find_or_fail(payroll.id).await?.cancelled_at.is_none());
+
+    cancel(&app, &pemilik, &payroll, "Salah").await.assert_redirect();
+    cancel(&app, &pemilik, &payroll, "Salah lagi")
+        .await
+        .assert_invalid_messages(&[("reason", "Gaji ini sudah dibatalkan.")]);
+    assert_eq!(
+        Payroll::find_or_fail(payroll.id).await?.cancel_reason.as_deref(),
+        Some("Salah")
+    );
+
+    Ok(())
+}
+
 async fn karyawan() -> laravel::Result<User> {
     create!(User::factory() {
         shift_wage: SHIFT_WAGE,
@@ -570,6 +690,35 @@ async fn approve_overtime(app: &Application, user: &User, shift: &Shift, is_appr
 
 async fn pay(app: &Application, user: &User, karyawan: &User, payment: Value) -> TestResponse {
     app.post(payrolls_url(karyawan, "")).acting_as(user).json(payment).await
+}
+
+/// Pays the one unpaid shift up to `last_day`, as a store date like "2026-12-21".
+async fn pay_one_shift(app: &Application, pemilik: &User, karyawan: &User, last_day: &str) -> laravel::Result<Payroll> {
+    pay(
+        app,
+        pemilik,
+        karyawan,
+        json!({ "last_day": last_day, "total": SHIFT_WAGE }),
+    )
+    .await
+    .assert_redirect_to("/payrolls");
+
+    latest_payroll().await
+}
+
+async fn show(app: &Application, user: &User, payroll: &Payroll) -> TestResponse {
+    app.get(format!("/payrolls/{}", payroll.id)).acting_as(user).await
+}
+
+async fn cancel(app: &Application, user: &User, payroll: &Payroll, reason: &str) -> TestResponse {
+    app.post(format!("/payrolls/{}/cancellations", payroll.id))
+        .acting_as(user)
+        .json(json!({ "reason": reason }))
+        .await
+}
+
+async fn latest_payroll() -> laravel::Result<Payroll> {
+    Payroll::query().latest(Payroll::id).first_or_fail().await
 }
 
 fn payrolls_url(karyawan: &User, rest: &str) -> String {

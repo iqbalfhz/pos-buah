@@ -108,6 +108,31 @@ pub async fn pay(karyawan: &User, last_day: Date, adjustment: Adjustment, seen_t
     .await
 }
 
+/// Takes the payment back, so its shifts can be paid again.
+pub async fn cancel(user: &User, payroll: &Payroll, reason: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut payroll = Payroll::query().lock_for_update().find_or_fail(payroll.id).await?;
+        if payroll.cancelled_at.is_some() {
+            invalid!(reason => "Gaji ini sudah dibatalkan.");
+        }
+
+        let paid = Shift::query().filter(Shift::payroll_id.eq(payroll.id));
+        update!(paid {
+            payroll_id: None::<u64>
+        })
+        .await?;
+        update!(payroll {
+            cancelled_at: laravel::now(),
+            cancelled_by: user.id,
+            cancel_reason: reason,
+        })
+        .await?;
+
+        Ok(())
+    })
+    .await
+}
+
 fn total_after(adjustment: &Adjustment, wages: i64) -> laravel::Result<u32> {
     let total = wages + i64::from(adjustment.bonus) - i64::from(adjustment.deduction);
     if total < 0 {

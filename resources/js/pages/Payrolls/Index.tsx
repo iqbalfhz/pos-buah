@@ -1,6 +1,10 @@
+import { Link } from '@inertiajs/react';
+
+import Badge from '@/components/Badge';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
+import PayrollLines from '@/components/PayrollLines';
 import Section from '@/components/Section';
 import ButtonLink from '@/components/ButtonLink';
 import TextLink from '@/components/TextLink';
@@ -11,6 +15,8 @@ import { formatRupiah } from '@/lib/products';
 import { formatDays } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
 import type { Payroll, UnpaidKaryawan } from '@/types';
+
+const WIDE_ONLY = 'hidden sm:table-cell';
 
 interface Props {
     unpaid: UnpaidKaryawan[];
@@ -43,9 +49,9 @@ export default function PayrollsIndex({ unpaid, payments }: Props) {
                             <tr>
                                 <th>Karyawan</th>
                                 <th className="text-right">Jumlah</th>
-                                <th>Shift tanggal</th>
-                                <th>Rincian</th>
-                                <th>Dibayar</th>
+                                <th className={WIDE_ONLY}>Shift tanggal</th>
+                                <th className={WIDE_ONLY}>Rincian</th>
+                                <th className={WIDE_ONLY}>Dibayar</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -109,19 +115,28 @@ function UnpaidCardAction({ karyawan }: { karyawan: UnpaidKaryawan }) {
 }
 
 function PaymentRow({ payment }: { payment: Payroll }) {
+    const isCancelled = payment.cancelled_at !== null;
+    const days = formatDays(payment.first_day, payment.last_day);
+
     return (
-        <tr className="align-top">
-            <td className="font-medium">{payment.karyawan}</td>
-            <td className="text-right font-medium">{formatRupiah(payment.total)}</td>
-            <td>{formatDays(payment.first_day, payment.last_day)}</td>
-            <td className="min-w-56 whitespace-normal">
-                {describeShiftPay(payment)}
-                {payment.overtime_minutes > 0 && <span className="block">{describeOvertimePay(payment)}</span>}
-                {payment.bonus > 0 && <span className="block">Bonus {formatRupiah(payment.bonus)}</span>}
-                {payment.deduction > 0 && <span className="block">Potongan {formatRupiah(payment.deduction)}</span>}
-                {payment.note && <span className="block text-ink/60">{payment.note}</span>}
+        <tr className={`align-top ${isCancelled ? 'text-ink/45' : ''}`}>
+            <td className="whitespace-normal sm:whitespace-nowrap">
+                <span className="flex flex-wrap items-center gap-2">
+                    <Link href={`/payrolls/${payment.id}`} className="font-medium text-pine hover:underline">
+                        {payment.karyawan}
+                    </Link>
+                    {isCancelled && <Badge tone="danger">Dibatalkan</Badge>}
+                </span>
+                <span className="block text-ink/60 sm:hidden">Shift {days}</span>
             </td>
-            <td>{formatStoreTime(payment.created_at)}</td>
+            <td className={`text-right font-medium ${isCancelled ? 'line-through' : ''}`}>
+                {formatRupiah(payment.total)}
+            </td>
+            <td className={WIDE_ONLY}>{days}</td>
+            <td className={`min-w-56 whitespace-normal ${WIDE_ONLY}`}>
+                <PayrollLines payroll={payment} />
+            </td>
+            <td className={WIDE_ONLY}>{formatStoreTime(payment.created_at)}</td>
         </tr>
     );
 }

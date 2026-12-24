@@ -3,8 +3,8 @@ use app::actions::payrolls::Adjustment;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
-    CashOutKind, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockMovement,
-    StockPayment, Supplier, User,
+    CashOutKind, MovementKind, PaymentMethod, Payroll, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind,
+    StockMovement, StockPayment, Supplier, User,
 };
 use app::reports::{Period, StoreDays};
 use laravel::model::{create, update};
@@ -561,6 +561,28 @@ async fn wages_come_off_the_profit_on_the_day_they_were_paid(app: Application) -
         .assert_inertia()
         .equals("wages.paid", 0)
         .equals("wages.profit_after", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cancelled_wages_leave_the_profit_alone(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 8, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = create!(User::factory() { shift_wage: 80_000_u32 }).await?;
+    let mut shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    app.travel_to(store_time(21, 14, 50));
+    actions::shifts::close(&mut shift, Some(0)).await?;
+    pay_wages(&rina, 21, 80_000).await?;
+    let payroll = Payroll::query().first_or_fail().await?;
+
+    actions::payrolls::cancel(&pemilik, &payroll, "Salah orang").await?;
+
+    app.get("/reports?period=hari&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("wages.paid", 0);
 
     Ok(())
 }

@@ -124,6 +124,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 15. Batalkan packing: daftar packing hari ini di halaman Packing, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan buahnya dan menarik paketnya. Aturannya di bagian 7. Selesai 24 Desember 2026.
 16. Laba setelah gaji: Rincian laba di Laporan menampilkan gaji yang dibayar di periode itu dan laba setelah gaji. Aturannya di bagian 7. Selesai 24 Desember 2026.
 17. Cari struk di Riwayat: pemilik mencari transaksi dari sebagian nomor struk atau nama pelanggan bon, di semua tanggal, misalnya untuk membatalkan atau mencetak ulang struk lama. Aturannya di bagian 7. Selesai 24 Desember 2026.
+18. Batalkan gaji: rincian setiap gaji di halaman Gaji, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan shift-nya menjadi belum dibayar dan mengeluarkan gajinya dari Laporan. Aturannya di bagian 7. Selesai 24 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -200,13 +201,14 @@ Satu baris untuk setiap gaji yang dibayar. Angkanya disalin saat dibayar dan tid
 | note | Alasan bonus atau potongan. Wajib kalau salah satunya diisi |
 | total | Uang yang dibayar |
 | created_at | Kapan dibayar |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau gaji sah |
 
 Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 - Gaji = jumlah shift x upah per shift + lembur yang disetujui + bonus - potongan. Lembur dihitung per menit dari upah per jam, dan pecahan rupiah dibuang.
 - Shift 1 dan Shift 2 di hari yang sama dibayar dua shift. Shift yang sama, kalau ditutup lalu dibuka lagi di hari itu, tetap dibayar satu.
 - Yang dibayar adalah semua shift selesai yang belum dibayar sampai tanggal yang dipilih. Shift offline ikut dibayar setelah dicek pemilik, di gaji berikutnya kalau terlambat terkirim.
 - Upah yang diganti berlaku untuk semua shift yang belum dibayar.
-- Gaji yang sudah dibayar tidak bisa diubah. Kekeliruan diperbaiki lewat bonus atau potongan di gaji berikutnya.
+- Gaji yang sudah dibayar tidak bisa diubah. Kekeliruan diperbaiki lewat bonus atau potongan di gaji berikutnya, atau dengan membatalkan gaji di hari itu juga (lihat keputusan 24 Desember 2026 di bagian 7).
 - Hanya pemilik yang bisa melihat upah dan gaji. Pemilik sendiri tidak digaji.
 - Laba di Laporan belum dikurangi gaji. Di bawahnya tampil gaji yang dibayar dan laba setelah gaji, lihat keputusan 24 Desember 2026 di bagian 7.
 
@@ -635,6 +637,15 @@ Diputuskan 24 Desember 2026, cari struk di Riwayat:
 - Pencarian melihat semua tanggal, bukan hanya tanggal yang dipilih. Hasilnya yang terbaru di atas, paling banyak 50 struk. Kalau hasilnya sampai 50, halaman menuliskan bahwa hanya 50 struk terbaru yang tampil, supaya pemilik mengetik lebih lengkap.
 - Memilih tanggal lagi menghapus pencarian. Kotak cari yang dikosongkan kembali ke daftar per tanggal.
 - Daftar Riwayat menampilkan nama pelanggan di bawah "Bon", untuk pemilik dan karyawan.
+
+Diputuskan 24 Desember 2026, batalkan gaji:
+- Setiap baris di "Sudah dibayar" pada halaman Gaji membuka rincian gajinya. Gaji yang dibatalkan tetap tampil, ditandai "Dibatalkan".
+- Hanya pemilik yang membatalkan. Alasan wajib diisi, pembatalan hanya sekali, dan tidak bisa diurungkan.
+- Hanya gaji yang dibayar hari ini (hari toko WIB), supaya laporan hari yang sudah lewat tidak pernah berubah. Salah bayar dari hari lalu diperbaiki lewat bonus atau potongan di gaji berikutnya, karena uangnya memang sudah diberikan.
+- Hanya gaji terakhir karyawan itu yang masih sah. Untuk membatalkan gaji yang lebih awal, batalkan dulu yang sesudahnya. Ini menjaga aturan shift yang ditutup lalu dibuka lagi di hari yang sama tetap dihitung satu kali saat digaji ulang. Gaji karyawan lain tidak menghalangi.
+- Pembatalan mengembalikan semua shift gaji itu menjadi belum dibayar, jadi tampil lagi di "Belum dibayar" dan bisa digaji ulang dengan upah yang berlaku sekarang. Pemilik juga bisa lagi mengubah keputusan cek shift dan lembur untuk shift itu.
+- Gaji yang dibatalkan tidak dihitung di "Gaji dibayar" dan "Laba setelah gaji" di Laporan.
+- Kas keluar "Diambil pemilik" untuk gaji itu tidak ikut batal, karena tidak terhubung dengan gajinya. Halaman pembatalan mengingatkan pemilik untuk membatalkannya sendiri kalau uangnya kembali ke laci.
 
 ## 8. Risiko
 

@@ -1,3 +1,5 @@
+pub mod cancellations;
+
 use std::collections::HashMap;
 
 use laravel::inertia::{self, Page, props};
@@ -5,6 +7,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::payrolls::UnpaidWork;
+use crate::http::handlers::Cancelling;
 use crate::models::{Payroll, PayrollPolicy, Role, User, store_now};
 
 #[derive(Serialize)]
@@ -41,6 +44,22 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
             unpaid => unpaid(&karyawan).await?,
             payments => payments(&karyawan).await?,
         },
+    ))
+}
+
+pub async fn show(user: Authenticated<User>, payroll: Payroll) -> laravel::Result<Page> {
+    user.authorize(PayrollPolicy::view_any, ()).await?;
+
+    let cancelling = Cancelling::of(payroll.cancelled_by, payroll.cancel_reason.as_deref()).await?;
+    let can_cancel = payroll.cancelled_at.is_none() && user.can(PayrollPolicy::cancel, &payroll).await?;
+    let payment = Payment {
+        karyawan: User::find_or_fail(payroll.user_id).await?.name,
+        payroll,
+    };
+
+    Ok(inertia::render(
+        "Payrolls/Show",
+        props! { payroll => payment, cancelling, can_cancel },
     ))
 }
 

@@ -509,6 +509,8 @@ export type Payroll = {
     note: string | null;
     total: number;
     created_at: string;
+    /** Its shifts are unpaid again. */
+    cancelled_at: string | null;
 };
 
 /** What a karyawan has earned since the last payment. */

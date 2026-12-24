@@ -661,8 +661,8 @@ pub async fn discounts(days: StoreDays) -> laravel::Result<i64> {
     Ok(total.unwrap_or(0))
 }
 
-/// Wages karyawan were paid during some days, counted on the day they were paid, and the profit
-/// left after them. Profit itself leaves wages out.
+/// Wages karyawan were paid during some days and not cancelled, counted on the day they were paid, and
+/// the profit left after them. Profit itself leaves wages out.
 #[derive(Serialize)]
 pub struct Wages {
     paid: i64,
@@ -673,6 +673,7 @@ impl Wages {
     pub async fn during(days: StoreDays, total: &Earnings) -> laravel::Result<Wages> {
         let paid: Option<i64> = Payroll::query()
             .filter(days.include(Payroll::created_at)?)
+            .filter(Payroll::cancelled_at.is_null())
             .sum(Payroll::total)
             .await?;
         let paid = paid.unwrap_or(0);

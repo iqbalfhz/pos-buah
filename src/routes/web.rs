@@ -55,7 +55,8 @@ pub fn routes(route: &mut Router) {
             resource!(prices).single();
             resource!(users::{index, create, store, edit, update});
             resource!(users::payrolls::{create, store});
-            resource!(payrolls::{index});
+            resource!(payrolls::{index, show});
+            resource!(payrolls::cancellations::{store});
             resource!(settings).single();
             resource!(profile::{edit, update}).single();
             resource!(stock_entries);
