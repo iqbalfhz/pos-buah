@@ -268,7 +268,7 @@ function ProductRow({ product, hasStockCount }: { product: ProductEarnings; hasS
 
 function Days({ earnings }: { earnings: Record<string, Earnings> }) {
     const days = Object.entries(earnings);
-    // Shown only for a range that had them, to keep the table narrow on a phone.
+    // Shown only for a range that had them, so the table stays narrow.
     const hasStockCount = days.some(([, amounts]) => amounts.stock_difference !== 0);
     const hasStoreCosts = days.some(([, amounts]) => amounts.store_costs > 0);
 
@@ -281,7 +281,7 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                     <thead>
                         <tr>
                             <th>Tanggal</th>
-                            <th className="text-right">Transaksi</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Transaksi</th>
                             <th className="text-right">Penjualan</th>
                             <th className={`${WIDE_ONLY} text-right`}>Terbuang</th>
                             {hasStockCount && <th className={`${WIDE_ONLY} text-right`}>Selisih stok</th>}
@@ -299,8 +299,11 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                                     >
                                         {formatDay(day)}
                                     </Link>
+                                    <span className="block text-ink/60 sm:hidden">
+                                        {amounts.transactions} transaksi
+                                    </span>
                                 </td>
-                                <td className="text-right">{amounts.transactions}</td>
+                                <td className={`${WIDE_ONLY} text-right`}>{amounts.transactions}</td>
                                 <td className="text-right">{formatRupiah(amounts.sales)}</td>
                                 <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(amounts.discarded)}</td>
                                 {hasStockCount && (
@@ -333,29 +336,44 @@ function StockNotes({ notes }: { notes: StockNote[] }) {
                     <thead>
                         <tr>
                             <th>Catatan</th>
-                            <th>Produk</th>
-                            <th className="text-right">Jumlah</th>
+                            <th className={WIDE_ONLY}>Produk</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Jumlah</th>
                             <th className="text-right">Nilai</th>
-                            <th>Keterangan</th>
-                            <th>Dicatat</th>
+                            <th className={WIDE_ONLY}>Keterangan</th>
+                            <th className={WIDE_ONLY}>Dicatat</th>
                         </tr>
                     </thead>
                     <tbody>
                         {notes.map((note) => (
-                            <tr key={note.id}>
-                                <td className="font-medium">{MOVEMENT_LABELS[note.kind]}</td>
-                                <td>{note.product_name}</td>
-                                <td className="text-right">{formatQuantity(note.sell_by, note.quantity)}</td>
-                                <td className="text-right">{formatRupiah(note.cost)}</td>
-                                <td>{note.supplier_name ?? note.note ?? '—'}</td>
-                                <td>
-                                    {note.user_name}, {formatStoreTime(note.created_at)}
-                                </td>
-                            </tr>
+                            <StockNoteRow key={note.id} note={note} />
                         ))}
                     </tbody>
                 </DataTable>
             )}
         </Section>
+    );
+}
+
+/** On a phone, what the hidden columns hold sits under the kind of note. */
+function StockNoteRow({ note }: { note: StockNote }) {
+    const quantity = formatQuantity(note.sell_by, note.quantity);
+    const detail = note.supplier_name ?? note.note;
+    const recorded = `${note.user_name}, ${formatStoreTime(note.created_at)}`;
+
+    return (
+        <tr className="align-top">
+            <td className={NAME_CELL}>
+                <span className="font-medium">{MOVEMENT_LABELS[note.kind]}</span>
+                <span className="block text-ink/60 sm:hidden">
+                    {note.product_name}, {quantity}
+                </span>
+                <span className="block text-ink/60 sm:hidden">{detail ? `${detail} · ${recorded}` : recorded}</span>
+            </td>
+            <td className={WIDE_ONLY}>{note.product_name}</td>
+            <td className={`${WIDE_ONLY} text-right`}>{quantity}</td>
+            <td className="text-right">{formatRupiah(note.cost)}</td>
+            <td className={`${WIDE_ONLY} whitespace-normal`}>{detail ?? '—'}</td>
+            <td className={WIDE_ONLY}>{recorded}</td>
+        </tr>
     );
 }

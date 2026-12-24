@@ -5,6 +5,8 @@ export const GRAMS_PER_KG = 1000;
 export const MAX_RUPIAH = 2 ** 32 - 1;
 
 const numberFormat = new Intl.NumberFormat('id-ID');
+// A true minus sign, as wide as a plus, rather than the hyphen that number formatting writes.
+const MINUS_SIGN = '−';
 
 export const SELL_BY_LABELS: Record<SellBy, string> = {
     berat: 'Ditimbang',
@@ -32,7 +34,7 @@ export function quantityUnit(product: ProductOption | undefined): string {
 }
 
 export function formatRupiah(amount: number): string {
-    const sign = amount < 0 ? '−' : '';
+    const sign = amount < 0 ? MINUS_SIGN : '';
 
     return `${sign}Rp${numberFormat.format(Math.abs(amount))}`;
 }
@@ -42,7 +44,10 @@ export function formatKg(gram: number): string {
 }
 
 export function formatQuantity(sellBy: SellBy, quantity: number): string {
-    return sellBy === 'berat' ? formatKg(quantity) : `${numberFormat.format(quantity)} paket`;
+    const sign = quantity < 0 ? MINUS_SIGN : '';
+    const magnitude = Math.abs(quantity);
+
+    return sign + (sellBy === 'berat' ? formatKg(magnitude) : `${numberFormat.format(magnitude)} paket`);
 }
 
 /** Rupiah value of a stock change at the average cost, keeping its sign, like the server's `Product::cost_of`. */
@@ -55,7 +60,7 @@ export function stockValue(product: Pick<Product, 'sell_by' | 'avg_cost'>, quant
 
 /** Puts a plus or minus in front of an amount already written without its sign. */
 export function withSign(amount: number, text: string): string {
-    return `${amount < 0 ? '−' : '+'}${text}`;
+    return `${amount < 0 ? MINUS_SIGN : '+'}${text}`;
 }
 
 /** Stock below zero reads "minus 1,2 kg", since a sign alone is easy to miss. */

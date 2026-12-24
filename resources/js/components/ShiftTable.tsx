@@ -8,6 +8,9 @@ import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { ShiftSummary } from '@/types';
 
+// On a phone, these columns sit under the shift so the table fits without scrolling.
+const WIDE_ONLY = 'hidden sm:table-cell';
+
 export default function ShiftTable({ shifts }: { shifts: ShiftSummary[] }) {
     if (shifts.length === 0) {
         return <EmptyState>Tidak ada shift.</EmptyState>;
@@ -18,11 +21,11 @@ export default function ShiftTable({ shifts }: { shifts: ShiftSummary[] }) {
             <thead>
                 <tr>
                     <th>Shift</th>
-                    <th>Kasir</th>
-                    <th>Laci</th>
-                    <th>Lembur</th>
-                    <th>Dibuka</th>
-                    <th>Ditutup</th>
+                    <th className={WIDE_ONLY}>Kasir</th>
+                    <th className={WIDE_ONLY}>Laci</th>
+                    <th className={WIDE_ONLY}>Lembur</th>
+                    <th className={WIDE_ONLY}>Dibuka</th>
+                    <th className={WIDE_ONLY}>Ditutup</th>
                     <th />
                 </tr>
             </thead>
@@ -37,9 +40,9 @@ export default function ShiftTable({ shifts }: { shifts: ShiftSummary[] }) {
 
 function ShiftRow({ shift }: { shift: ShiftSummary }) {
     return (
-        <tr>
-            <td>
-                <span className="flex items-center gap-2 font-medium">
+        <tr className="align-top">
+            <td className="whitespace-normal sm:whitespace-nowrap">
+                <span className="flex flex-wrap items-center gap-2 font-medium">
                     {SHIFT_LABELS[shift.kind]}
                     {shift.is_offline && (
                         <Badge title="Jamnya dari PC kasir, karena internet sedang putus">offline</Badge>
@@ -47,16 +50,27 @@ function ShiftRow({ shift }: { shift: ShiftSummary }) {
                     {shift.needs_review && <Badge tone="danger">Perlu dicek</Badge>}
                     {shift.pay_refused && !shift.needs_review && <Badge>Tidak dibayar</Badge>}
                 </span>
+                <span className="mt-1 block text-ink/60 sm:hidden">
+                    {shift.cashier}, dibuka {formatStoreTime(shift.opened_at)}
+                </span>
+                <span className="mt-1 flex items-center gap-2 sm:hidden">
+                    Laci <Drawer shift={shift} />
+                </span>
+                {shift.overtime_minutes ? (
+                    <span className="mt-1 flex items-start gap-2 sm:hidden">
+                        Lembur <Overtime shift={shift} />
+                    </span>
+                ) : null}
             </td>
-            <td>{shift.cashier}</td>
-            <td>
+            <td className={WIDE_ONLY}>{shift.cashier}</td>
+            <td className={WIDE_ONLY}>
                 <Drawer shift={shift} />
             </td>
-            <td>
+            <td className={WIDE_ONLY}>
                 <Overtime shift={shift} />
             </td>
-            <td>{formatStoreTime(shift.opened_at)}</td>
-            <td>{shift.closed_at === null ? '—' : formatStoreTime(shift.closed_at)}</td>
+            <td className={WIDE_ONLY}>{formatStoreTime(shift.opened_at)}</td>
+            <td className={WIDE_ONLY}>{shift.closed_at === null ? '—' : formatStoreTime(shift.closed_at)}</td>
             <td className="text-right">
                 <Link href={`/shifts/${shift.id}`} className="font-medium text-pine hover:underline">
                     Rincian

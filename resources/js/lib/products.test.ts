@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { describeProfit, describeRunningOut, formatDaysLeft, formatStock, stockValue } from '@/lib/products';
+import {
+    describeProfit,
+    describeRunningOut,
+    formatDaysLeft,
+    formatQuantity,
+    formatRupiah,
+    formatStock,
+    stockValue,
+} from '@/lib/products';
 
 // The same numbers as tests/stock.rs, so the stock count page shows what the server records.
 describe('stockValue', () => {
@@ -17,6 +25,15 @@ describe('stockValue', () => {
 
     test('values paket by the paket', () => {
         expect(stockValue({ sell_by: 'paket', avg_cost: 100_000 }, -2)).toBe(-200_000);
+    });
+});
+
+describe('formatQuantity', () => {
+    test('writes minus with the same sign as rupiah', () => {
+        expect(formatQuantity('berat', 1_250)).toBe('1,25 kg');
+        expect(formatQuantity('berat', -500)).toBe('−0,5 kg');
+        expect(formatQuantity('paket', -2)).toBe('−2 paket');
+        expect(formatRupiah(-2_000)).toBe('−Rp2.000');
     });
 });
 
