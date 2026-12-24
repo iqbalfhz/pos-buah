@@ -80,7 +80,7 @@ function CashOutForm({ drawer }: { drawer: Drawer }) {
                         options={KIND_OPTIONS}
                         value={kind}
                         onChange={setKind}
-                        hint="Biaya toko seperti plastik, es batu, atau parkir mengurangi laba. Uang yang diambil pemilik tidak."
+                        hint="Biaya toko seperti plastik, es batu, atau parkir mengurangi laba. Uang yang diambil pemilik tidak. Gaji yang dibayar dari laci dicatat sebagai Diambil pemilik, karena gajinya sudah dihitung di halaman Gaji."
                         error={errors.kind}
                     />
                     <Field

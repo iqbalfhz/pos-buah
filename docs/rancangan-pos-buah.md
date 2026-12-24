@@ -122,6 +122,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 13. Batalkan stok masuk: daftar stok masuk hari ini di halaman Stok masuk, lalu pembatalan dengan alasan yang menarik lagi stok, utang tempo, dan modalnya. Aturannya di bagian 7. Selesai 23 Desember 2026.
 14. Batalkan buah terbuang: daftar buah terbuang hari ini di halaman Buah terbuang, lalu pembatalan dengan alasan yang mengembalikan stoknya dan mengeluarkannya dari laba. Aturannya di bagian 7. Selesai 24 Desember 2026.
 15. Batalkan packing: daftar packing hari ini di halaman Packing, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan buahnya dan menarik paketnya. Aturannya di bagian 7. Selesai 24 Desember 2026.
+16. Laba setelah gaji: Rincian laba di Laporan menampilkan gaji yang dibayar di periode itu dan laba setelah gaji. Aturannya di bagian 7. Selesai 24 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -206,7 +207,7 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 - Upah yang diganti berlaku untuk semua shift yang belum dibayar.
 - Gaji yang sudah dibayar tidak bisa diubah. Kekeliruan diperbaiki lewat bonus atau potongan di gaji berikutnya.
 - Hanya pemilik yang bisa melihat upah dan gaji. Pemilik sendiri tidak digaji.
-- Laba di Laporan belum dikurangi gaji.
+- Laba di Laporan belum dikurangi gaji. Di bawahnya tampil gaji yang dibayar dan laba setelah gaji, lihat keputusan 24 Desember 2026 di bagian 7.
 
 ### sales
 
@@ -619,6 +620,13 @@ Diputuskan 24 Desember 2026, batalkan packing:
 - Kalau sesudah packing itu ada stok opname untuk paketnya atau salah satu buahnya, pembatalan ditolak, karena stok opname sudah menyamakan stok dengan hasil timbang.
 - Buah dari packing yang dibatalkan tidak dihitung sebagai pemakaian di perkiraan stok habis.
 - Packing yang dicatat sebelum 24 Desember 2026 tidak mencatat buah mana yang dipakai, jadi tidak bisa dibatalkan.
+
+Diputuskan 24 Desember 2026, laba setelah gaji:
+- Gaji dihitung di hari toko (WIB) saat dibayar, di laporan hari, minggu, dan bulan, sesuai uang yang benar-benar keluar. Laporan hari gajian memang terlihat turun.
+- Laba setelah gaji = laba - gaji yang dibayar di periode itu.
+- Baris "Gaji dibayar" dan "Laba setelah gaji" tampil di Rincian laba di bawah Laba, hanya kalau ada gaji yang dibayar di periode itu, bersama tautan ke halaman Gaji. Angka Laba di atas, tabel per hari, Laporan per produk, dan Beranda tetap tanpa gaji.
+- Hanya pemilik yang melihatnya, sama seperti upah dan gaji. Laporan karyawan tidak berubah.
+- Gaji yang dibayar dari uang laci dicatat sebagai kas keluar "Diambil pemilik", bukan "Biaya toko", supaya hitungan laci pas dan gaji tidak mengurangi laba dua kali. Halaman Kas keluar menuliskan petunjuk ini.
 
 ## 8. Risiko
 

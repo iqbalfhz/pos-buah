@@ -8,8 +8,8 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    CashOut, CashOutKind, DebtPayment, MovementKind, PaymentMethod, Product, Role, STORE_TIMEZONE, Sale, SaleItem,
-    SellBy, Settings, Shift, StockMovement, User,
+    CashOut, CashOutKind, DebtPayment, MovementKind, PaymentMethod, Payroll, Product, Role, STORE_TIMEZONE, Sale,
+    SaleItem, SellBy, Settings, Shift, StockMovement, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -659,6 +659,29 @@ pub async fn discounts(days: StoreDays) -> laravel::Result<i64> {
         .await?;
 
     Ok(total.unwrap_or(0))
+}
+
+/// Wages karyawan were paid during some days, counted on the day they were paid, and the profit
+/// left after them. Profit itself leaves wages out.
+#[derive(Serialize)]
+pub struct Wages {
+    paid: i64,
+    profit_after: i64,
+}
+
+impl Wages {
+    pub async fn during(days: StoreDays, total: &Earnings) -> laravel::Result<Wages> {
+        let paid: Option<i64> = Payroll::query()
+            .filter(days.include(Payroll::created_at)?)
+            .sum(Payroll::total)
+            .await?;
+        let paid = paid.unwrap_or(0);
+
+        Ok(Wages {
+            paid,
+            profit_after: total.profit - paid,
+        })
+    }
 }
 
 fn store_date(time: Timestamp) -> laravel::Result<Date> {

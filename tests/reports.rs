@@ -1,4 +1,5 @@
 use app::actions;
+use app::actions::payrolls::Adjustment;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
@@ -518,6 +519,53 @@ async fn a_cancelled_discard_no_longer_counts_against_profit(app: Application) -
 }
 
 #[laravel::test]
+async fn wages_come_off_the_profit_on_the_day_they_were_paid(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 8, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = create!(User::factory() { shift_wage: 80_000_u32 }).await?;
+    let budi = create!(User::factory() { shift_wage: 70_000_u32 }).await?;
+    let mut rina_shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    let mut budi_shift = actions::shifts::open(&budi, ShiftKind::Shift1, 0).await?;
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let jeruk = jeruk().await?;
+    sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+    app.travel_to(store_time(21, 14, 50));
+    actions::shifts::close(&mut rina_shift, Some(0)).await?;
+    actions::shifts::close(&mut budi_shift, Some(0)).await?;
+
+    // Still the 21st in the store, with a minute left.
+    app.travel_to(store_time(21, 23, 59));
+    pay_wages(&rina, 21, 80_000).await?;
+    // Already the 22nd in the store, while still the 21st in UTC.
+    app.travel_to(store_time(22, 0, 10));
+    pay_wages(&budi, 21, 70_000).await?;
+
+    // The profit stays as it was, with what's left after the wages below it.
+    app.get("/reports?period=hari&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.profit", 4_500)
+        .equals("wages.paid", 80_000)
+        .equals("wages.profit_after", 4_500 - 80_000);
+    app.get("/reports?period=minggu&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.profit", 4_500)
+        .equals("wages.paid", 80_000 + 70_000)
+        .equals("wages.profit_after", 4_500 - 80_000 - 70_000);
+    app.get("/reports?period=hari&date=2026-12-20")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("wages.paid", 0)
+        .equals("wages.profit_after", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_cancelled_packing_stays_in_the_stock_notes(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(21, 10, 0));
     let pemilik = User::factory().pemilik().create().await?;
@@ -635,6 +683,18 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
         .missing("stock_notes")
         .missing("product_earnings")
         .missing("negative_stock");
+
+    Ok(())
+}
+
+/// Pays `karyawan` for their shifts up to `last_day` of December 2026, as much as pemilik saw.
+async fn pay_wages(karyawan: &User, last_day: i8, total: u32) -> laravel::Result<()> {
+    let adjustment = Adjustment {
+        bonus: 0,
+        deduction: 0,
+        note: None,
+    };
+    actions::payrolls::pay(karyawan, civil::date(2026, 12, last_day), adjustment, total).await?;
 
     Ok(())
 }

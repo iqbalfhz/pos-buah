@@ -29,6 +29,7 @@ import type {
     Sale,
     ShiftSummary,
     StockNote,
+    Wages,
 } from '@/types';
 
 const WIDE_ONLY = 'hidden sm:table-cell';
@@ -40,6 +41,7 @@ interface Props {
     date: string;
     days: { first: string; last: string };
     total: Earnings;
+    wages: Wages;
     payments: Payments;
     /** Already taken off the sales. */
     discounts: number;
@@ -63,8 +65,19 @@ interface Props {
 }
 
 export default function ReportsStore(props: Props) {
-    const { period, date, days, total, payments, discounts, earnings, stock_notes, product_earnings, cash_outs } =
-        props;
+    const {
+        period,
+        date,
+        days,
+        total,
+        wages,
+        payments,
+        discounts,
+        earnings,
+        stock_notes,
+        product_earnings,
+        cash_outs,
+    } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
     const range = formatDays(days.first, days.last);
 
@@ -101,6 +114,7 @@ export default function ReportsStore(props: Props) {
                     <div className="mt-4">
                         <EarningsLedger total={total} />
                     </div>
+                    {wages.paid > 0 && <WagesLedger wages={wages} />}
                     {discounts > 0 && (
                         <p className="mt-4 text-sm text-ink/60">
                             Diskon yang diberikan {formatRupiah(discounts)}, sudah dikurangi dari penjualan.
@@ -154,6 +168,29 @@ function EarningsLedger({ total }: { total: Earnings }) {
                 </dd>
             </div>
         </dl>
+    );
+}
+
+/** Below the profit, which leaves wages out, so a payday doesn't hide how the store did. */
+function WagesLedger({ wages }: { wages: Wages }) {
+    return (
+        <div className="mt-5 border-t border-ink/10 pt-4">
+            <dl className="text-sm tabular-nums">
+                <LedgerRow label="Gaji dibayar">{formatRupiah(-wages.paid)}</LedgerRow>
+                <div className="flex items-baseline justify-between gap-4 py-1.5">
+                    <dt className="font-medium">Laba setelah gaji</dt>
+                    <dd className={`font-serif text-xl ${wages.profit_after < 0 ? 'text-brick' : 'text-pine'}`}>
+                        {formatRupiah(wages.profit_after)}
+                    </dd>
+                </div>
+            </dl>
+            <p className="mt-2 text-sm text-ink/60">
+                Gaji dihitung di hari dibayar.{' '}
+                <TextLink href="/payrolls" icon>
+                    Lihat gaji
+                </TextLink>
+            </p>
+        </div>
     );
 }
 

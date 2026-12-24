@@ -344,6 +344,12 @@ export type DayEarnings = Earnings & {
     date: string;
 };
 
+/** Wages paid during the report's days, counted on the day they were paid. Profit leaves them out. */
+export type Wages = {
+    paid: number;
+    profit_after: number;
+};
+
 /** What one product added to profit during a report's days. Quantities are grams or paket. */
 export type ProductEarnings = {
     product_id: number;

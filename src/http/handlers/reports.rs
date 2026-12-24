@@ -5,7 +5,7 @@ use laravel::time::civil::Date;
 use crate::models::{Customer, User, store_now};
 use crate::reports::{
     CashOutEntry, Earnings, PaymentTotals, Period, PeriodFilters, ProductEarnings, ProductStock, ShiftSummary,
-    StockNote, StoreDays, ValidSale, discounts, earnings_by_day, negative_stock, sales_to_review,
+    StockNote, StoreDays, ValidSale, Wages, discounts, earnings_by_day, negative_stock, sales_to_review,
 };
 
 /// Pemilik see the whole store for any day, week, or month. Karyawan see their own sales today.
@@ -26,6 +26,7 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
     let days = StoreDays::around(date, period)?;
     let sales = ValidSale::during(days, None).await?;
     let earnings = earnings_by_day(days, &sales).await?;
+    let total = Earnings::total(&earnings);
     let stock_notes = match period {
         Period::Hari => StockNote::during(days).await?,
         Period::Minggu | Period::Bulan => Vec::new(),
@@ -37,7 +38,8 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
             period,
             date,
             days,
-            total => Earnings::total(&earnings),
+            wages => Wages::during(days, &total).await?,
+            total,
             payments => PaymentTotals::during(days, None, &sales).await?,
             discounts => discounts(days).await?,
             earnings,
