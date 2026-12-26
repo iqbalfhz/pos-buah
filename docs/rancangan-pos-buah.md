@@ -128,6 +128,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 19. Riwayat harga: setiap perubahan harga eceran dan grosir dicatat bersama modal saat itu, lalu tampil per produk, dibuka dari halaman Harga dan kartu stok. Aturannya di bagian 7. Selesai 24 Desember 2026.
 20. Daftar belanja: buah yang stoknya tidak cukup untuk 1 sampai 7 hari ke depan, dengan saran jumlah kg dari pemakaian 7 hari terakhir, dikelompokkan per pemasok untuk dikirim lewat WhatsApp atau dicetak. Aturannya di bagian 7. Selesai 26 Desember 2026.
 21. Penjualan per jam: bagian Per jam di Laporan pemilik, berisi transaksi dan penjualan setiap jam toko, supaya jam ramai kelihatan untuk mengatur shift dan stok segar. Aturannya di bagian 7. Selesai 26 Desember 2026.
+22. Label harga: label harga eceran dan grosir yang dicetak di kertas struk dari halaman Harga, dengan produk yang harganya berubah hari ini sudah terpilih. Aturannya di bagian 7. Selesai 26 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -685,6 +686,13 @@ Diputuskan 26 Desember 2026, penjualan per jam:
 - Minggu dan bulan menampilkan rata-rata per hari buka: jumlah jam itu dibagi banyaknya hari yang ada penjualan, supaya sebanding dengan satu hari biasa.
 - Jam yang tampil mulai dari jam pertama sampai jam terakhir yang ada penjualan di periode itu. Jam sepi di antaranya tampil 0.
 - Grafik batang menunjukkan jumlah transaksi, dan jam paling ramai diberi angka. Penjualan tampil saat batang disentuh dan di tampilan tabel, sama seperti grafik di Beranda.
+
+Diputuskan 26 Desember 2026, label harga:
+- Hanya pemilik, di halaman Label harga yang dibuka dari tombol "Cetak label" di halaman Harga, tidak dari menu. Selama ada harga yang diketik tapi belum disimpan, tombolnya diganti tulisan "Simpan dulu untuk mencetak label", supaya ketikan itu tidak hilang.
+- Label selalu memakai harga yang sudah disimpan. Semua produk aktif tampil urut nama, dengan kotak centang dan pilih semua. Pilihan tidak disimpan ke server.
+- Produk yang punya catatan di Riwayat harga pada hari ini (WIB) sudah tercentang dan diberi tanda "Berubah hari ini", termasuk produk yang baru ditambahkan hari ini.
+- Satu label berisi nama, harga eceran besar per kg atau per paket, harga grosir dan berat minimalnya kalau ada, dan tanggal cetak kecil supaya label lama mudah dikenali.
+- Dicetak selebar kertas struk di Pengaturan, satu label di bawah label lain, dengan garis putus-putus untuk dipotong.
 
 ## 8. Risiko
 

@@ -119,6 +119,11 @@ export type PricedProduct = Product & {
     last_purchase: { unit_cost: number; bought_at: string } | null;
 };
 
+/** A product's saved prices, and whether they changed today so its label needs printing again. */
+export type PriceLabel = Product & {
+    changed_today: boolean;
+};
+
 /** A regular pemilik let pay later (bon). */
 export type Customer = {
     id: number;

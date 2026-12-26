@@ -7,6 +7,7 @@ pub mod offline_sales;
 pub mod offline_shifts;
 pub mod packings;
 pub mod payrolls;
+pub mod price_labels;
 pub mod prices;
 pub mod products;
 pub mod profile;

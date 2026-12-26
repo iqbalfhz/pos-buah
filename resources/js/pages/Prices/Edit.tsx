@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Plus, Printer } from 'lucide-react';
 import { useState } from 'react';
 
 import ButtonLink from '@/components/ButtonLink';
@@ -38,8 +38,8 @@ export default function PricesEdit({ products }: Props) {
                     Belum ada produk aktif.
                 </EmptyState>
             ) : (
-                <Form action="/prices" method="put">
-                    {({ errors, processing }) => (
+                <Form action="/prices" method="put" setDefaultsOnSuccess>
+                    {({ errors, processing, isDirty }) => (
                         <>
                             {Object.keys(errors).length > 0 && (
                                 <Notice tone="danger" className="mb-6">
@@ -66,6 +66,14 @@ export default function PricesEdit({ products }: Props) {
                             {/* Stays in reach while scrolling a long list of products. */}
                             <div className="sticky bottom-0 mt-6 flex items-center gap-4 border-t border-ink/10 bg-paper py-4">
                                 <SubmitButton processing={processing}>Simpan semua harga</SubmitButton>
+                                {/* Labels print the saved prices, so ones typed but not saved would be lost. */}
+                                {isDirty ? (
+                                    <p className="text-sm text-ink/60">Simpan dulu untuk mencetak label.</p>
+                                ) : (
+                                    <ButtonLink href="/price-labels" variant="secondary" icon={Printer}>
+                                        Cetak label
+                                    </ButtonLink>
+                                )}
                                 <p className="hidden text-sm text-ink/60 sm:block">{products.length} produk aktif</p>
                             </div>
                         </>
