@@ -8,8 +8,8 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    CashOut, CashOutKind, DebtPayment, MovementKind, PaymentMethod, Payroll, Product, Role, STORE_TIMEZONE, Sale,
-    SaleItem, SellBy, Settings, Shift, StockMovement, User,
+    CashOut, CashOutKind, DebtPayment, GRAMS_PER_KG, MovementKind, PaymentMethod, Payroll, Product, Role,
+    STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, StockMovement, Supplier, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -555,6 +555,111 @@ fn is_running_out(days_left: Option<i64>, reminder_days: Option<u32>) -> bool {
         (Some(days), Some(limit)) => days < i64::from(limit),
         _ => false,
     }
+}
+
+/// Fruit to buy from one supplier, for the stock to last the days pemilik shop for.
+#[derive(Serialize)]
+pub struct ShoppingGroup {
+    /// `None` for fruit whose latest stock in came from no supplier still active.
+    supplier: Option<Supplier>,
+    items: Vec<ShoppingItem>,
+}
+
+#[derive(Serialize)]
+pub struct ShoppingItem {
+    #[serde(flatten)]
+    product: Product,
+    used_last_week: i64,
+    /// What the stock lacks to last those days at the pace of the last full store days.
+    kilograms: i64,
+}
+
+impl ShoppingGroup {
+    /// Suppliers by name, then fruit without one. Pakets are left out: they are packed in the store,
+    /// and their fruit already counts in the fruit's own pace.
+    pub async fn lasting(days: u32, today: Date) -> laravel::Result<Vec<ShoppingGroup>> {
+        let fruit = Product::query()
+            .filter(Product::is_active.eq(true))
+            .filter(Product::sell_by.eq(SellBy::Berat))
+            .order_by(Product::name)
+            .get()
+            .await?;
+        let suppliers = last_active_suppliers().await?;
+        let mut groups: Vec<ShoppingGroup> = Vec::new();
+
+        for stock in ProductStock::of(fruit, today).await? {
+            let Some(kilograms) = kilograms_to_buy(&stock.product, stock.used_last_week, days) else {
+                continue;
+            };
+            let supplier = suppliers.get(&stock.product.id);
+            let item = ShoppingItem {
+                kilograms,
+                used_last_week: stock.used_last_week,
+                product: stock.product,
+            };
+            ShoppingGroup::add(&mut groups, supplier, item);
+        }
+        groups.sort_by(|group, other| group.order().cmp(&other.order()));
+
+        Ok(groups)
+    }
+
+    fn add(groups: &mut Vec<ShoppingGroup>, supplier: Option<&Supplier>, item: ShoppingItem) {
+        let supplier_id = supplier.map(|supplier| supplier.id);
+        match groups.iter_mut().find(|group| group.supplier_id() == supplier_id) {
+            Some(group) => group.items.push(item),
+            None => groups.push(ShoppingGroup {
+                supplier: supplier.cloned(),
+                items: vec![item],
+            }),
+        }
+    }
+
+    fn supplier_id(&self) -> Option<u64> {
+        self.supplier.as_ref().map(|supplier| supplier.id)
+    }
+
+    /// Without a supplier sorts last.
+    fn order(&self) -> (bool, Option<&str>) {
+        (
+            self.supplier.is_none(),
+            self.supplier.as_ref().map(|supplier| supplier.name.as_str()),
+        )
+    }
+}
+
+/// The supplier of each product's latest stock in, while that supplier is still active.
+async fn last_active_suppliers() -> laravel::Result<HashMap<u64, Supplier>> {
+    let last_stock_in = last_stock_in().await?;
+    let suppliers: HashMap<u64, Supplier> = Supplier::query()
+        .filter(Supplier::is_active.eq(true))
+        .filter(Supplier::id.is_in(last_stock_in.values().filter_map(|entry| entry.supplier_id)))
+        .get()
+        .await?
+        .into_iter()
+        .map(|supplier| (supplier.id, supplier))
+        .collect();
+
+    Ok(last_stock_in
+        .into_iter()
+        .filter_map(|(product_id, entry)| Some((product_id, suppliers.get(&entry.supplier_id?)?.clone())))
+        .collect())
+}
+
+/// Rounded up to whole kilograms, the way fruit is bought. Stock below zero counts as none left.
+fn kilograms_to_buy(product: &Product, used_last_week: i64, days: u32) -> Option<i64> {
+    let needed = divide_rounding_up(used_last_week * i64::from(days), USAGE_DAYS);
+    let missing = needed - product.stock.max(0);
+    if missing <= 0 {
+        return None;
+    }
+
+    Some(divide_rounding_up(missing, GRAMS_PER_KG))
+}
+
+/// For an `amount` of zero or more.
+fn divide_rounding_up(amount: i64, by: i64) -> i64 {
+    (amount + by - 1) / by
 }
 
 /// One store day's earnings, also for a day that sold nothing.

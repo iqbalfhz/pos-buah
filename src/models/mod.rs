@@ -19,7 +19,7 @@ pub use customer::{
 pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use price_change::PriceChange;
-pub use product::{CashierProduct, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
+pub use product::{CashierProduct, GRAMS_PER_KG, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
 pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
 pub use shift::{STORE_TIMEZONE, Shift, ShiftKind, ShiftPolicy, store_days_since, store_now};

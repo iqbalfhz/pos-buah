@@ -15,6 +15,7 @@ pub mod sales;
 pub mod sessions;
 pub mod settings;
 pub mod shifts;
+pub mod shopping_list;
 pub mod stock_counts;
 pub mod stock_entries;
 pub mod stock_losses;

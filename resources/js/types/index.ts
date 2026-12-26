@@ -99,6 +99,21 @@ export type ProductStock = Product & {
     is_running_out: boolean;
 };
 
+/** Fruit running short for the days pemilik shop for. */
+export type ShoppingItem = Product & {
+    /** Grams sold, and used for packing, during the last 7 full store days. */
+    used_last_week: number;
+    /** Whole kg the stock lacks to last those days at that pace. */
+    kilograms: number;
+};
+
+/** Fruit to buy from one supplier. */
+export type ShoppingGroup = {
+    /** `null` for fruit whose latest stock in came from no supplier still active. */
+    supplier: Supplier | null;
+    items: ShoppingItem[];
+};
+
 /** A product, and what its last stock in cost per kg or paket. `null` before any stock came in. */
 export type PricedProduct = Product & {
     last_purchase: { unit_cost: number; bought_at: string } | null;

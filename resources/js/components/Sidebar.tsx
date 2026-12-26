@@ -3,6 +3,7 @@ import {
     BookUser,
     ChartColumn,
     Citrus,
+    ClipboardList,
     HandCoins,
     House,
     LogOut,
@@ -86,6 +87,13 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 href: '/stock-counts/create',
                 icon: Scale,
                 isCurrent: startsWith('/stock-counts'),
+                isOwnerOnly: true,
+            },
+            {
+                label: 'Daftar belanja',
+                href: '/shopping-list',
+                icon: ClipboardList,
+                isCurrent: startsWith('/shopping-list'),
                 isOwnerOnly: true,
             },
             {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::User;
 
-const GRAMS_PER_KG: i64 = 1_000;
+pub const GRAMS_PER_KG: i64 = 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]

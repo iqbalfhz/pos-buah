@@ -1,7 +1,8 @@
-// Turns a receipt or a debt reminder into a WhatsApp chat the cashier sends by hand. The number typed
-// never reaches the server.
+// Turns a receipt, a debt reminder, or an order for a supplier into a WhatsApp chat sent by hand. The
+// number typed never reaches the server.
 import { formatRupiah } from '@/lib/products';
 import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
+import { formatKilograms, type OrderLine } from '@/lib/shopping';
 import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
 import type { BonReceipt, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
 
@@ -63,6 +64,17 @@ export function debtReminderText({ customer, debt, unpaidBon, settings, today }:
         [`Halo ${customer},`, `berikut bon yang belum lunas per ${formatStoreDay(today)}:`],
         unpaidBon.flatMap(unpaidBonLines),
         [`*Sisa utang: ${formatRupiah(debt)}*`],
+        ['Terima kasih.'],
+    ];
+
+    return sections.map((lines) => lines.join('\n')).join('\n\n');
+}
+
+/** Fruit to buy from `supplier`. Fruit without one goes to whoever pemilik pick, so it greets no name. */
+export function orderText(store: string, supplier: string | null, lines: OrderLine[]): string {
+    const sections = [
+        [supplier ? `Halo ${supplier},` : 'Halo,', `pesanan dari ${store}:`],
+        lines.map((line) => `- ${line.name} ${formatKilograms(line.kilograms)}`),
         ['Terima kasih.'],
     ];
 

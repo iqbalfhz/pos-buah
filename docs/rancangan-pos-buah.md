@@ -126,6 +126,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 17. Cari struk di Riwayat: pemilik mencari transaksi dari sebagian nomor struk atau nama pelanggan bon, di semua tanggal, misalnya untuk membatalkan atau mencetak ulang struk lama. Aturannya di bagian 7. Selesai 24 Desember 2026.
 18. Batalkan gaji: rincian setiap gaji di halaman Gaji, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan shift-nya menjadi belum dibayar dan mengeluarkan gajinya dari Laporan. Aturannya di bagian 7. Selesai 24 Desember 2026.
 19. Riwayat harga: setiap perubahan harga eceran dan grosir dicatat bersama modal saat itu, lalu tampil per produk, dibuka dari halaman Harga dan kartu stok. Aturannya di bagian 7. Selesai 24 Desember 2026.
+20. Daftar belanja: buah yang stoknya tidak cukup untuk 1 sampai 7 hari ke depan, dengan saran jumlah kg dari pemakaian 7 hari terakhir, dikelompokkan per pemasok untuk dikirim lewat WhatsApp atau dicetak. Aturannya di bagian 7. Selesai 26 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -668,6 +669,14 @@ Diputuskan 24 Desember 2026, riwayat harga:
 - Produk yang ada sebelum 24 Desember 2026 mulai tercatat dari perubahan harga berikutnya.
 - Riwayat tampil di halaman per produk, terbaru di atas. Halaman Harga punya tautan "Riwayat harga" di setiap produk yang membuka tab baru, supaya harga yang sudah diketik tapi belum disimpan tidak hilang. Kartu stok juga punya tautan ke riwayat harga.
 - Hanya pemilik yang melihatnya, sama seperti halaman Harga. Riwayat harga tidak bisa diubah atau dihapus.
+
+Diputuskan 26 Desember 2026, daftar belanja:
+- Hanya pemilik, sama seperti perkiraan stok habis. Halamannya Daftar belanja di menu Stok. Tidak ada yang disimpan ke server.
+- Pemilik memilih daftar itu untuk berapa hari, 1 sampai 7, bawaannya 2 hari. Angka lain kembali ke 2.
+- Saran = pemakaian 7 hari terakhir (sama dengan perkiraan stok habis) ÷ 7 × jumlah hari − stok sekarang, dibulatkan ke atas ke kg utuh. Stok minus dianggap 0. Produk yang sarannya 0 atau kurang tidak masuk daftar, begitu juga produk tanpa pemakaian dan produk nonaktif.
+- Hanya buah timbang. Paket tidak ikut, karena dibuat lewat packing, dan buah yang dipakai packing sudah ikut dihitung di pemakaian buahnya.
+- Dikelompokkan menurut pemasok stok masuk terakhir yang tidak dibatalkan, urut nama pemasok. Buah yang belum pernah stok masuk, atau pemasok terakhirnya sudah nonaktif, masuk kelompok "Tanpa pemasok" di paling bawah.
+- Jumlahnya bisa diubah, juga pecahan kg, atau dikosongkan sebelum dikirim. Setiap kelompok punya tombol kirim WhatsApp dengan nomor pemasok sudah terisi. Cetakannya selebar kertas struk dan hanya memuat buah yang jumlahnya diisi.
 
 ## 8. Risiko
 

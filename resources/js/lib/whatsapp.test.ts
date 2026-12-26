@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { debtReminderText, receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
+import { debtReminderText, orderText, receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
 import type { ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
 
 const sale: ReceiptSale = {
@@ -146,4 +146,24 @@ test('a debt reminder lists the bon not paid off yet, oldest first', () => {
             'Terima kasih.',
         ].join('\n'),
     );
+});
+
+test('an order greets the supplier and lists the fruit with its kilograms', () => {
+    const lines = [
+        { id: 1, name: 'Jeruk Medan', kilograms: 3 },
+        { id: 2, name: 'Mangga', kilograms: 2.5 },
+    ];
+
+    expect(orderText('Buah Bang Iqbal', 'Pak Budi', lines)).toBe(
+        [
+            'Halo Pak Budi,',
+            'pesanan dari Buah Bang Iqbal:',
+            '',
+            '- Jeruk Medan 3 kg',
+            '- Mangga 2,5 kg',
+            '',
+            'Terima kasih.',
+        ].join('\n'),
+    );
+    expect(orderText('Buah Bang Iqbal', null, lines).startsWith('Halo,\npesanan dari Buah Bang Iqbal:')).toBe(true);
 });
