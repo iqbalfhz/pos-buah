@@ -127,6 +127,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 18. Batalkan gaji: rincian setiap gaji di halaman Gaji, lalu pembatalan dengan alasan oleh pemilik yang mengembalikan shift-nya menjadi belum dibayar dan mengeluarkan gajinya dari Laporan. Aturannya di bagian 7. Selesai 24 Desember 2026.
 19. Riwayat harga: setiap perubahan harga eceran dan grosir dicatat bersama modal saat itu, lalu tampil per produk, dibuka dari halaman Harga dan kartu stok. Aturannya di bagian 7. Selesai 24 Desember 2026.
 20. Daftar belanja: buah yang stoknya tidak cukup untuk 1 sampai 7 hari ke depan, dengan saran jumlah kg dari pemakaian 7 hari terakhir, dikelompokkan per pemasok untuk dikirim lewat WhatsApp atau dicetak. Aturannya di bagian 7. Selesai 26 Desember 2026.
+21. Penjualan per jam: bagian Per jam di Laporan pemilik, berisi transaksi dan penjualan setiap jam toko, supaya jam ramai kelihatan untuk mengatur shift dan stok segar. Aturannya di bagian 7. Selesai 26 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -677,6 +678,13 @@ Diputuskan 26 Desember 2026, daftar belanja:
 - Hanya buah timbang. Paket tidak ikut, karena dibuat lewat packing, dan buah yang dipakai packing sudah ikut dihitung di pemakaian buahnya.
 - Dikelompokkan menurut pemasok stok masuk terakhir yang tidak dibatalkan, urut nama pemasok. Buah yang belum pernah stok masuk, atau pemasok terakhirnya sudah nonaktif, masuk kelompok "Tanpa pemasok" di paling bawah.
 - Jumlahnya bisa diubah, juga pecahan kg, atau dikosongkan sebelum dikirim. Setiap kelompok punya tombol kirim WhatsApp dengan nomor pemasok sudah terisi. Cetakannya selebar kertas struk dan hanya memuat buah yang jumlahnya diisi.
+
+Diputuskan 26 Desember 2026, penjualan per jam:
+- Hanya pemilik, sebagai bagian "Per jam" di Laporan di bawah Per produk, mengikuti pilihan hari, minggu, atau bulan.
+- Jam memakai jam toko (WIB). Jam 08 berarti 08.00 sampai 08.59. Penjualan dihitung sama dengan angka Penjualan di Laporan, jadi untuk satu hari jumlah semua jam sama dengan angka itu. Transaksi yang dibatalkan tidak dihitung.
+- Minggu dan bulan menampilkan rata-rata per hari buka: jumlah jam itu dibagi banyaknya hari yang ada penjualan, supaya sebanding dengan satu hari biasa.
+- Jam yang tampil mulai dari jam pertama sampai jam terakhir yang ada penjualan di periode itu. Jam sepi di antaranya tampil 0.
+- Grafik batang menunjukkan jumlah transaksi, dan jam paling ramai diberi angka. Penjualan tampil saat batang disentuh dan di tampilan tabel, sama seperti grafik di Beranda.
 
 ## 8. Risiko
 

@@ -1,11 +1,22 @@
 import { formatQuantity } from '@/lib/products';
-import type { Earnings, MovementKind, Payments, Period, ProductEarnings, StockLine } from '@/types';
+import type {
+    Earnings,
+    HourlySales,
+    HourSales,
+    MovementKind,
+    Payments,
+    Period,
+    ProductEarnings,
+    StockLine,
+} from '@/types';
 
 const MINUTES_PER_HOUR = 60;
 
 // Store days arrive as plain dates, which JavaScript reads as midnight UTC.
 const dayFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: 'UTC' });
 const shortDayFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' });
+// Averages of a week or a month, like 1,5 transactions an hour.
+const countFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 
 export const PERIOD_LABELS: Record<Period, string> = {
     hari: 'Hari',
@@ -74,4 +85,28 @@ export function productQuantities(product: Pick<ProductEarnings, 'sell_by' | 'so
     }
 
     return `${sold}, ${formatQuantity(product.sell_by, product.discarded_quantity)} terbuang`;
+}
+
+/** Each hour per day that sold, so a week or a month reads like one usual day. Rupiah stay whole. */
+export function hoursPerDay({ hours, open_days }: HourlySales): HourSales[] {
+    return hours.map((hour) => ({
+        hour: hour.hour,
+        transactions: hour.transactions / open_days,
+        sales: Math.round(hour.sales / open_days),
+    }));
+}
+
+/** Like "08". */
+export function formatHour(hour: number): string {
+    return String(hour).padStart(2, '0');
+}
+
+/** Like "08.00–08.59". */
+export function formatHourRange(hour: number): string {
+    return `${formatHour(hour)}.00–${formatHour(hour)}.59`;
+}
+
+/** Like "3", or "1,5" for an average. */
+export function formatCount(count: number): string {
+    return countFormat.format(count);
 }

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use laravel::db::{self, Condition};
 use laravel::model::Column;
@@ -687,6 +687,71 @@ impl DayEarnings {
 
         Ok(every_day)
     }
+}
+
+/// When in the store's day (WIB) the sales of a report came, to see the busy hours.
+#[derive(Serialize)]
+pub struct HourlySales {
+    /// From the first hour that sold to the last, the quiet hours between them included.
+    hours: Vec<HourSales>,
+    /// Days that sold anything, which the hours of a week or a month are averaged over.
+    open_days: usize,
+}
+
+#[derive(Serialize)]
+pub struct HourSales {
+    /// 8 is 08.00 to 08.59.
+    hour: i8,
+    transactions: u32,
+    /// Counted like the report's sales.
+    sales: i64,
+}
+
+impl HourlySales {
+    /// `sales` are the valid sales of the report, which the caller already has.
+    pub fn of(sales: &[ValidSale]) -> laravel::Result<HourlySales> {
+        let mut by_hour: BTreeMap<i8, HourSales> = BTreeMap::new();
+        let mut open_days: BTreeSet<Date> = BTreeSet::new();
+
+        for sale in sales {
+            let time = sale.created_at.in_tz(STORE_TIMEZONE)?;
+            open_days.insert(time.date());
+            by_hour
+                .entry(time.hour())
+                .or_insert_with(|| HourSales::quiet(time.hour()))
+                .add(sale);
+        }
+
+        Ok(HourlySales {
+            hours: with_quiet_hours(by_hour),
+            open_days: open_days.len(),
+        })
+    }
+}
+
+impl HourSales {
+    fn quiet(hour: i8) -> HourSales {
+        HourSales {
+            hour,
+            transactions: 0,
+            sales: 0,
+        }
+    }
+
+    fn add(&mut self, sale: &ValidSale) {
+        self.transactions += 1;
+        self.sales += i64::from(sale.total);
+    }
+}
+
+fn with_quiet_hours(mut by_hour: BTreeMap<i8, HourSales>) -> Vec<HourSales> {
+    let (Some(&first), Some(&last)) = (by_hour.keys().next(), by_hour.keys().next_back()) else {
+        return Vec::new();
+    };
+
+    (first..=last)
+        .map(|hour| by_hour.remove(&hour).unwrap_or_else(|| HourSales::quiet(hour)))
+        .collect()
 }
 
 /// A product by how much it sold, counting the money after discounts.

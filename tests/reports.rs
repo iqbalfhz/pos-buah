@@ -442,6 +442,64 @@ async fn weeks_and_months_add_up_their_days(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
+async fn sales_add_up_by_the_store_hour_they_were_made_in(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    // With tax, each sale is Rp82.500, counted whole like the report's sales.
+    let mut settings = Settings::current().await?;
+    update!(settings { tax_percent: 10_u32 }).await?;
+    let parsel = create!(Product::factory().paket() { price: 75_000_u32 }).await?;
+    app.travel_to(store_time(21, 8, 0));
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+
+    for time in [store_time(21, 8, 5), store_time(21, 8, 59), store_time(21, 10, 30)] {
+        app.travel_to(time);
+        sell(&pemilik, &shift, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    }
+    app.travel_to(store_time(21, 11, 15));
+    let voided = sell(&pemilik, &shift, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    actions::sales::void(&pemilik, &voided, "Salah buah").await?;
+    app.travel_to(store_time(22, 8, 30));
+    sell(&pemilik, &shift, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+
+    // From the first hour that sold to the last, with the quiet hour between them.
+    app.get("/reports?period=hari&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.sales", 3 * 82_500)
+        .equals("hourly.open_days", 1)
+        .has_count("hourly.hours", 3)
+        .equals(
+            "hourly.hours.0",
+            json!({ "hour": 8, "transactions": 2, "sales": 165_000 }),
+        )
+        .equals("hourly.hours.1", json!({ "hour": 9, "transactions": 0, "sales": 0 }))
+        .equals(
+            "hourly.hours.2",
+            json!({ "hour": 10, "transactions": 1, "sales": 82_500 }),
+        );
+
+    app.get("/reports?period=minggu&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("hourly.open_days", 2)
+        .equals(
+            "hourly.hours.0",
+            json!({ "hour": 8, "transactions": 3, "sales": 247_500 }),
+        );
+
+    app.get("/reports?period=hari&date=2026-12-23")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("hourly.open_days", 0)
+        .has_count("hourly.hours", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn daily_reports_list_typed_stock_notes(app: Application) -> laravel::Result<()> {
     let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     app.travel_to(store_time(21, 10, 0));
@@ -704,6 +762,7 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
         .missing("earnings")
         .missing("stock_notes")
         .missing("product_earnings")
+        .missing("hourly")
         .missing("negative_stock");
 
     Ok(())

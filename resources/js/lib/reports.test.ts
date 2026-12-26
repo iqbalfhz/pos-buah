@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { describeLine, productQuantities, roundingOf, salesOf } from '@/lib/reports';
+import {
+    describeLine,
+    formatCount,
+    formatHour,
+    formatHourRange,
+    hoursPerDay,
+    productQuantities,
+    roundingOf,
+    salesOf,
+} from '@/lib/reports';
 import type { Earnings, StockLine } from '@/types';
 
 describe('salesOf', () => {
@@ -75,4 +84,39 @@ describe('productQuantities', () => {
             '3 paket terjual, 1 paket terbuang',
         );
     });
+});
+
+describe('hoursPerDay', () => {
+    test('averages each hour over the days that sold, keeping rupiah whole', () => {
+        const hourly = {
+            hours: [
+                { hour: 8, transactions: 3, sales: 225_001 },
+                { hour: 9, transactions: 0, sales: 0 },
+            ],
+            open_days: 2,
+        };
+
+        expect(hoursPerDay(hourly)).toEqual([
+            { hour: 8, transactions: 1.5, sales: 112_501 },
+            { hour: 9, transactions: 0, sales: 0 },
+        ]);
+    });
+
+    test('leaves a single day as it is', () => {
+        const hours = [{ hour: 10, transactions: 4, sales: 300_000 }];
+
+        expect(hoursPerDay({ hours, open_days: 1 })).toEqual(hours);
+    });
+});
+
+test('hours read the way the store writes times', () => {
+    expect(formatHour(8)).toBe('08');
+    expect(formatHour(21)).toBe('21');
+    expect(formatHourRange(8)).toBe('08.00–08.59');
+});
+
+test('averages keep one decimal at most', () => {
+    expect(formatCount(3)).toBe('3');
+    expect(formatCount(1.5)).toBe('1,5');
+    expect(formatCount(4 / 3)).toBe('1,3');
 });

@@ -373,6 +373,21 @@ export type DayEarnings = Earnings & {
     date: string;
 };
 
+export type HourSales = {
+    /** 8 is 08.00 to 08.59, store time. */
+    hour: number;
+    transactions: number;
+    sales: number;
+};
+
+/** When in the store's day the sales of a report came. */
+export type HourlySales = {
+    /** From the first hour that sold to the last, the quiet hours between them included. */
+    hours: HourSales[];
+    /** Days that sold anything. */
+    open_days: number;
+};
+
 /** Wages paid during the report's days, counted on the day they were paid. Profit leaves them out. */
 export type Wages = {
     paid: number;

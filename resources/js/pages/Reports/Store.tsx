@@ -4,6 +4,7 @@ import CashOutTable from '@/components/CashOutTable';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import { Figure, FigureRow } from '@/components/Figures';
+import HourlyChart from '@/components/HourlyChart';
 import LedgerRow from '@/components/LedgerRow';
 import PageHeader from '@/components/PageHeader';
 import Panel from '@/components/Panel';
@@ -21,6 +22,7 @@ import type {
     CashOutEntry,
     CustomerWithDebt,
     Earnings,
+    HourlySales,
     Payments,
     Period,
     Product,
@@ -50,6 +52,7 @@ interface Props {
     stock_notes: StockNote[];
     /** Most profitable first. */
     product_earnings: ProductEarnings[];
+    hourly: HourlySales;
     /** Oldest first, cancelled ones too. */
     cash_outs: CashOutEntry[];
     negative_stock: Product[];
@@ -76,6 +79,7 @@ export default function ReportsStore(props: Props) {
         earnings,
         stock_notes,
         product_earnings,
+        hourly,
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
@@ -132,6 +136,7 @@ export default function ReportsStore(props: Props) {
             </div>
 
             <ProductTable products={product_earnings} total={total} />
+            <HourlySection hourly={hourly} period={period} />
 
             {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
 
@@ -191,6 +196,26 @@ function WagesLedger({ wages }: { wages: Wages }) {
                 </TextLink>
             </p>
         </div>
+    );
+}
+
+function HourlySection({ hourly, period }: { hourly: HourlySales; period: Period }) {
+    const isAverage = period !== 'hari';
+    const counted = isAverage
+        ? `Rata-rata per hari dari ${hourly.open_days} hari yang ada penjualan, jam toko (WIB).`
+        : 'Jam toko (WIB).';
+
+    return (
+        <Section
+            title="Per jam"
+            description={`${counted} Batang menunjukkan jumlah transaksi. Jam 08 berarti 08.00 sampai 08.59.`}
+        >
+            {hourly.hours.length === 0 ? (
+                <EmptyState>Tidak ada penjualan di periode ini.</EmptyState>
+            ) : (
+                <HourlyChart hourly={hourly} isAverage={isAverage} />
+            )}
+        </Section>
     );
 }
 
