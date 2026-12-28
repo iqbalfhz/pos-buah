@@ -8,7 +8,7 @@ import { bonRoom } from '@/lib/customers';
 import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
 import { formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
-import { CASHIER_SCREEN, formatRounding, PAYMENT_LABELS } from '@/lib/sales';
+import { CASHIER_SCREEN, formatRounding, MONEY_OPTIONS, PAYMENT_LABELS } from '@/lib/sales';
 import type {
     BonCustomer,
     CashierProduct,
@@ -22,11 +22,7 @@ import type {
 /** With a bad connection a request can hang for minutes, so the sale is kept on this PC instead. */
 const SAVE_TIMEOUT_MS = 10_000;
 
-const PAYMENT_OPTIONS = (['cash', 'qris', 'transfer', 'bon'] as const).map((value) => ({
-    value,
-    label: PAYMENT_LABELS[value],
-}));
-const MONEY_OPTIONS = PAYMENT_OPTIONS.filter((option) => option.value !== 'bon');
+const PAYMENT_OPTIONS = [...MONEY_OPTIONS, { value: 'bon' as const, label: PAYMENT_LABELS.bon }];
 const BON_NEEDS_INTERNET =
     'Bon belum tersimpan karena internet bermasalah. Coba simpan lagi, atau pilih cara bayar lain.';
 
@@ -563,7 +559,8 @@ interface CashPaymentProps {
     error?: string;
 }
 
-function CashPayment({ total, paidAmount, onChange, error }: CashPaymentProps) {
+/** Cash taken for a total, with the change or what's missing. */
+export function CashPayment({ total, paidAmount, onChange, error }: CashPaymentProps) {
     const change = Number(paidAmount) - total;
 
     return (

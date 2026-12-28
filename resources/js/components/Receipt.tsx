@@ -31,34 +31,68 @@ export default function Receipt({ sale, items, itemsTotal, cashier, settings, bo
         >
             {children}
 
-            <ul className="mt-2 border-y border-dashed border-black/60 py-1.5">
-                {items.map((item) => (
-                    <li key={item.id} className="py-0.5">
-                        <p>{item.product_name}</p>
-                        <ReceiptRow label={formatItemPrice(item)}>
-                            {formatRupiah(amountBeforeDiscount(item))}
-                        </ReceiptRow>
-                        {item.discount > 0 && <ReceiptRow label="Diskon">{formatRupiah(-item.discount)}</ReceiptRow>}
-                    </li>
-                ))}
-            </ul>
+            <ReceiptItems items={items} />
 
             <div className="mt-1.5">
-                <ReceiptRow label="Jumlah">{formatRupiah(itemsTotal)}</ReceiptRow>
-                {sale.tax > 0 && <ReceiptRow label={`Pajak ${sale.tax_percent}%`}>{formatRupiah(sale.tax)}</ReceiptRow>}
-                <ReceiptRow label="Pembulatan">{formatRounding(roundingOf(sale, itemsTotal))}</ReceiptRow>
-                <ReceiptTotal label="Total">{formatRupiah(sale.total)}</ReceiptTotal>
-                <ReceiptRow label={PAYMENT_LABELS[sale.payment_method]}>{formatRupiah(sale.paid_amount)}</ReceiptRow>
-                {bon ? (
-                    <>
-                        <p className="break-words">Pelanggan: {bon.customer}</p>
-                        <ReceiptRow label="Sisa utang">{formatRupiah(bon.debt)}</ReceiptRow>
-                    </>
-                ) : (
-                    <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>
-                )}
+                <ReceiptBill bill={sale} itemsTotal={itemsTotal} />
+                <ReceiptPayment sale={sale} bon={bon} />
             </div>
         </ReceiptPaper>
+    );
+}
+
+export function ReceiptItems({ items }: { items: SaleItem[] }) {
+    return (
+        <ul className="mt-2 border-y border-dashed border-black/60 py-1.5">
+            {items.map((item) => (
+                <li key={item.id} className="py-0.5">
+                    <p>{item.product_name}</p>
+                    <ReceiptRow label={formatItemPrice(item)}>{formatRupiah(amountBeforeDiscount(item))}</ReceiptRow>
+                    {item.discount > 0 && <ReceiptRow label="Diskon">{formatRupiah(-item.discount)}</ReceiptRow>}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+interface BillProps {
+    bill: Pick<ReceiptSale, 'tax_percent' | 'tax' | 'total'>;
+    itemsTotal: number;
+}
+
+/** The items' total, its tax, the Rp500 rounding, and what that comes to. */
+export function ReceiptBill({ bill, itemsTotal }: BillProps) {
+    return (
+        <>
+            <ReceiptRow label="Jumlah">{formatRupiah(itemsTotal)}</ReceiptRow>
+            {bill.tax > 0 && <ReceiptRow label={`Pajak ${bill.tax_percent}%`}>{formatRupiah(bill.tax)}</ReceiptRow>}
+            <ReceiptRow label="Pembulatan">{formatRounding(roundingOf(bill, itemsTotal))}</ReceiptRow>
+            <ReceiptTotal label="Total">{formatRupiah(bill.total)}</ReceiptTotal>
+        </>
+    );
+}
+
+/** A pickup takes the order's deposit off first. One the deposit paid in full has nothing left to pay. */
+function ReceiptPayment({ sale, bon }: { sale: ReceiptSale; bon?: BonReceipt | null }) {
+    const deposit = sale.deposit ?? 0;
+    const depositRow = deposit > 0 && <ReceiptRow label="DP pesanan">{formatRupiah(-deposit)}</ReceiptRow>;
+    if (deposit > 0 && deposit === sale.total) {
+        return depositRow;
+    }
+
+    return (
+        <>
+            {depositRow}
+            <ReceiptRow label={PAYMENT_LABELS[sale.payment_method]}>{formatRupiah(sale.paid_amount)}</ReceiptRow>
+            {bon ? (
+                <>
+                    <p className="break-words">Pelanggan: {bon.customer}</p>
+                    <ReceiptRow label="Sisa utang">{formatRupiah(bon.debt)}</ReceiptRow>
+                </>
+            ) : (
+                <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>
+            )}
+        </>
     );
 }
 

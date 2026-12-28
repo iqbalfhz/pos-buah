@@ -1,11 +1,22 @@
-import { CircleCheck, Clock, HandCoins, type LucideIcon, PackageMinus, PackageX, Wallet, WifiOff } from 'lucide-react';
+import {
+    CalendarClock,
+    CircleCheck,
+    Clock,
+    HandCoins,
+    type LucideIcon,
+    PackageMinus,
+    PackageX,
+    Wallet,
+    WifiOff,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import TextLink from '@/components/TextLink';
+import { describeDueOrder } from '@/lib/orders';
 import { describeRunningOut, formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
-import type { CustomerWithDebt, Product, ProductStock, Sale, ShiftSummary } from '@/types';
+import type { CustomerWithDebt, Order, Product, ProductStock, Sale, ShiftSummary } from '@/types';
 
 interface Props {
     negativeStock: Product[];
@@ -18,17 +29,22 @@ interface Props {
     shiftsToReview: ShiftSummary[];
     /** Customers with bon unpaid longer than Pengaturan allow, longest first. */
     overdueCustomers: CustomerWithDebt[];
+    /** Waiting orders due today or late, the longest late first. */
+    ordersDue: Order[];
+    today: string;
 }
 
 export default function ToCheck(props: Props) {
     const { negativeStock, runningOut, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } = props;
+    const { ordersDue, today } = props;
     const count =
         negativeStock.length +
         runningOut.length +
         salesToReview.length +
         uncountedShifts.length +
         shiftsToReview.length +
-        overdueCustomers.length;
+        overdueCustomers.length +
+        ordersDue.length;
 
     return (
         <section className="rounded-xl bg-white/70 p-5 ring-1 ring-ink/10 sm:p-6">
@@ -110,6 +126,16 @@ export default function ToCheck(props: Props) {
                         >
                             {SHIFT_LABELS[shift.kind]} {shift.cashier}, {formatStoreTime(shift.opened_at)}, ditutup
                             tanpa hitung laci
+                        </CheckItem>
+                    ))}
+                    {ordersDue.map((order) => (
+                        <CheckItem
+                            key={`order-${order.id}`}
+                            icon={CalendarClock}
+                            href={`/orders/${order.id}`}
+                            action="Buka pesanan"
+                        >
+                            {describeDueOrder(order.customer_name, order.pickup_on, today)}
                         </CheckItem>
                     ))}
                     {overdueCustomers.map((customer) => (

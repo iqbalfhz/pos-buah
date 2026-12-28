@@ -129,6 +129,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 20. Daftar belanja: buah yang stoknya tidak cukup untuk 1 sampai 7 hari ke depan, dengan saran jumlah kg dari pemakaian 7 hari terakhir, dikelompokkan per pemasok untuk dikirim lewat WhatsApp atau dicetak. Aturannya di bagian 7. Selesai 26 Desember 2026.
 21. Penjualan per jam: bagian Per jam di Laporan pemilik, berisi transaksi dan penjualan setiap jam toko, supaya jam ramai kelihatan untuk mengatur shift dan stok segar. Aturannya di bagian 7. Selesai 26 Desember 2026.
 22. Label harga: label harga eceran dan grosir yang dicetak di kertas struk dari halaman Harga, dengan produk yang harganya berubah hari ini sudah terpilih. Aturannya di bagian 7. Selesai 26 Desember 2026.
+23. Pesanan parsel dengan DP: parsel atau buah yang dipesan untuk diambil nanti, dengan DP dari 0 sampai lunas. Bukti pesanan bisa dicetak dan dikirim lewat WhatsApp. Saat diambil, pesanan menjadi penjualan biasa. Pemilik bisa membatalkannya, dengan DP dikembalikan atau hangus. Aturannya di bagian 7. Selesai 26 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -236,6 +237,8 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 | is_offline | Ya kalau dicatat saat offline |
 | needs_review | Ya kalau hitungan server berbeda dengan hitungan browser, jam transaksinya di luar jam shift, atau diskonnya lewat batas karyawan. Jadi tidak setelah pemilik menekan "Sudah dicek" |
 | recalculated_total | Total transaksi offline menurut harga dan pajak di server saat terkirim |
+| order_id | Pesanan yang diambil lewat transaksi ini. Kosong untuk penjualan biasa |
+| deposit | DP pesanan yang sudah dibayar sebelumnya, bagian dari total. 0 untuk penjualan biasa |
 | voided_at | Kosong kalau transaksi sah |
 | created_at | Waktu transaksi |
 
@@ -393,6 +396,36 @@ Riwayat harga. Satu baris untuk harga awal produk baru dan untuk setiap simpan h
 | price, wholesale_price, wholesale_min_gram | Harga sesudahnya |
 | avg_cost | Modal rata-rata produk saat harganya diubah |
 | created_at | Waktu diubah |
+
+### orders
+
+Pesanan untuk diambil nanti. Tidak bisa diubah, hanya dibatalkan satu kali. Pesanan dianggap sudah diambil selama ada transaksi sah dengan order_id-nya.
+
+| Kolom | Keterangan |
+|---|---|
+| id | Nomor bukti pesanan |
+| customer_name | Nama pemesan |
+| phone | Nomor WhatsApp pemesan, boleh kosong. Hanya terlihat oleh pemilik dan yang mencatat |
+| pickup_on | Tanggal ambil, hari toko (WIB) |
+| note | Catatan, boleh kosong |
+| tax_percent, tax, total | Seperti di sales. Dihitung saat pesanan dicatat dan dipakai lagi saat diambil |
+| deposit | DP, 0 sampai total |
+| deposit_method | `cash`, `qris`, atau `transfer`. Kosong kalau tanpa DP |
+| shift_id | Shift yang lacinya menerima DP tunai. Kosong untuk DP nontunai dan pesanan tanpa DP |
+| user_id | Yang mencatat |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, pemilik yang membatalkan, dan alasannya. Kosong kalau tidak dibatalkan |
+| deposit_outcome | `dikembalikan` atau `hangus`, untuk pesanan batal yang punya DP |
+| refund_shift_id | Shift yang lacinya dipakai mengembalikan DP. Kosong kalau dikembalikan di luar laci |
+| created_at | Waktu dicatat |
+
+### order_items
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| order_id | |
+| product_id | |
+| product_name, sell_by, price, quantity, discount, subtotal | Seperti di sale_items, dihitung saat pesanan dicatat. Modal baru diambil saat pesanan diambil |
 
 ## 6. Aturan
 
@@ -693,6 +726,20 @@ Diputuskan 26 Desember 2026, label harga:
 - Produk yang punya catatan di Riwayat harga pada hari ini (WIB) sudah tercentang dan diberi tanda "Berubah hari ini", termasuk produk yang baru ditambahkan hari ini.
 - Satu label berisi nama, harga eceran besar per kg atau per paket, harga grosir dan berat minimalnya kalau ada, dan tanggal cetak kecil supaya label lama mudah dikenali.
 - Dicetak selebar kertas struk di Pengaturan, satu label di bawah label lain, dengan garis putus-putus untuk dipotong.
+
+Diputuskan 26 Desember 2026, pesanan parsel:
+- Pemilik dan karyawan bisa mencatat pesanan dan mencatat pesanan diambil, dari menu Pesanan. Hanya pemilik yang bisa membatalkan. Nomor WhatsApp pemesan hanya terlihat oleh pemilik dan yang mencatat, sama seperti nomor pelanggan.
+- Isi pesanan berupa produk dan jumlah. Harganya dihitung seperti di kasir: eceran atau grosir, diskon per baris dengan batas diskon karyawan, pajak, dan pembulatan Rp500. Semuanya dikunci saat dicatat, jadi saat diambil totalnya tetap walau harga sudah berubah atau produknya sudah nonaktif. Pesanan tidak bisa diubah: batalkan, lalu catat ulang.
+- Tanggal ambil tidak boleh sebelum hari ini.
+- DP boleh 0 sampai lunas, dibayar tunai, QRIS, atau transfer. DP tunai hanya bisa diterima kasir yang shift-nya buka, dan masuk laci shift itu.
+- Bukti pesanan berisi isi pesanan, DP, dan sisa bayar. Bukti tercetak otomatis setelah pesanan disimpan, dan bisa dikirim lewat WhatsApp selama pesanan menunggu.
+- Saat diambil, kasir yang shift-nya buka mencatat sisa pembayarannya, tanpa pilihan bon. Pesanan menjadi transaksi biasa dengan nomor struk, dan stok serta modal baru diambil saat itu. Struknya mencetak baris "DP pesanan". Kalau DP sudah lunas, tidak ada yang dibayar lagi.
+- Kalau transaksi pengambilan dibatalkan, pesanan kembali menunggu dan DP-nya tetap tercatat.
+- Hanya pesanan yang menunggu yang bisa dibatalkan, dengan alasan. DP-nya dikembalikan atau hangus. DP yang dikembalikan diambil dari laci shift yang sedang berjalan (paling banyak sebesar uang yang seharusnya ada di laci) atau dari luar laci.
+- Laci bertambah sebesar DP tunai dan berkurang sebesar DP yang dikembalikan dari laci. Transaksi pengambilan hanya menambah laci sebesar sisanya.
+- Uang masuk mencatat DP pada hari diterima, dengan keterangan "Termasuk DP pesanan". Penjualan, laba, dan penjualan per jam menghitung seluruh total pesanan pada hari diambil. DP hangus menjadi laba pada hari pesanan dibatalkan, sebagai baris "DP hangus" di Rincian laba.
+- Perlu dicek milik pemilik, di Beranda dan Laporan, menampilkan pesanan menunggu yang tanggal ambilnya hari ini atau sudah lewat. Daftar Pesanan memberi tanda "Hari ini", "Besok", atau "Lewat N hari" untuk semua orang.
+- Daftar Pesanan punya tiga pilihan: Menunggu (urut tanggal ambil), Diambil, dan Dibatalkan. Dua pilihan terakhir menampilkan 50 terbaru.
 
 ## 8. Risiko
 

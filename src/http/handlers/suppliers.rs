@@ -3,9 +3,9 @@ use std::cmp::Reverse;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use serde::Serialize;
 
-use crate::models::{Shift, Supplier, SupplierPayment, SupplierPolicy, User, store_now};
+use crate::http::handlers::Drawer;
+use crate::models::{Supplier, SupplierPayment, SupplierPolicy, User, store_now};
 
 const RECENT_PAYMENTS: u64 = 30;
 
@@ -39,26 +39,6 @@ pub struct EditSupplier {
     note: Option<String>,
     #[serde(default)]
     is_active: bool,
-}
-
-/// The drawer pemilik may pay a supplier from: the running shift's, whoever runs it.
-#[derive(Serialize)]
-struct Drawer {
-    cashier: String,
-    expected_cash: i64,
-}
-
-impl Drawer {
-    async fn running() -> laravel::Result<Option<Drawer>> {
-        let Some(shift) = Shift::running().await? else {
-            return Ok(None);
-        };
-
-        Ok(Some(Drawer {
-            cashier: User::find_or_fail(shift.user_id).await?.name,
-            expected_cash: shift.expected_cash().await?,
-        }))
-    }
 }
 
 /// Suppliers the store has owed longest come first.

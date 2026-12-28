@@ -1,6 +1,7 @@
 mod cash_out;
 mod customer;
 mod debt_payment;
+mod order;
 mod payroll;
 mod price_change;
 mod product;
@@ -17,6 +18,7 @@ pub use customer::{
     BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, UnpaidBon, longest_unpaid_first,
 };
 pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
+pub use order::{DepositOutcome, Order, OrderItem, OrderPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use price_change::PriceChange;
 pub use product::{CashierProduct, GRAMS_PER_KG, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};

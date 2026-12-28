@@ -14,9 +14,32 @@ import type { Earnings, StockLine } from '@/types';
 
 describe('salesOf', () => {
     test('counts new bon as sales but not bon paid off', () => {
-        const payments = { cash: 50_000, qris: 20_000, transfer: 0, bon: 39_000, bon_paid: 15_000 };
+        const payments = {
+            cash: 50_000,
+            qris: 20_000,
+            transfer: 0,
+            bon: 39_000,
+            bon_paid: 15_000,
+            deposits: 0,
+            deposits_used: 0,
+        };
 
         expect(salesOf(payments)).toBe(35_000 + 20_000 + 39_000);
+    });
+
+    test('counts an order when it is picked up, not when its deposit is paid', () => {
+        // A 30.000 deposit today for one order, and another order picked up today paying 60.000 after its 40.000 deposit.
+        const payments = {
+            cash: 90_000,
+            qris: 0,
+            transfer: 0,
+            bon: 0,
+            bon_paid: 0,
+            deposits: 30_000,
+            deposits_used: 40_000,
+        };
+
+        expect(salesOf(payments)).toBe(100_000);
     });
 });
 
@@ -61,6 +84,7 @@ describe('roundingOf', () => {
         discarded: 0,
         stock_difference: 0,
         store_costs: 0,
+        forfeited_deposits: 0,
         profit: 0,
     });
 

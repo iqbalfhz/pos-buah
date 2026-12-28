@@ -45,6 +45,11 @@ pub struct Sale {
     pub needs_review: bool,
     /// What the server's own prices made of an offline sale's total.
     pub recalculated_total: Option<u32>,
+    /// The order this sale picked up.
+    pub order_id: Option<u64>,
+    /// Part of the total paid earlier, as the order's deposit, so it isn't money in today.
+    #[default]
+    pub deposit: u32,
     pub voided_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

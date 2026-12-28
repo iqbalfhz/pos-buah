@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { debtReminderText, orderText, receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
-import type { ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
+import { debtReminderText, orderSlipText, orderText, receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
+import type { Order, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
 
 const sale: ReceiptSale = {
     number: '22-12-26-1030-0003',
@@ -166,4 +166,73 @@ test('an order greets the supplier and lists the fruit with its kilograms', () =
         ].join('\n'),
     );
     expect(orderText('Buah Bang Iqbal', null, lines).startsWith('Halo,\npesanan dari Buah Bang Iqbal:')).toBe(true);
+});
+
+test('a pickup receipt takes the deposit off before what is paid now', () => {
+    const pickup = { ...sale, deposit: 50_000, paid_amount: 50_000, change_amount: 17_000 };
+
+    const text = receiptText({ sale: pickup, items, itemsTotal: 75_000, cashier: 'Rina', settings });
+
+    expect(text).toContain('*Total: Rp83.000*\nDP pesanan: −Rp50.000\nTunai: Rp50.000\nKembalian: Rp17.000\n\n');
+});
+
+test('a deposit that paid it all leaves nothing to pay at pickup', () => {
+    const pickup = { ...sale, deposit: 83_000, paid_amount: 0, change_amount: 0 };
+
+    const text = receiptText({ sale: pickup, items, itemsTotal: 75_000, cashier: 'Rina', settings });
+
+    expect(text).toContain('*Total: Rp83.000*\nDP pesanan: −Rp83.000\n\n');
+    expect(text).not.toContain('Tunai');
+    expect(text).not.toContain('Kembalian');
+});
+
+test('an order slip says when to pick it up and what is left to pay', () => {
+    const order: Order = {
+        id: 12,
+        customer_name: 'Bu Sari',
+        phone: '0812 3456 7890',
+        pickup_on: '2026-12-24',
+        note: 'Pita merah',
+        tax_percent: 11,
+        tax: 8_250,
+        total: 83_000,
+        deposit: 50_000,
+        deposit_method: 'transfer',
+        cancelled_at: null,
+        deposit_outcome: null,
+        refund_shift_id: null,
+        created_at: '2026-12-22T03:30:00Z',
+    };
+    const orderItems = items.map((item) => ({ ...item, product_id: item.id }));
+
+    expect(orderSlipText({ order, items: orderItems, cashier: 'Rina', settings })).toBe(
+        [
+            '*Buah Bang Iqbal*',
+            'Jl. Melati 3\nBekasi',
+            'Telp/WA 0812 0000 1111',
+            '',
+            'Bukti pesanan #12',
+            '22 Des 2026, 10.30',
+            'Kasir: Rina',
+            '',
+            'Pemesan: Bu Sari',
+            'Diambil: Kamis, 24 Desember 2026',
+            'Catatan: Pita merah',
+            '',
+            'Apel Fuji',
+            '1,25 kg × Rp40.000 = Rp50.000',
+            'Diskon: −Rp5.000',
+            'Pisang',
+            '2 paket × Rp15.000 = Rp30.000',
+            '',
+            'Jumlah: Rp75.000',
+            'Pajak 11%: Rp8.250',
+            'Pembulatan: −Rp250',
+            '*Total: Rp83.000*',
+            'DP (Transfer): Rp50.000',
+            '*Sisa saat diambil: Rp33.000*',
+            '',
+            'Terima kasih',
+        ].join('\n'),
+    );
 });

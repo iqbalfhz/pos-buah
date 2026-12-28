@@ -23,6 +23,7 @@ import type {
     CustomerWithDebt,
     Earnings,
     HourlySales,
+    Order,
     Payments,
     Period,
     Product,
@@ -64,6 +65,9 @@ interface Props {
     overdue_customers: CustomerWithDebt[];
     /** Active products about to run out as of today, whatever the period. */
     running_out: ProductStock[];
+    /** Waiting orders due today or late, whatever the period. */
+    orders_due: Order[];
+    today: string;
     shifts: ShiftSummary[];
 }
 
@@ -83,6 +87,7 @@ export default function ReportsStore(props: Props) {
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
+    const { orders_due, today } = props;
     const range = formatDays(days.first, days.last);
 
     return (
@@ -132,6 +137,8 @@ export default function ReportsStore(props: Props) {
                     uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
                     shiftsToReview={shifts_to_review}
                     overdueCustomers={overdue_customers}
+                    ordersDue={orders_due}
+                    today={today}
                 />
             </div>
 
@@ -166,6 +173,9 @@ function EarningsLedger({ total }: { total: Earnings }) {
                 <LedgerRow label="Selisih stok opname">{formatRupiah(total.stock_difference)}</LedgerRow>
             )}
             {total.store_costs > 0 && <LedgerRow label="Biaya toko">{formatRupiah(-total.store_costs)}</LedgerRow>}
+            {total.forfeited_deposits > 0 && (
+                <LedgerRow label="DP hangus">{formatRupiah(total.forfeited_deposits)}</LedgerRow>
+            )}
             <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-ink/30 pt-3">
                 <dt className="font-medium">Laba</dt>
                 <dd className={`font-serif text-3xl ${total.profit < 0 ? 'text-brick' : 'text-pine'}`}>
@@ -262,15 +272,18 @@ function ProductTable({ products, total }: { products: ProductEarnings[]; total:
                             </tr>
                         )}
                         {total.store_costs > 0 && (
-                            <tr className="text-ink/60">
-                                <td className={NAME_CELL}>Biaya toko</td>
-                                <td className={WIDE_ONLY} />
-                                <td />
-                                <td className={WIDE_ONLY} />
-                                <td className={WIDE_ONLY} />
-                                {hasStockCount && <td className={WIDE_ONLY} />}
-                                <td className="text-right">{formatRupiah(-total.store_costs)}</td>
-                            </tr>
+                            <ProfitOnlyRow
+                                label="Biaya toko"
+                                amount={-total.store_costs}
+                                hasStockCount={hasStockCount}
+                            />
+                        )}
+                        {total.forfeited_deposits > 0 && (
+                            <ProfitOnlyRow
+                                label="DP hangus"
+                                amount={total.forfeited_deposits}
+                                hasStockCount={hasStockCount}
+                            />
                         )}
                         <tr className="font-medium">
                             <td>Jumlah</td>
@@ -289,6 +302,27 @@ function ProductTable({ products, total }: { products: ProductEarnings[]; total:
                 </DataTable>
             )}
         </Section>
+    );
+}
+
+interface ProfitOnlyRowProps {
+    label: string;
+    amount: number;
+    hasStockCount: boolean;
+}
+
+/** Money that changes the profit without a product, like store costs. */
+function ProfitOnlyRow({ label, amount, hasStockCount }: ProfitOnlyRowProps) {
+    return (
+        <tr className="text-ink/60">
+            <td className={NAME_CELL}>{label}</td>
+            <td className={WIDE_ONLY} />
+            <td />
+            <td className={WIDE_ONLY} />
+            <td className={WIDE_ONLY} />
+            {hasStockCount && <td className={WIDE_ONLY} />}
+            <td className="text-right">{formatRupiah(amount)}</td>
+        </tr>
     );
 }
 

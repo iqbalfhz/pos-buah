@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CashOut, DebtPayment, PaymentMethod, Sale, SupplierPayment, User};
+use crate::models::{CashOut, DebtPayment, Order, PaymentMethod, Sale, SupplierPayment, User};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -116,27 +116,46 @@ impl Shift {
         }
     }
 
-    /// Opening cash plus the shift's cash sales that weren't voided and cash bon payments that weren't cancelled,
-    /// minus the cash taken out and paid to suppliers.
+    /// Opening cash plus the shift's cash sales that weren't voided, less the deposits orders paid
+    /// before, cash bon payments that weren't cancelled, and cash deposits. Minus the cash taken out,
+    /// paid to suppliers, and paid back for cancelled orders.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
-        let cash_sales: Option<i64> = Sale::query()
-            .filter(Sale::shift_id.eq(self.id))
-            .filter(Sale::payment_method.eq(PaymentMethod::Cash))
-            .filter(Sale::voided_at.is_null())
-            .sum(Sale::total)
-            .await?;
+        let cash_sales = || {
+            Sale::query()
+                .filter(Sale::shift_id.eq(self.id))
+                .filter(Sale::payment_method.eq(PaymentMethod::Cash))
+                .filter(Sale::voided_at.is_null())
+        };
+        let sold: Option<i64> = cash_sales().sum(Sale::total).await?;
+        let paid_before: Option<i64> = cash_sales().sum(Sale::deposit).await?;
         let cash_payments: Option<i64> = DebtPayment::query()
             .filter(DebtPayment::shift_id.eq(self.id))
             .filter(DebtPayment::payment_method.eq(PaymentMethod::Cash))
             .filter(DebtPayment::cancelled_at.is_null())
             .sum(DebtPayment::amount)
             .await?;
+        // Only cash deposits name the shift that took them.
+        let deposits: Option<i64> = Order::query()
+            .filter(Order::shift_id.eq(self.id))
+            .sum(Order::deposit)
+            .await?;
 
-        let cash_in = cash_sales.unwrap_or(0) + cash_payments.unwrap_or(0);
+        let cash_in = sold.unwrap_or(0) - paid_before.unwrap_or(0) + cash_payments.unwrap_or(0) + deposits.unwrap_or(0);
 
-        let cash_out = self.cash_taken_out().await? + self.paid_to_suppliers().await?;
+        let cash_out =
+            self.cash_taken_out().await? + self.paid_to_suppliers().await? + self.refunded_deposits().await?;
 
         Ok(i64::from(self.opening_cash) + cash_in - cash_out)
+    }
+
+    /// Deposits of cancelled orders paid back from the drawer.
+    pub async fn refunded_deposits(&self) -> laravel::Result<i64> {
+        let refunded: Option<i64> = Order::query()
+            .filter(Order::refund_shift_id.eq(self.id))
+            .sum(Order::deposit)
+            .await?;
+
+        Ok(refunded.unwrap_or(0))
     }
 
     /// Cash paid to suppliers out of the drawer, leaving out cancelled payments.

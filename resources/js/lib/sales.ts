@@ -8,13 +8,19 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
     bon: 'Bon',
 };
 
+/** The ways to pay that bring the money in at once, without bon. */
+export const MONEY_OPTIONS = (['cash', 'qris', 'transfer'] as const).map((value) => ({
+    value,
+    label: PAYMENT_LABELS[value],
+}));
+
 /** The Rp500 rounding as a signed amount, like +Rp103 or −Rp200. */
 export function formatRounding(amount: number): string {
     return amount > 0 ? `+${formatRupiah(amount)}` : formatRupiah(amount);
 }
 
 /** What the Rp500 rounding added to the sale, or took off it. */
-export function roundingOf(sale: ReceiptSale, itemsTotal: number): number {
+export function roundingOf(sale: Pick<ReceiptSale, 'total' | 'tax'>, itemsTotal: number): number {
     return sale.total - itemsTotal - sale.tax;
 }
 

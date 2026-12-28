@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     BookUser,
+    CalendarClock,
     ChartColumn,
     Citrus,
     ClipboardList,
@@ -50,6 +51,7 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 icon: ReceiptText,
                 isCurrent: (url) => url.startsWith('/sales') && !url.startsWith(CASHIER_SCREEN),
             },
+            { label: 'Pesanan', href: '/orders', icon: CalendarClock, isCurrent: startsWith('/orders') },
             { label: 'Laporan', href: '/reports', icon: ChartColumn, isCurrent: startsWith('/reports') },
             {
                 label: 'Pelanggan',

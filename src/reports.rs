@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use laravel::db::{self, Condition};
-use laravel::model::Column;
+use laravel::model::{Column, ComparableTo};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    CashOut, CashOutKind, DebtPayment, GRAMS_PER_KG, MovementKind, PaymentMethod, Payroll, Product, Role,
-    STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, StockMovement, Supplier, User,
+    CashOut, CashOutKind, DebtPayment, DepositOutcome, GRAMS_PER_KG, MovementKind, Order, PaymentMethod, Payroll,
+    Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, StockMovement, Supplier, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -55,7 +55,11 @@ impl StoreDays {
         }
     }
 
-    pub fn include<M>(&self, time: Column<M, Timestamp>) -> laravel::Result<Condition> {
+    /// Also for a time that may be empty, like when something was cancelled.
+    pub fn include<M, T>(&self, time: Column<M, T>) -> laravel::Result<Condition>
+    where
+        Timestamp: ComparableTo<T>,
+    {
         let end = self.last.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
 
         Ok(time.ge(self.start()?) & time.lt(end))
@@ -81,6 +85,8 @@ pub struct ValidSale {
     payment_method: PaymentMethod,
     tax: u32,
     total: u32,
+    /// Part of the total an order paid before.
+    deposit: u32,
     /// Value of the stock it took, which is minus like the movements it sums.
     stock_value: i64,
 }
@@ -93,7 +99,13 @@ impl ValidSale {
             .filter(Sale::voided_at.is_null())
             .filter(days.include(Sale::created_at)?)
             .when_some(cashier, |query, cashier| query.filter(Sale::user_id.eq(cashier.id)))
-            .select(["sales.created_at", "sales.payment_method", "sales.tax", "sales.total"])
+            .select([
+                "sales.created_at",
+                "sales.payment_method",
+                "sales.tax",
+                "sales.total",
+                "sales.deposit",
+            ])
             .add_select([StockMovement::cost.sum().alias("stock_value")])
             .group_by([Sale::id])
             .get()
@@ -101,7 +113,8 @@ impl ValidSale {
     }
 }
 
-/// Money in by method, from sales and from bon paid off. Bon is sold but not paid yet, so it isn't money in.
+/// Money in by method, from sales, bon paid off, and order deposits. Bon is sold but not paid yet, so it
+/// isn't money in. A deposit is money in on the day it's paid, and sold on the day it's picked up.
 #[derive(Default, Serialize)]
 pub struct PaymentTotals {
     cash: i64,
@@ -110,6 +123,10 @@ pub struct PaymentTotals {
     bon: i64,
     /// Bon paid off, already counted in its method.
     bon_paid: i64,
+    /// Order deposits paid, already counted in their method.
+    deposits: i64,
+    /// What orders picked up had paid before as deposits, so it isn't money in again.
+    deposits_used: i64,
 }
 
 impl PaymentTotals {
@@ -127,14 +144,28 @@ impl PaymentTotals {
             })
             .get()
             .await?;
+        // A cancelled order's deposit still came in that day, whatever became of it later.
+        let orders = Order::query()
+            .filter(Order::deposit.gt(0))
+            .filter(days.include(Order::created_at)?)
+            .when_some(cashier, |query, cashier| query.filter(Order::user_id.eq(cashier.id)))
+            .get()
+            .await?;
         let mut totals = PaymentTotals::default();
 
         for sale in sales {
-            *totals.of_method(sale.payment_method) += i64::from(sale.total);
+            *totals.of_method(sale.payment_method) += i64::from(sale.total) - i64::from(sale.deposit);
+            totals.deposits_used += i64::from(sale.deposit);
         }
         for payment in &debt_payments {
             *totals.of_method(payment.payment_method) += i64::from(payment.amount);
             totals.bon_paid += i64::from(payment.amount);
+        }
+        for order in &orders {
+            if let Some(method) = order.deposit_method {
+                *totals.of_method(method) += i64::from(order.deposit);
+                totals.deposits += i64::from(order.deposit);
+            }
         }
 
         Ok(totals)
@@ -151,7 +182,8 @@ impl PaymentTotals {
 }
 
 /// Profit is what sales leave after tax and the cost of the fruit sold and of the fruit thrown away,
-/// corrected by what stock counts found missing or extra, and minus what the store paid from the drawer.
+/// corrected by what stock counts found missing or extra, minus what the store paid from the drawer, and
+/// plus the deposits it kept from cancelled orders.
 #[derive(Default, Serialize)]
 pub struct Earnings {
     transactions: u32,
@@ -163,6 +195,8 @@ pub struct Earnings {
     stock_difference: i64,
     /// Plastic bags, ice, parking, and the like, paid from the drawer.
     store_costs: i64,
+    /// Deposits the store kept from cancelled orders.
+    forfeited_deposits: i64,
     profit: i64,
 }
 
@@ -178,6 +212,7 @@ impl Earnings {
             total.discarded += day.discarded;
             total.stock_difference += day.stock_difference;
             total.store_costs += day.store_costs;
+            total.forfeited_deposits += day.forfeited_deposits;
             total.profit += day.profit;
         }
 
@@ -204,6 +239,11 @@ impl Earnings {
         self.store_costs += i64::from(cash_out.amount);
         self.profit -= i64::from(cash_out.amount);
     }
+
+    fn add_forfeited_deposit(&mut self, order: &Order) {
+        self.forfeited_deposits += i64::from(order.deposit);
+        self.profit += i64::from(order.deposit);
+    }
 }
 
 /// Earnings of each store day that sold fruit, threw it away, counted stock, or paid store costs.
@@ -216,6 +256,13 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
             .entry(store_date(cash_out.created_at)?)
             .or_default()
             .add_store_cost(cash_out);
+    }
+    for order in &forfeited_deposits(days).await? {
+        let cancelled_at = order.cancelled_at.expect("a forfeited deposit's order was cancelled");
+        earnings
+            .entry(store_date(cancelled_at)?)
+            .or_default()
+            .add_forfeited_deposit(order);
     }
 
     for sale in sales {
@@ -237,6 +284,15 @@ async fn store_costs(days: StoreDays) -> laravel::Result<Vec<CashOut>> {
         .filter(CashOut::kind.eq(CashOutKind::BiayaToko))
         .filter(CashOut::cancelled_at.is_null())
         .filter(days.include(CashOut::created_at)?)
+        .get()
+        .await
+}
+
+/// Deposits kept from orders cancelled during `days`.
+async fn forfeited_deposits(days: StoreDays) -> laravel::Result<Vec<Order>> {
+    Order::query()
+        .filter(Order::deposit_outcome.eq(DepositOutcome::Hangus))
+        .filter(days.include(Order::cancelled_at)?)
         .get()
         .await
 }

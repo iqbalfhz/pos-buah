@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::{
-    Customer, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift,
+    Customer, MovementKind, Order, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift,
     StockMovement, User, round_total, store_now,
 };
 
@@ -53,23 +53,23 @@ struct LockedLine {
 }
 
 /// A line priced from its locked product, ready to be written.
-struct PricedLine {
-    product_id: u64,
-    product_name: String,
-    sell_by: SellBy,
-    price: u32,
+pub(super) struct PricedLine {
+    pub(super) product_id: u64,
+    pub(super) product_name: String,
+    pub(super) sell_by: SellBy,
+    pub(super) price: u32,
     unit_cost: u32,
     line_cost: i64,
-    quantity: u32,
+    pub(super) quantity: u32,
     full_price: u32,
-    discount: u32,
-    subtotal: u32,
+    pub(super) discount: u32,
+    pub(super) subtotal: u32,
 }
 
 /// What the customer owes, with the tax that is part of it.
-struct Bill {
-    tax: u32,
-    total: u32,
+pub(super) struct Bill {
+    pub(super) tax: u32,
+    pub(super) total: u32,
 }
 
 /// The customer a bon sale goes to, and what they owe with it.
@@ -95,15 +95,7 @@ pub async fn record(
             return Ok(sale);
         }
 
-        let lines = lock_lines(lines).await?;
-        reject_inactive(&lines)?;
-        let priced = price_lines(&lines, &current_prices(&lines))?;
-        reject_excess_discounts(&priced)?;
-        if exceeds_discount_limit(user, &settings, &priced) {
-            let limit = settings.max_discount_percent;
-            invalid!(items => format!("Diskon dari karyawan paling banyak {limit}% dari belanjaan."));
-        }
-        let bill = bill_for(&priced, settings.tax_percent)?;
+        let (priced, bill) = quote(user, &settings, lines).await?;
         let paid_amount = paid_amount_for(payment_method, paid_amount, bill.total)?;
         let bon = match (payment_method, customer_id) {
             (PaymentMethod::Bon, Some(customer_id)) => Some(bon_for(customer_id, bill.total).await?),
@@ -202,6 +194,87 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
         Ok(())
     })
     .await
+}
+
+/// Prices `lines` at today's prices, with the checks a sale at the cashier gets.
+pub(super) async fn quote(
+    user: &User,
+    settings: &Settings,
+    lines: &[SaleLine],
+) -> laravel::Result<(Vec<PricedLine>, Bill)> {
+    let lines = lock_lines(lines).await?;
+    reject_inactive(&lines)?;
+    let priced = price_lines(&lines, &current_prices(&lines))?;
+    reject_excess_discounts(&priced)?;
+    if exceeds_discount_limit(user, settings, &priced) {
+        let limit = settings.max_discount_percent;
+        invalid!(items => format!("Diskon dari karyawan paling banyak {limit}% dari belanjaan."));
+    }
+    let bill = bill_for(&priced, settings.tax_percent)?;
+
+    Ok((priced, bill))
+}
+
+/// Sells `order` at the prices it was ordered at, even if its products changed or stopped selling
+/// since. Its deposit paid part of the total before, so only the rest is paid now.
+pub(super) async fn record_pickup(
+    user: &User,
+    shift: &Shift,
+    order: &Order,
+    payment_method: Option<PaymentMethod>,
+    paid_amount: Option<u32>,
+) -> laravel::Result<Sale> {
+    let items = order.items().await?;
+    let lines: Vec<SaleLine> = items
+        .iter()
+        .map(|item| SaleLine {
+            product_id: item.product_id,
+            quantity: item.quantity,
+            discount: item.discount,
+        })
+        .collect();
+    let prices: Vec<u32> = items.iter().map(|item| item.price).collect();
+    let priced = price_lines(&lock_lines(&lines).await?, &prices)?;
+    let (payment_method, paid_amount) = pickup_payment(order, payment_method, paid_amount)?;
+
+    let sale = create!(Sale {
+        number: next_number().await?,
+        shift_id: shift.id,
+        user_id: user.id,
+        tax_percent: order.tax_percent,
+        tax: order.tax,
+        total: order.total,
+        payment_method,
+        paid_amount,
+        change_amount: paid_amount - order.rest(),
+        order_id: order.id,
+        deposit: order.deposit,
+    })
+    .await?;
+    record_lines(&sale, &priced).await?;
+
+    Ok(sale)
+}
+
+/// What is paid for the rest of an order. A deposit that covered it all leaves nothing to pay, and the
+/// sale goes by the deposit's method.
+fn pickup_payment(
+    order: &Order,
+    payment_method: Option<PaymentMethod>,
+    paid_amount: Option<u32>,
+) -> laravel::Result<(PaymentMethod, u32)> {
+    if order.rest() == 0 {
+        return Ok((order.deposit_method.unwrap_or(PaymentMethod::Cash), 0));
+    }
+
+    let Some(payment_method) = payment_method else {
+        invalid!(payment_method => "Pilih cara bayar sisanya.");
+    };
+
+    Ok((
+        payment_method,
+        paid_amount_for(payment_method, paid_amount, order.rest())?,
+    ))
 }
 
 /// A customer owing less than this bon already paid part of it, and voiding it would leave them

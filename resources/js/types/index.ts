@@ -186,9 +186,48 @@ export type Sale = {
     customer_debt: number | null;
     /** What the server's own prices made of an offline sale's total. */
     recalculated_total: number | null;
+    /** The order this sale picked up. */
+    order_id: number | null;
+    /** Part of the total the order paid before, as its deposit. */
+    deposit: number;
     voided_at: string | null;
     created_at: string;
 };
+
+export type DepositOutcome = 'dikembalikan' | 'hangus';
+
+export type OrderStatus = 'menunggu' | 'diambil' | 'dibatalkan';
+
+/** Fruit or paket ordered ahead, often with a deposit (DP). It's sold when picked up. */
+export type Order = {
+    id: number;
+    customer_name: string;
+    /** Shown to pemilik and to the cashier who took the order. */
+    phone: string | null;
+    /** Like "2026-12-24", a store day. */
+    pickup_on: string;
+    note: string | null;
+    tax_percent: number;
+    /** Part of the total. */
+    tax: number;
+    /** Priced when ordered, and kept until picked up. */
+    total: number;
+    deposit: number;
+    /** `null` without a deposit. */
+    deposit_method: Exclude<PaymentMethod, 'bon'> | null;
+    cancelled_at: string | null;
+    /** What became of a cancelled order's deposit. `null` without one. */
+    deposit_outcome: DepositOutcome | null;
+    /** The shift whose drawer paid a refunded deposit back. `null` when paid outside the drawer. */
+    refund_shift_id: number | null;
+    created_at: string;
+};
+
+/** Keeps the product's name and price as they were when ordered. */
+export type OrderItem = SaleItem & { product_id: number };
+
+/** An order in the list, with when it was picked up. */
+export type ListedOrder = Order & { picked_up_at: string | null };
 
 /** A sale in the history, with the name of who owes it when it is a bon. */
 export type ListedSale = Sale & { customer: string | null };
@@ -200,7 +239,14 @@ export type Voiding = {
 };
 
 /** Money in by method, with the bon sold apart. `bon_paid` is bon paid off, already in its method. */
-export type Payments = Record<PaymentMethod, number> & { bon_paid: number };
+export type Payments = Record<PaymentMethod, number> & {
+    /** Bon paid off, already counted in its method. */
+    bon_paid: number;
+    /** Order deposits paid, already counted in their method. */
+    deposits: number;
+    /** What orders picked up had paid before as deposits, so it isn't money in again. */
+    deposits_used: number;
+};
 
 /** Money a customer paid off their bon. */
 export type DebtPayment = {
@@ -218,10 +264,16 @@ export type DebtPayment = {
     created_at: string;
 };
 
-/** Who cancelled a bon payment, a cash out, or a supplier payment, and why. */
+/** Who cancelled a record, like a cash out, a supplier payment, or an order, and why. */
 export type Cancelling = {
     by: string;
     reason: string | null;
+};
+
+/** The running shift's drawer, whoever runs it. */
+export type Drawer = {
+    cashier: string;
+    expected_cash: number;
 };
 
 /** Where the store buys its fruit and pakets, sometimes on credit (tempo). */
@@ -305,7 +357,10 @@ export type LastReceipt = {
 export type ReceiptSale = Pick<
     Sale,
     'number' | 'tax_percent' | 'tax' | 'total' | 'payment_method' | 'paid_amount' | 'change_amount' | 'created_at'
->;
+> & {
+    /** Part of the total an order paid before. Offline sales never pick an order up. */
+    deposit?: number;
+};
 
 /** A sale made without a connection, waiting in this browser to be sent. */
 export type OfflineSale = ReceiptSale & {
@@ -371,6 +426,8 @@ export type Earnings = {
     stock_difference: number;
     /** Plastic bags, ice, parking, and the like, paid from the drawer. */
     store_costs: number;
+    /** Deposits the store kept from cancelled orders. */
+    forfeited_deposits: number;
     profit: number;
 };
 

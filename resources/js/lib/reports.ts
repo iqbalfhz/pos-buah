@@ -51,11 +51,14 @@ export function formatDuration(minutes: number): string {
     return hours > 0 ? `${hours} jam ${rest} menit` : `${rest} menit`;
 }
 
-/** What was sold: money in, less bon paid off from earlier sales, plus new bon not paid yet. */
+/**
+ * What was sold: money in, less bon paid off from earlier sales, plus new bon not paid yet. An order is
+ * sold when picked up, so its deposit counts then rather than when paid.
+ */
 export function salesOf(payments: Payments): number {
     const moneyIn = payments.cash + payments.qris + payments.transfer;
 
-    return moneyIn - payments.bon_paid + payments.bon;
+    return moneyIn - payments.bon_paid + payments.bon - payments.deposits + payments.deposits_used;
 }
 
 /** Like "dari Bu Ani · oleh Iqbal" or "38 transaksi · oleh Rina". */

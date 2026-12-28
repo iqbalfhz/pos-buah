@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 
-use crate::models::{Customer, User, store_now};
+use crate::models::{Customer, Order, User, store_now};
 use crate::reports::{
     CashOutEntry, Earnings, HourlySales, PaymentTotals, Period, PeriodFilters, ProductEarnings, ProductStock,
     ShiftSummary, StockNote, StoreDays, ValidSale, Wages, discounts, earnings_by_day, negative_stock, sales_to_review,
@@ -52,6 +52,8 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
             shifts_to_review => ShiftSummary::to_review().await?,
             overdue_customers => Customer::overdue(today).await?,
             running_out => ProductStock::running_out(today).await?,
+            orders_due => Order::due(today).await?,
+            today,
             shifts => ShiftSummary::during(days, None).await?,
         },
     ))

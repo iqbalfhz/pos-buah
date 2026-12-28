@@ -1,10 +1,11 @@
-// Turns a receipt, a debt reminder, or an order for a supplier into a WhatsApp chat sent by hand. The
-// number typed never reaches the server.
+// Turns a receipt, a debt reminder, an order slip, or an order for a supplier into a WhatsApp chat sent by
+// hand. The number typed never reaches the server.
+import { formatPickupDay, itemsTotal } from '@/lib/orders';
 import { formatRupiah } from '@/lib/products';
 import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
 import { formatKilograms, type OrderLine } from '@/lib/shopping';
 import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
-import type { BonReceipt, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
+import type { BonReceipt, Order, OrderItem, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
 
 const INDONESIA = '62';
 const WHATSAPP_CHAT = 'https://wa.me/';
@@ -30,6 +31,13 @@ export interface ReceiptContent {
     bon?: BonReceipt | null;
 }
 
+export interface OrderSlip {
+    order: Order;
+    items: OrderItem[];
+    cashier: string;
+    settings: Settings;
+}
+
 /** The number as WhatsApp links want it, like 6281234567890, or `null` when it isn't an Indonesian number. */
 export function whatsappNumber(typed: string): string | null {
     const match = INDONESIAN_PHONE.exec(typed.replace(PHONE_SEPARATORS, ''));
@@ -47,7 +55,28 @@ export function receiptText({ sale, items, itemsTotal, cashier, settings, bon }:
         storeLines(settings),
         [`Struk ${sale.number}`, formatStoreTime(sale.created_at), `Kasir: ${cashier}`],
         items.flatMap(itemLines),
-        [...totalLines(sale, itemsTotal), ...settlementLines(sale, bon)],
+        [...billLines(sale, itemsTotal), ...paymentLines(sale, bon)],
+        settings.receipt_footer ? [settings.receipt_footer] : [],
+    ];
+
+    return sections
+        .filter((lines) => lines.length > 0)
+        .map((lines) => lines.join('\n'))
+        .join('\n\n');
+}
+
+/** The printed order slip as a message, for whoever ordered to keep. */
+export function orderSlipText({ order, items, cashier, settings }: OrderSlip): string {
+    const sections = [
+        storeLines(settings),
+        [`Bukti pesanan #${order.id}`, formatStoreTime(order.created_at), `Kasir: ${cashier}`],
+        [
+            `Pemesan: ${order.customer_name}`,
+            `Diambil: ${formatPickupDay(order.pickup_on)}`,
+            ...(order.note ? [`Catatan: ${order.note}`] : []),
+        ],
+        items.flatMap(itemLines),
+        [...billLines(order, itemsTotal(items)), ...depositLines(order)],
         settings.receipt_footer ? [settings.receipt_footer] : [],
     ];
 
@@ -98,14 +127,36 @@ function itemLines(item: SaleItem): string[] {
     return item.discount > 0 ? [...lines, `Diskon: ${formatRupiah(-item.discount)}`] : lines;
 }
 
-function totalLines(sale: ReceiptSale, itemsTotal: number): string[] {
+function billLines(bill: Pick<ReceiptSale, 'tax_percent' | 'tax' | 'total'>, itemsTotal: number): string[] {
     return [
         `Jumlah: ${formatRupiah(itemsTotal)}`,
-        ...(sale.tax > 0 ? [`Pajak ${sale.tax_percent}%: ${formatRupiah(sale.tax)}`] : []),
-        `Pembulatan: ${formatRounding(roundingOf(sale, itemsTotal))}`,
-        `*Total: ${formatRupiah(sale.total)}*`,
-        `${PAYMENT_LABELS[sale.payment_method]}: ${formatRupiah(sale.paid_amount)}`,
+        ...(bill.tax > 0 ? [`Pajak ${bill.tax_percent}%: ${formatRupiah(bill.tax)}`] : []),
+        `Pembulatan: ${formatRounding(roundingOf(bill, itemsTotal))}`,
+        `*Total: ${formatRupiah(bill.total)}*`,
     ];
+}
+
+/** A pickup takes the order's deposit off first. One the deposit paid in full has nothing left to pay. */
+function paymentLines(sale: ReceiptSale, bon: BonReceipt | null | undefined): string[] {
+    const deposit = sale.deposit ?? 0;
+    const depositLines = deposit > 0 ? [`DP pesanan: ${formatRupiah(-deposit)}`] : [];
+    if (deposit > 0 && deposit === sale.total) {
+        return depositLines;
+    }
+
+    return [
+        ...depositLines,
+        `${PAYMENT_LABELS[sale.payment_method]}: ${formatRupiah(sale.paid_amount)}`,
+        ...settlementLines(sale, bon),
+    ];
+}
+
+function depositLines(order: Order): string[] {
+    const rest = `*Sisa saat diambil: ${formatRupiah(order.total - order.deposit)}*`;
+
+    return order.deposit_method
+        ? [`DP (${PAYMENT_LABELS[order.deposit_method]}): ${formatRupiah(order.deposit)}`, rest]
+        : [rest];
 }
 
 function unpaidBonLines(bon: UnpaidBon): string[] {

@@ -5,6 +5,7 @@ pub mod debt_payments;
 pub mod offline_logins;
 pub mod offline_sales;
 pub mod offline_shifts;
+pub mod orders;
 pub mod packings;
 pub mod payrolls;
 pub mod price_labels;
@@ -30,7 +31,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::models::User;
+use crate::models::{Shift, User};
 
 const TOO_MANY_ATTEMPTS: &str = "Terlalu banyak percobaan. Coba lagi satu menit lagi.";
 const PASSWORD_ATTEMPTS_PER_MINUTE: u32 = 5;
@@ -58,7 +59,7 @@ async fn confirm_current_password(auth: &Auth<User>, user: &User, current: Optio
 }
 
 /// Who cancelled a bon payment, a cash out, a supplier payment, a stock entry, a discard, a packing,
-/// or a payroll, and why.
+/// a payroll, or an order, and why.
 #[derive(Serialize)]
 struct Cancelling {
     by: String,
@@ -75,6 +76,27 @@ impl Cancelling {
         Ok(Some(Cancelling {
             by: User::find_or_fail(cancelled_by).await?.name,
             reason: reason.map(String::from),
+        }))
+    }
+}
+
+/// The drawer pemilik may pay a supplier or an order's deposit back from: the running shift's,
+/// whoever runs it.
+#[derive(Serialize)]
+struct Drawer {
+    cashier: String,
+    expected_cash: i64,
+}
+
+impl Drawer {
+    async fn running() -> laravel::Result<Option<Drawer>> {
+        let Some(shift) = Shift::running().await? else {
+            return Ok(None);
+        };
+
+        Ok(Some(Drawer {
+            cashier: User::find_or_fail(shift.user_id).await?.name,
+            expected_cash: shift.expected_cash().await?,
         }))
     }
 }

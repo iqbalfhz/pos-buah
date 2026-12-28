@@ -6,30 +6,21 @@ import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
 import DataTable from '@/components/DataTable';
 import DebtAmountField from '@/components/DebtAmountField';
+import DrawerSource from '@/components/DrawerSource';
 import EmptyState from '@/components/EmptyState';
 import { Figure, FigureRow } from '@/components/Figures';
 import PageHeader from '@/components/PageHeader';
 import Panel from '@/components/Panel';
-import RadioPills from '@/components/RadioPills';
 import Section from '@/components/Section';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Supplier, SupplierPayment, UnpaidStockIn } from '@/types';
+import type { Drawer, Supplier, SupplierPayment, UnpaidStockIn } from '@/types';
 
 // On a phone, the time sits under the product and the total waits for a wider screen, so what is
 // left to pay stays in view.
 const WIDE_ONLY = 'hidden sm:table-cell';
-const FROM_DRAWER = '1';
-const OUTSIDE_DRAWER = '0';
-
-/** The running shift's drawer, whoever runs it. */
-interface Drawer {
-    cashier: string;
-    expected_cash: number;
-}
-
 interface Props {
     supplier: Supplier;
     debt: number;
@@ -100,15 +91,6 @@ interface PaymentFormProps {
 
 function PaymentForm({ supplier, debt, drawer }: PaymentFormProps) {
     const [amount, setAmount] = useState('');
-    // Without a running shift there is no drawer to pay from, so the only choice is made already.
-    const [source, setSource] = useState(drawer ? '' : OUTSIDE_DRAWER);
-    const sources = [
-        ...(drawer ? [{ value: FROM_DRAWER, label: 'Laci' }] : []),
-        { value: OUTSIDE_DRAWER, label: 'Di luar laci' },
-    ];
-    const hint = drawer
-        ? `Laci shift ${drawer.cashier} seharusnya berisi ${formatRupiah(drawer.expected_cash)}. Di luar laci: transfer, atau uang pemilik sendiri.`
-        : 'Belum ada shift yang buka, jadi hanya bisa di luar laci: transfer, atau uang pemilik sendiri.';
 
     return (
         <Panel title="Catat pembayaran" className="max-w-md">
@@ -122,15 +104,7 @@ function PaymentForm({ supplier, debt, drawer }: PaymentFormProps) {
                     <>
                         <input type="hidden" name="supplier_id" value={supplier.id} />
                         <DebtAmountField debt={debt} amount={amount} onChange={setAmount} error={errors.amount} />
-                        <RadioPills
-                            legend="Uang dari"
-                            name="from_drawer"
-                            options={sources}
-                            value={source}
-                            onChange={setSource}
-                            hint={hint}
-                            error={errors.from_drawer}
-                        />
+                        <DrawerSource drawer={drawer} error={errors.from_drawer} />
                         <SubmitButton processing={processing}>Catat pembayaran</SubmitButton>
                     </>
                 )}

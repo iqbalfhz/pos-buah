@@ -19,6 +19,7 @@ import type {
     CurrentShift,
     CustomerWithDebt,
     DayEarnings,
+    Order,
     Payments,
     Product,
     ProductStock,
@@ -43,6 +44,8 @@ interface StoreProps {
     overdue_customers: CustomerWithDebt[];
     /** Active products about to run out, the soonest first. */
     running_out: ProductStock[];
+    /** Waiting orders due today or late, the longest late first. */
+    orders_due: Order[];
     stock: ProductStock[];
 }
 
@@ -80,7 +83,7 @@ function Greeting({ user, today }: { user: User; today: string }) {
 
 function StoreDashboard(props: StoreProps) {
     const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review } = props;
-    const { overdue_customers, running_out, stock } = props;
+    const { overdue_customers, running_out, orders_due, stock } = props;
     const today = days[days.length - 1];
     const yesterday = days[days.length - 2];
 
@@ -121,6 +124,8 @@ function StoreDashboard(props: StoreProps) {
                     uncountedShifts={uncounted_shifts}
                     shiftsToReview={shifts_to_review}
                     overdueCustomers={overdue_customers}
+                    ordersDue={orders_due}
+                    today={props.today}
                 />
             </div>
 
