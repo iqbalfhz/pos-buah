@@ -23,6 +23,8 @@ pub enum MovementKind {
     /// Undoes one row of a cancelled packing: its fruit comes back in, its pakets go out. Its note
     /// says why.
     BatalPacking,
+    /// Fruit a customer brought back, at the value it left with. Its note says why.
+    Retur,
 }
 
 /// Whether the supplier was paid when the stock came in, or the store pays later (tempo).

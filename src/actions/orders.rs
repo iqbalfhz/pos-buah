@@ -4,6 +4,7 @@ use laravel::time::civil::Date;
 use laravel::validation::invalid;
 
 use crate::actions::sales::{self, SaleLine};
+use crate::actions::shifts;
 use crate::models::{DepositOutcome, Order, OrderItem, PaymentMethod, Sale, Settings, Shift, User, store_now};
 
 pub struct NewOrder {
@@ -171,18 +172,5 @@ async fn refund_drawer(
         return Ok(None);
     }
 
-    match from_drawer {
-        None => invalid!(from_drawer => "Pilih dari laci atau di luar laci."),
-        Some(false) => Ok(None),
-        Some(true) => {
-            let Some(shift) = Shift::running().await? else {
-                invalid!(from_drawer => "Belum ada shift yang buka, jadi laci belum dipakai. Pilih di luar laci.");
-            };
-            if i64::from(order.deposit) > shift.expected_cash().await? {
-                invalid!(from_drawer => "Lebih dari uang yang seharusnya ada di laci.");
-            }
-
-            Ok(Some(shift.id))
-        }
-    }
+    shifts::paying_drawer(from_drawer, order.deposit).await
 }

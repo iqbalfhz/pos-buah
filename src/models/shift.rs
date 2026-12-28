@@ -6,7 +6,7 @@ use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CashOut, DebtPayment, Order, PaymentMethod, Sale, SupplierPayment, User};
+use crate::models::{CashOut, DebtPayment, Order, PaymentMethod, Sale, SaleReturn, SupplierPayment, User};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -118,7 +118,7 @@ impl Shift {
 
     /// Opening cash plus the shift's cash sales that weren't voided, less the deposits orders paid
     /// before, cash bon payments that weren't cancelled, and cash deposits. Minus the cash taken out,
-    /// paid to suppliers, and paid back for cancelled orders.
+    /// paid to suppliers, and paid back for cancelled orders and returns.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
         let cash_sales = || {
             Sale::query()
@@ -142,10 +142,22 @@ impl Shift {
 
         let cash_in = sold.unwrap_or(0) - paid_before.unwrap_or(0) + cash_payments.unwrap_or(0) + deposits.unwrap_or(0);
 
-        let cash_out =
-            self.cash_taken_out().await? + self.paid_to_suppliers().await? + self.refunded_deposits().await?;
+        let cash_out = self.cash_taken_out().await?
+            + self.paid_to_suppliers().await?
+            + self.refunded_deposits().await?
+            + self.refunded_returns().await?;
 
         Ok(i64::from(self.opening_cash) + cash_in - cash_out)
+    }
+
+    /// Cash paid back from the drawer for fruit customers returned.
+    pub async fn refunded_returns(&self) -> laravel::Result<i64> {
+        let refunded: Option<i64> = SaleReturn::query()
+            .filter(SaleReturn::shift_id.eq(self.id))
+            .sum(SaleReturn::refund)
+            .await?;
+
+        Ok(refunded.unwrap_or(0))
     }
 
     /// Deposits of cancelled orders paid back from the drawer.

@@ -75,6 +75,39 @@ pub struct SaleItem {
     pub subtotal: u32,
 }
 
+/// Fruit a customer brought back from a sale, and the money that went back with it.
+#[model]
+pub struct SaleReturn {
+    pub id: u64,
+    pub sale_id: u64,
+    pub user_id: u64,
+    /// The shift whose drawer paid cash back. Empty when it came from outside the drawer, or wasn't cash.
+    pub shift_id: Option<u64>,
+    /// Paid back the way the sale was paid. For a bon, it comes off what the customer owes.
+    pub refund: u32,
+    /// Part of the refund.
+    pub tax: u32,
+    pub reason: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// Part of a sale's line that came back. The sale item keeps its name and price.
+#[model]
+pub struct SaleReturnItem {
+    pub id: u64,
+    pub sale_return_id: u64,
+    pub sale_item_id: u64,
+    pub quantity: u32,
+    /// What the line's subtotal dropped by.
+    pub subtotal: u32,
+    /// Value of the stock that came back, at the cost it left with. Never reaches the browser.
+    #[serde(skip)]
+    pub cost: i64,
+    /// Thrown away rather than put back in stock.
+    pub discarded: bool,
+}
+
 impl Sale {
     /// Who owes this sale, when it is a bon.
     pub async fn customer(&self) -> laravel::Result<Option<Customer>> {
@@ -83,6 +116,38 @@ impl Sale {
         };
 
         Ok(Some(Customer::find_or_fail(customer_id).await?))
+    }
+
+    /// In the order they were rung up.
+    pub async fn items(&self) -> laravel::Result<Vec<SaleItem>> {
+        SaleItem::query()
+            .filter(SaleItem::sale_id.eq(self.id))
+            .order_by(SaleItem::id)
+            .get()
+            .await
+    }
+
+    /// Oldest first.
+    pub async fn returns(&self) -> laravel::Result<Vec<SaleReturn>> {
+        SaleReturn::query()
+            .filter(SaleReturn::sale_id.eq(self.id))
+            .order_by(SaleReturn::id)
+            .get()
+            .await
+    }
+}
+
+impl SaleItem {
+    /// What `quantity` of this line comes to, with its share of the line's discount taken off.
+    pub fn subtotal_of(&self, quantity: u32) -> u64 {
+        let discount = u64::from(self.discount) * u64::from(quantity) / u64::from(self.quantity);
+
+        self.sell_by.full_price(self.price, quantity).saturating_sub(discount)
+    }
+
+    /// Value of `quantity` of this line's stock, at the cost it left with.
+    pub fn cost_of(&self, quantity: u32) -> i64 {
+        self.sell_by.cost_of(self.cost, quantity)
     }
 }
 
@@ -103,6 +168,11 @@ impl SalePolicy {
         let open_shift = Shift::open_for(user).await?;
 
         Ok(open_shift.is_some_and(|shift| shift.id == sale.shift_id))
+    }
+
+    /// Fruit comes back on the terms a sale is voided.
+    pub async fn refund(user: &User, sale: &Sale) -> laravel::Result<bool> {
+        SalePolicy::void(user, sale).await
     }
 
     pub fn review(user: &User) -> bool {

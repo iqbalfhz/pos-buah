@@ -158,7 +158,7 @@ async fn bon_counts_as_sales_but_not_as_money_in(app: Application) -> laravel::R
         .equals("total.sales", 30_000)
         .equals(
             "payments",
-            json!({ "cash": 0, "qris": 10_000, "transfer": 0, "bon": 20_000, "bon_paid": 0, "deposits": 0, "deposits_used": 0 }),
+            json!({ "cash": 0, "qris": 10_000, "transfer": 0, "bon": 20_000, "bon_paid": 0, "deposits": 0, "deposits_used": 0, "refunds": 0 }),
         );
 
     Ok(())
@@ -284,7 +284,7 @@ async fn payments_are_money_in_on_the_day_they_are_paid(app: Application) -> lar
         .equals("total.sales", 0)
         .equals(
             "payments",
-            json!({ "cash": 5_000, "qris": 15_000, "transfer": 0, "bon": 0, "bon_paid": 20_000, "deposits": 0, "deposits_used": 0 }),
+            json!({ "cash": 5_000, "qris": 15_000, "transfer": 0, "bon": 0, "bon_paid": 20_000, "deposits": 0, "deposits_used": 0, "refunds": 0 }),
         );
     app.get("/reports?date=2026-12-21")
         .acting_as(&pemilik)
@@ -293,7 +293,7 @@ async fn payments_are_money_in_on_the_day_they_are_paid(app: Application) -> lar
         .equals("total.sales", 20_000)
         .equals(
             "payments",
-            json!({ "cash": 0, "qris": 0, "transfer": 0, "bon": 20_000, "bon_paid": 0, "deposits": 0, "deposits_used": 0 }),
+            json!({ "cash": 0, "qris": 0, "transfer": 0, "bon": 20_000, "bon_paid": 0, "deposits": 0, "deposits_used": 0, "refunds": 0 }),
         );
     app.get("/")
         .acting_as(&pemilik)
@@ -304,7 +304,7 @@ async fn payments_are_money_in_on_the_day_they_are_paid(app: Application) -> lar
     // Karyawan count only the money they took themselves.
     app.get("/reports").acting_as(&kasir).await.assert_inertia().equals(
         "payments",
-        json!({ "cash": 5_000, "qris": 0, "transfer": 0, "bon": 0, "bon_paid": 5_000, "deposits": 0, "deposits_used": 0 }),
+        json!({ "cash": 5_000, "qris": 0, "transfer": 0, "bon": 0, "bon_paid": 5_000, "deposits": 0, "deposits_used": 0, "refunds": 0 }),
     );
     app.get("/")
         .acting_as(&kasir)

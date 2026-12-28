@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{DebtPayment, Sale, Settings, User, store_days_since};
+use crate::models::{DebtPayment, Sale, SaleReturn, Settings, User, store_days_since};
 
 /// A regular pemilik know well enough to let them pay later (bon).
 #[model]
@@ -132,8 +132,8 @@ pub fn longest_unpaid_first(customers: &mut [CustomerWithDebt]) {
     customers.sort_by_key(|customer| Reverse(customer.debt_days));
 }
 
-/// What customers owe: their bon sales that weren't voided, minus their payments that weren't
-/// cancelled. `only` narrows it to one customer.
+/// What customers owe: their bon sales that weren't voided, less what returns took off them, minus
+/// their payments that weren't cancelled. `only` narrows it to one customer.
 async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     let bon: Vec<CustomerTotal> = db::table("sales")
         .filter(Sale::customer_id.is_not_null())
@@ -148,11 +148,32 @@ async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
         .await?;
 
     let mut debts: HashMap<u64, i64> = bon.into_iter().map(|row| (row.customer_id, row.total)).collect();
+    for (customer_id, returned) in returned_bon(only).await? {
+        *debts.entry(customer_id).or_default() -= returned;
+    }
     for (customer_id, paid) in payments(only).await? {
         *debts.entry(customer_id).or_default() -= paid;
     }
 
     Ok(debts)
+}
+
+/// What returns took off customers' bon. A returned sale is never voided. `only` narrows it to one
+/// customer.
+async fn returned_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
+    let returned: Vec<CustomerTotal> = db::table("sale_returns")
+        .join("sales", SaleReturn::sale_id.eq(Sale::id))
+        .filter(Sale::customer_id.is_not_null())
+        .when_some(only, |query, customer_id| {
+            query.filter(Sale::customer_id.eq(customer_id))
+        })
+        .select(["sales.customer_id"])
+        .add_select([SaleReturn::refund.sum().alias("total")])
+        .group_by([Sale::customer_id])
+        .get()
+        .await?;
+
+    Ok(returned.into_iter().map(|row| (row.customer_id, row.total)).collect())
 }
 
 /// What customers paid off, leaving out cancelled payments. `only` narrows it to one customer.
@@ -184,6 +205,7 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
         .order_by(Sale::id)
         .get()
         .await?;
+    let returned = returned_from(&sales).await?;
     let mut paid = payments(only).await?;
     let mut unpaid: HashMap<u64, Vec<UnpaidBon>> = HashMap::new();
 
@@ -191,10 +213,11 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
         let Some(customer_id) = sale.customer_id else {
             continue;
         };
+        let owed = i64::from(sale.total) - returned.get(&sale.id).copied().unwrap_or(0);
         let paid_left = paid.entry(customer_id).or_default();
-        let covered = (*paid_left).min(i64::from(sale.total));
+        let covered = (*paid_left).min(owed);
         *paid_left -= covered;
-        let remaining = i64::from(sale.total) - covered;
+        let remaining = owed - covered;
         if remaining > 0 {
             unpaid.entry(customer_id).or_default().push(UnpaidBon {
                 id: sale.id,
@@ -207,6 +230,21 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
     }
 
     Ok(unpaid)
+}
+
+/// What returns took off each of `sales`, by sale.
+async fn returned_from(sales: &[Sale]) -> laravel::Result<HashMap<u64, i64>> {
+    let returns = SaleReturn::query()
+        .filter(SaleReturn::sale_id.is_in(sales.iter().map(|sale| sale.id)))
+        .get()
+        .await?;
+    let mut returned: HashMap<u64, i64> = HashMap::new();
+
+    for sale_return in &returns {
+        *returned.entry(sale_return.sale_id).or_default() += i64::from(sale_return.refund);
+    }
+
+    Ok(returned)
 }
 
 /// Bon unpaid for more days than `reminder_days`. Without a setting, nothing is overdue.

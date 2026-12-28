@@ -22,6 +22,7 @@ describe('salesOf', () => {
             bon_paid: 15_000,
             deposits: 0,
             deposits_used: 0,
+            refunds: 0,
         };
 
         expect(salesOf(payments)).toBe(35_000 + 20_000 + 39_000);
@@ -37,9 +38,26 @@ describe('salesOf', () => {
             bon_paid: 0,
             deposits: 30_000,
             deposits_used: 40_000,
+            refunds: 0,
         };
 
         expect(salesOf(payments)).toBe(100_000);
+    });
+
+    test('takes off what returns paid back today, even for sales of earlier days', () => {
+        // 25.000 sold in cash today, 5.000 of it paid back, and 40.000 of an earlier QRIS sale paid back.
+        const payments = {
+            cash: 20_000,
+            qris: -40_000,
+            transfer: 0,
+            bon: 0,
+            bon_paid: 0,
+            deposits: 0,
+            deposits_used: 0,
+            refunds: 45_000,
+        };
+
+        expect(salesOf(payments)).toBe(-20_000);
     });
 });
 
@@ -79,6 +97,7 @@ describe('roundingOf', () => {
     const total = (sales: number, tax: number): Earnings => ({
         transactions: 2,
         sales,
+        returns: 0,
         tax,
         cost: 0,
         discarded: 0,

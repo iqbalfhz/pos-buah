@@ -42,6 +42,7 @@ pub fn routes(route: &mut Router) {
             resource!(shifts::overtime_approvals::{store});
             resource!(sales::{index, create, store, show});
             resource!(sales::voids::{create, store});
+            resource!(sales::sale_returns::{create, store, show}).shallow();
             resource!(sales::reviews::{store});
             resource!(orders::{index, create, store, show});
             resource!(orders::pickups::{store});

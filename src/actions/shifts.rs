@@ -2,6 +2,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 
 use crate::models::{Settings, Shift, ShiftKind, User};
 
@@ -126,4 +127,23 @@ async fn open_offline(cashier: &User, offline: &OfflineShift) -> laravel::Result
         needs_review: needs_review(cashier, None),
     })
     .await
+}
+
+/// The running shift whose drawer pays `amount` out for pemilik, or `None` when they pay it from outside
+/// the drawer.
+pub(super) async fn paying_drawer(from_drawer: Option<bool>, amount: u32) -> laravel::Result<Option<u64>> {
+    match from_drawer {
+        None => invalid!(from_drawer => "Pilih dari laci atau di luar laci."),
+        Some(false) => Ok(None),
+        Some(true) => {
+            let Some(shift) = Shift::running().await? else {
+                invalid!(from_drawer => "Belum ada shift yang buka, jadi laci belum dipakai. Pilih di luar laci.");
+            };
+            if i64::from(amount) > shift.expected_cash().await? {
+                invalid!(from_drawer => "Lebih dari uang yang seharusnya ada di laci.");
+            }
+
+            Ok(Some(shift.id))
+        }
+    }
 }

@@ -3,6 +3,7 @@ pub mod cash_outs;
 pub mod debt_payments;
 pub mod orders;
 pub mod payrolls;
+pub mod sale_returns;
 pub mod sales;
 pub mod shifts;
 pub mod stock;

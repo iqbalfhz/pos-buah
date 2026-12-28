@@ -232,6 +232,39 @@ export type ListedOrder = Order & { picked_up_at: string | null };
 /** A sale in the history, with the name of who owes it when it is a bon. */
 export type ListedSale = Sale & { customer: string | null };
 
+/** Fruit a customer brought back from a sale, and the money that went back with it. */
+export type SaleReturn = {
+    id: number;
+    sale_id: number;
+    /** Who recorded it. */
+    user_id: number;
+    /** The shift whose drawer paid cash back. `null` when it came from outside the drawer, or wasn't cash. */
+    shift_id: number | null;
+    /** Paid back the way the sale was paid. For a bon, it came off what the customer owes. */
+    refund: number;
+    /** Part of the refund. */
+    tax: number;
+    reason: string;
+    created_at: string;
+};
+
+/** Part of a sale's line that came back, named by its sale item. */
+export type ReturnedItem = {
+    product_name: string;
+    sell_by: SellBy;
+    quantity: number;
+    /** What the line's subtotal dropped by. */
+    subtotal: number;
+    /** Thrown away rather than put back in stock. */
+    discarded: boolean;
+};
+
+/** A return as receipts show it. */
+export type ReturnReceipt = SaleReturn & { items: ReturnedItem[] };
+
+/** A line of a sale, and how much of it is still on the receipt after its returns. */
+export type ReturnableItem = SaleItem & { left: number };
+
 /** Who voided a sale and why. */
 export type Voiding = {
     by: string;
@@ -246,6 +279,8 @@ export type Payments = Record<PaymentMethod, number> & {
     deposits: number;
     /** What orders picked up had paid before as deposits, so it isn't money in again. */
     deposits_used: number;
+    /** Paid back for returns in cash, QRIS, or transfer, already taken off their method. */
+    refunds: number;
 };
 
 /** Money a customer paid off their bon. */
@@ -418,7 +453,10 @@ export type Period = 'hari' | 'minggu' | 'bulan';
 
 export type Earnings = {
     transactions: number;
+    /** Already less the returns. */
     sales: number;
+    /** Paid back for fruit customers returned. */
+    returns: number;
     tax: number;
     cost: number;
     discarded: number;
@@ -491,7 +529,8 @@ export type MovementKind =
     | 'opname'
     | 'batal_masuk'
     | 'batal_terbuang'
-    | 'batal_packing';
+    | 'batal_packing'
+    | 'retur';
 
 /** Stock that came in, and who recorded it. */
 export type StockEntry = {

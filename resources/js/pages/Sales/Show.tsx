@@ -1,11 +1,11 @@
 import { Form, Link } from '@inertiajs/react';
-import { Plus, Printer } from 'lucide-react';
+import { Plus, Printer, Undo2 } from 'lucide-react';
 import { useEffect } from 'react';
 
 import Badge from '@/components/Badge';
 import ButtonLink from '@/components/ButtonLink';
 import PageHeader from '@/components/PageHeader';
-import Receipt, { CancelMark, ReceiptDesk } from '@/components/Receipt';
+import Receipt, { CancelMark, ReceiptDesk, ReturnMarks } from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import WhatsAppSend from '@/components/WhatsAppSend';
 import AppLayout from '@/layouts/AppLayout';
@@ -16,7 +16,7 @@ import { formatRupiah } from '@/lib/products';
 import { CASHIER_SCREEN, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import { receiptText } from '@/lib/whatsapp';
-import type { BonReceipt, Sale, SaleItem, Settings, Voiding } from '@/types';
+import type { BonReceipt, ReturnReceipt, Sale, SaleItem, Settings, Voiding } from '@/types';
 
 /** Refetched with every receipt, then kept for a whole shift in case the connection drops. */
 const CASHIER_SCREEN_CACHE: [number, string] = [0, '12h'];
@@ -27,14 +27,18 @@ interface Props {
     items_total: number;
     cashier: string;
     voiding: Voiding | null;
+    /** Oldest first. */
+    returns: ReturnReceipt[];
     can_void: boolean;
+    can_return: boolean;
     can_review: boolean;
     settings: Settings;
     bon: BonReceipt | null;
 }
 
 export default function SalesShow(props: Props) {
-    const { sale, items, items_total, cashier, voiding, can_void, can_review, settings, bon } = props;
+    const { sale, items, items_total, cashier, voiding, returns, can_void, can_return, can_review, settings, bon } =
+        props;
     const shouldPrint = usePrintWhenSaved();
 
     useEffect(() => {
@@ -68,6 +72,7 @@ export default function SalesShow(props: Props) {
                         cashier={cashier}
                         settings={settings}
                         bon={bon}
+                        footer={returns.length > 0 && <ReturnMarks total={sale.total} returns={returns} />}
                     >
                         {voiding && sale.voided_at && (
                             <CancelMark at={sale.voided_at} by={voiding.by} reason={voiding.reason} />
@@ -98,6 +103,12 @@ export default function SalesShow(props: Props) {
                             className="mt-3 border-t border-ink/10 pt-5"
                         />
                     )}
+                    {can_return && (
+                        <ButtonLink href={`/sales/${sale.id}/sale-returns/create`} variant="secondary" icon={Undo2}>
+                            Retur barang
+                        </ButtonLink>
+                    )}
+                    {returns.length > 0 && <ReturnSlips returns={returns} />}
                     {can_void && (
                         <Link
                             href={`/sales/${sale.id}/voids/create`}
@@ -109,6 +120,25 @@ export default function SalesShow(props: Props) {
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+/** Each return's own slip, to print it again. */
+function ReturnSlips({ returns }: { returns: ReturnReceipt[] }) {
+    return (
+        <nav aria-label="Bukti retur" className="mt-3 border-t border-ink/10 pt-5 text-sm">
+            <p className="font-medium">Bukti retur</p>
+            <ul className="mt-1">
+                {returns.map((sale_return) => (
+                    <li key={sale_return.id} className="flex justify-between gap-3 py-1 tabular-nums">
+                        <Link href={`/sale-returns/${sale_return.id}`} className="text-pine hover:underline">
+                            {formatStoreTime(sale_return.created_at)}
+                        </Link>
+                        <span className="text-ink/60">{formatRupiah(sale_return.refund)}</span>
+                    </li>
+                ))}
+            </ul>
+        </nav>
     );
 }
 

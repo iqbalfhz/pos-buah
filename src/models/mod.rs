@@ -22,7 +22,7 @@ pub use order::{DepositOutcome, Order, OrderItem, OrderPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use price_change::PriceChange;
 pub use product::{CashierProduct, GRAMS_PER_KG, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
-pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, round_total};
+pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, SaleReturn, SaleReturnItem, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
 pub use shift::{STORE_TIMEZONE, Shift, ShiftKind, ShiftPolicy, store_days_since, store_now};
 pub use stock_movement::{MovementKind, PackingPolicy, StockEntryPolicy, StockLossPolicy, StockMovement, StockPayment};

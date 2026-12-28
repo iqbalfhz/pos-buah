@@ -168,7 +168,8 @@ pub async fn last_receipt(now: &ZonedDateTime) -> laravel::Result<LastReceipt> {
     })
 }
 
-/// Puts back the stock a sale took, at the value it left with. A sale can only be voided once.
+/// Puts back the stock a sale took, at the value it left with. A sale can only be voided once, and
+/// not after part of it came back, since the money and stock of that return stay as they were.
 pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()> {
     db::transaction(async |_| {
         Settings::hold().await?;
@@ -176,7 +177,12 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
         if sale.voided_at.is_some() {
             invalid!(reason => "Transaksi ini sudah dibatalkan.");
         }
-        reject_paid_bon(&sale).await?;
+        if !sale.returns().await?.is_empty() {
+            invalid!(reason => "Transaksi ini sudah pernah diretur, jadi tidak bisa dibatalkan. Retur saja sisa barangnya.");
+        }
+        if owes_less_than(&sale, sale.total).await? {
+            invalid!(reason => "Bon ini sudah dibayar. Batalkan dulu pembayarannya, lalu kembalikan uangnya ke pelanggan.");
+        }
         update!(sale {
             voided_at: laravel::now()
         })
@@ -277,18 +283,14 @@ fn pickup_payment(
     ))
 }
 
-/// A customer owing less than this bon already paid part of it, and voiding it would leave them
-/// owing less than nothing.
-async fn reject_paid_bon(sale: &Sale) -> laravel::Result<()> {
+/// Whether a bon sale's customer owes less than `amount`, having paid part of it off already, so
+/// taking `amount` off their debt would leave them owing less than nothing.
+pub(super) async fn owes_less_than(sale: &Sale, amount: u32) -> laravel::Result<bool> {
     let Some(customer) = sale.customer().await? else {
-        return Ok(());
+        return Ok(false);
     };
 
-    if customer.debt().await? < i64::from(sale.total) {
-        invalid!(reason => "Bon ini sudah dibayar. Batalkan dulu pembayarannya, lalu kembalikan uangnya ke pelanggan.");
-    }
-
-    Ok(())
+    Ok(customer.debt().await? < i64::from(amount))
 }
 
 async fn sale_with(uuid: Uuid) -> laravel::Result<Option<Sale>> {
@@ -440,9 +442,14 @@ fn exceeds_discount_limit(cashier: &User, settings: &Settings, lines: &[PricedLi
     !cashier.is_pemilik() && discounts * 100 > full_price * u64::from(settings.max_discount_percent)
 }
 
-/// Tax comes on top of the discounted prices, without its fraction of a rupiah.
 fn bill_for(lines: &[PricedLine], tax_percent: u32) -> laravel::Result<Bill> {
     let items_total: u64 = lines.iter().map(|line| u64::from(line.subtotal)).sum();
+
+    bill_from(items_total, tax_percent)
+}
+
+/// Tax comes on top of the discounted prices, without its fraction of a rupiah.
+pub(super) fn bill_from(items_total: u64, tax_percent: u32) -> laravel::Result<Bill> {
     let tax = items_total * u64::from(tax_percent) / 100;
     let (Ok(tax), Ok(total)) = (u32::try_from(tax), u32::try_from(round_total(items_total + tax))) else {
         invalid!(items => TOO_LARGE);

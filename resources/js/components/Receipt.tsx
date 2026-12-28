@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 
-import { formatRupiah } from '@/lib/products';
+import { formatQuantity, formatRupiah } from '@/lib/products';
 import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
-import type { BonReceipt, ReceiptSale, SaleItem, Settings } from '@/types';
+import type { BonReceipt, ReceiptSale, ReturnReceipt, SaleItem, Settings } from '@/types';
 
 interface Props {
     sale: ReceiptSale;
@@ -15,9 +15,11 @@ interface Props {
     bon?: BonReceipt | null;
     /** Printed between the header and the items, like the void mark. */
     children?: ReactNode;
+    /** Printed under the payment, like what came back since. */
+    footer?: ReactNode;
 }
 
-export default function Receipt({ sale, items, itemsTotal, cashier, settings, bon, children }: Props) {
+export default function Receipt({ sale, items, itemsTotal, cashier, settings, bon, children, footer }: Props) {
     return (
         <ReceiptPaper
             settings={settings}
@@ -37,6 +39,8 @@ export default function Receipt({ sale, items, itemsTotal, cashier, settings, bo
                 <ReceiptBill bill={sale} itemsTotal={itemsTotal} />
                 <ReceiptPayment sale={sale} bon={bon} />
             </div>
+
+            {footer}
         </ReceiptPaper>
     );
 }
@@ -150,6 +154,29 @@ export function ReceiptTotal({ label, children }: { label: string; children: Rea
             <span>{label}</span>
             <span>{children}</span>
         </p>
+    );
+}
+
+/** What came back of a sale, each return with what it paid back, and the total left after them. */
+export function ReturnMarks({ total, returns }: { total: number; returns: ReturnReceipt[] }) {
+    const refunded = returns.reduce((sum, sale_return) => sum + sale_return.refund, 0);
+
+    return (
+        <div className="mt-2 border-t border-dashed border-black/60 pt-1.5">
+            <p className="text-center text-[13px] font-semibold">RETUR</p>
+            {returns.map((sale_return) => (
+                <div key={sale_return.id} className="py-0.5">
+                    <p>{formatStoreTime(sale_return.created_at)}</p>
+                    {sale_return.items.map((item, index) => (
+                        <p key={index} className="break-words">
+                            {item.product_name} {formatQuantity(item.sell_by, item.quantity)}
+                        </p>
+                    ))}
+                    <ReceiptRow label="Dikembalikan">{formatRupiah(-sale_return.refund)}</ReceiptRow>
+                </div>
+            ))}
+            <ReceiptTotal label="Sisa total">{formatRupiah(total - refunded)}</ReceiptTotal>
+        </div>
     );
 }
 

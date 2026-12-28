@@ -66,7 +66,7 @@ function priceFor(product: CashierProduct, quantityInSale: number): number {
 }
 
 /** Weighed fruit is priced per kg, dropping fractions of a rupiah. */
-function lineFullPrice(product: CashierProduct, price: number, quantity: number): number {
+export function lineFullPrice(product: Pick<CashierProduct, 'sell_by'>, price: number, quantity: number): number {
     return product.sell_by === 'berat' ? Math.floor((price * quantity) / GRAMS_PER_KG) : price * quantity;
 }
 

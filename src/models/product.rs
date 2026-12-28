@@ -23,6 +23,16 @@ impl SellBy {
             SellBy::Paket => 1,
         }
     }
+
+    /// `price` per kg or paket times `quantity`, dropping fractions of a rupiah.
+    pub fn full_price(self, price: u32, quantity: u32) -> u64 {
+        u64::from(price) * u64::from(quantity) / self.units_per_price().unsigned_abs()
+    }
+
+    /// Rupiah value of `quantity` stock units at `unit_cost` per kg or paket.
+    pub fn cost_of(self, unit_cost: u32, quantity: u32) -> i64 {
+        divide_rounded(i64::from(unit_cost) * i64::from(quantity), self.units_per_price())
+    }
 }
 
 /// The few fields a form needs to pick a product, without its prices or cost.
@@ -102,10 +112,7 @@ impl Product {
 
     /// Rupiah value of `quantity` stock units at the average cost.
     pub fn cost_of(&self, quantity: u32) -> i64 {
-        divide_rounded(
-            i64::from(self.avg_cost) * i64::from(quantity),
-            self.sell_by.units_per_price(),
-        )
+        self.sell_by.cost_of(self.avg_cost, quantity)
     }
 
     /// What `cost` rupiah for `quantity` stock units comes to per kg or paket.
@@ -137,9 +144,8 @@ impl Product {
         }
     }
 
-    /// `price` per kg or paket times `quantity`, dropping fractions of a rupiah.
     pub fn full_price(&self, price: u32, quantity: u32) -> u64 {
-        u64::from(price) * u64::from(quantity) / self.sell_by.units_per_price().unsigned_abs()
+        self.sell_by.full_price(price, quantity)
     }
 }
 

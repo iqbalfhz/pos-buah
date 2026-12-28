@@ -21,6 +21,7 @@ interface Props {
     paid_to_suppliers: number;
     /** Deposits of cancelled orders paid back from the drawer. */
     refunded_deposits: number;
+    refunded_returns: number;
     cash_difference: number | null;
     cashier: string;
     /** `null` while running or uncounted. */
@@ -33,7 +34,7 @@ interface Props {
 
 export default function ShiftsShow(props: Props) {
     const { shown_shift: shift, expected_cash, cash_taken_out, paid_to_suppliers, cash_difference, cashier } = props;
-    const { refunded_deposits, can_review, can_review_overtime } = props;
+    const { refunded_deposits, refunded_returns, can_review, can_review_overtime } = props;
     const { user } = usePage<SharedProps & { user: User }>().props;
 
     return (
@@ -62,6 +63,7 @@ export default function ShiftsShow(props: Props) {
                     {cash_taken_out > 0 && <Row label="Kas keluar">{formatRupiah(-cash_taken_out)}</Row>}
                     {paid_to_suppliers > 0 && <Row label="Bayar pemasok">{formatRupiah(-paid_to_suppliers)}</Row>}
                     {refunded_deposits > 0 && <Row label="DP dikembalikan">{formatRupiah(-refunded_deposits)}</Row>}
+                    {refunded_returns > 0 && <Row label="Uang retur">{formatRupiah(-refunded_returns)}</Row>}
                     <Row label="Seharusnya di laci">{formatRupiah(expected_cash)}</Row>
                     <Row label="Uang dihitung">
                         {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}

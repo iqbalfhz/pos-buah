@@ -34,6 +34,7 @@ export const MOVEMENT_LABELS: Record<MovementKind, string> = {
     batal_masuk: 'Batal stok masuk',
     batal_terbuang: 'Batal terbuang',
     batal_packing: 'Batal packing',
+    retur: 'Retur',
 };
 
 export function formatDay(date: string): string {

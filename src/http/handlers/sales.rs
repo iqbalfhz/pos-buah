@@ -1,4 +1,5 @@
 pub mod reviews;
+pub mod sale_returns;
 pub mod voids;
 
 use laravel::inertia::{self, Page, props};
@@ -12,8 +13,8 @@ use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
 use crate::models::{
-    Customer, MovementKind, OfflinePass, PaymentMethod, Product, Sale, SaleItem, SalePolicy, Settings, Shift,
-    StockMovement, User, store_now,
+    Customer, MovementKind, OfflinePass, PaymentMethod, Product, Sale, SalePolicy, Settings, Shift, StockMovement,
+    User, store_now,
 };
 use crate::reports::StoreDays;
 
@@ -171,22 +172,20 @@ pub async fn store(
 pub async fn show(user: Authenticated<User>, sale: Sale) -> laravel::Result<Page> {
     user.authorize(SalePolicy::view, &sale).await?;
 
-    let items = SaleItem::query()
-        .filter(SaleItem::sale_id.eq(sale.id))
-        .order_by(SaleItem::id)
-        .get()
-        .await?;
+    let items = sale.items().await?;
     let items_total: u64 = items.iter().map(|item| u64::from(item.subtotal)).sum();
     let cashier = User::find_or_fail(sale.user_id).await?.name;
     let voiding = voiding_of(&sale).await?;
-    let can_void = sale.voided_at.is_none() && user.can(SalePolicy::void, &sale).await?;
+    let returns = sale_returns::receipts_of(&sale).await?;
+    let can_void = sale.voided_at.is_none() && returns.is_empty() && user.can(SalePolicy::void, &sale).await?;
+    let can_return = sale_returns::can_return(&user, &sale).await?;
     let can_review = sale.needs_review && user.can(SalePolicy::review, ()).await?;
     let settings = Settings::current().await?;
     let bon = bon_of(&sale).await?;
 
     Ok(inertia::render(
         "Sales/Show",
-        props! { sale, items, items_total, cashier, voiding, can_void, can_review, settings, bon },
+        props! { sale, items, items_total, cashier, voiding, returns, can_void, can_return, can_review, settings, bon },
     ))
 }
 

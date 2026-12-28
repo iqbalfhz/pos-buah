@@ -130,6 +130,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 21. Penjualan per jam: bagian Per jam di Laporan pemilik, berisi transaksi dan penjualan setiap jam toko, supaya jam ramai kelihatan untuk mengatur shift dan stok segar. Aturannya di bagian 7. Selesai 26 Desember 2026.
 22. Label harga: label harga eceran dan grosir yang dicetak di kertas struk dari halaman Harga, dengan produk yang harganya berubah hari ini sudah terpilih. Aturannya di bagian 7. Selesai 26 Desember 2026.
 23. Pesanan parsel dengan DP: parsel atau buah yang dipesan untuk diambil nanti, dengan DP dari 0 sampai lunas. Bukti pesanan bisa dicetak dan dikirim lewat WhatsApp. Saat diambil, pesanan menjadi penjualan biasa. Pemilik bisa membatalkannya, dengan DP dikembalikan atau hangus. Aturannya di bagian 7. Selesai 26 Desember 2026.
+24. Retur sebagian: pembeli mengembalikan sebagian berat atau jumlah barang dari struk. Sisa totalnya dihitung ulang, uangnya kembali lewat cara bayar yang sama, dan buahnya kembali ke stok atau dibuang. Bukti retur tercetak, dan struk aslinya ditandai RETUR. Aturannya di bagian 7. Selesai 28 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -276,9 +277,9 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | product_id | |
 | user_id | Yang mencatat |
 | sale_id | Diisi kalau terkait transaksi |
-| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang`, `batal_packing` |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang`, `batal_packing`, `retur` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik. `retur`: nilai saat terjual yang kembali |
 | supplier_id | Pemasok. Hanya untuk `masuk` |
 | supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` |
 | on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak |
@@ -287,7 +288,7 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | cancelled_at | Kapan stok masuk, buah terbuang, atau packing ini dibatalkan. Hanya untuk `masuk`, `terbuang`, dan `packing` |
 | cancelled_by | Yang membatalkan |
 | cancel_reason | Alasan pembatalan |
-| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, `batal_terbuang`, dan `batal_packing`: alasan pembatalan |
+| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, `batal_terbuang`, dan `batal_packing`: alasan pembatalan. `retur`: alasan retur |
 | created_at | |
 
 Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi. Setiap baris buah menunjuk ke baris paketnya lewat `packing_id`.
@@ -295,6 +296,7 @@ Stok opname dicatat sebagai satu baris `opname` per produk yang berubah: minus k
 Stok masuk yang dibatalkan tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_masuk` menarik lagi jumlah dan harga belinya.
 Buah terbuang yang dibatalkan juga tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_terbuang` mengembalikan jumlah dan nilainya.
 Packing yang dibatalkan juga tetap ada. Semua barisnya diberi `cancelled_at`, lalu satu baris `batal_packing` untuk setiap baris itu mengembalikan buahnya dan menarik paketnya.
+Setiap baris yang diretur dicatat sebagai satu baris `retur` (plus) dengan sale_id-nya. Kalau buahnya dibuang, ada juga satu baris `terbuang` (minus, tanpa sale_id) dengan nilai yang sama dan catatan "Retur nomor-struk: alasan".
 
 ### settings
 
@@ -426,6 +428,33 @@ Pesanan untuk diambil nanti. Tidak bisa diubah, hanya dibatalkan satu kali. Pesa
 | order_id | |
 | product_id | |
 | product_name, sell_by, price, quantity, discount, subtotal | Seperti di sale_items, dihitung saat pesanan dicatat. Modal baru diambil saat pesanan diambil |
+
+### sale_returns
+
+Barang yang dikembalikan pembeli dari satu transaksi. Tidak bisa diubah atau dibatalkan. Satu transaksi boleh diretur berkali-kali sampai barangnya habis.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| sale_id | Transaksi yang diretur |
+| user_id | Yang mencatat |
+| shift_id | Shift yang lacinya dipakai mengembalikan uang tunai. Kosong kalau dari luar laci atau bukan tunai |
+| refund | Uang yang dikembalikan lewat cara bayar transaksinya. Untuk bon: utang yang berkurang |
+| tax | Pajak yang ikut dikembalikan, bagian dari refund |
+| reason | Alasan retur, paling banyak 200 huruf |
+| created_at | Waktu retur, hari yang dipakai laporan |
+
+### sale_return_items
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| sale_return_id | |
+| sale_item_id | Baris struk yang diretur. Nama, harga, dan diskonnya diambil dari sini |
+| quantity | Gram atau jumlah paket yang kembali |
+| subtotal | Turunnya subtotal baris itu, tanpa pajak |
+| cost | Nilai modal saat terjual dari buah yang kembali |
+| discarded | Ya kalau buahnya dibuang, tidak kalau kembali ke stok |
 
 ## 6. Aturan
 
@@ -740,6 +769,17 @@ Diputuskan 26 Desember 2026, pesanan parsel:
 - Uang masuk mencatat DP pada hari diterima, dengan keterangan "Termasuk DP pesanan". Penjualan, laba, dan penjualan per jam menghitung seluruh total pesanan pada hari diambil. DP hangus menjadi laba pada hari pesanan dibatalkan, sebagai baris "DP hangus" di Rincian laba.
 - Perlu dicek milik pemilik, di Beranda dan Laporan, menampilkan pesanan menunggu yang tanggal ambilnya hari ini atau sudah lewat. Daftar Pesanan memberi tanda "Hari ini", "Besok", atau "Lewat N hari" untuk semua orang.
 - Daftar Pesanan punya tiga pilihan: Menunggu (urut tanggal ambil), Diambil, dan Dibatalkan. Dua pilihan terakhir menampilkan 50 terbaru.
+
+Diputuskan 28 Desember 2026, retur sebagian:
+- Yang boleh retur sama dengan yang boleh membatalkan: karyawan hanya transaksinya sendiri selama shift-nya masih buka, pemilik semua transaksi termasuk hari sebelumnya. Hanya online.
+- Struk yang dibatalkan dan transaksi pengambilan pesanan tidak bisa diretur (batalkan saja pengambilannya). Struk yang sudah diretur tidak bisa dibatalkan lagi, tapi sisa barangnya boleh diretur sampai habis.
+- Yang dikembalikan boleh sebagian berat atau jumlah dari setiap baris. Harga per kg tetap seperti di struk, jadi harga grosir tetap grosir, dan diskon baris ikut berkurang sebanding.
+- Sisa barang dihitung ulang dengan pajak di struk (bukan pajak sekarang) dan pembulatan Rp500. Uang kembali = sisa total sebelumnya dikurangi sisa total yang baru. Kalau semua barang kembali, seluruh sisa total dikembalikan.
+- Buahnya dipilih per baris: kembali ke stok, atau dibuang dan dicatat sebagai buah terbuang dengan alasan retur. Keduanya bernilai modal saat terjual.
+- Uang kembali mengikuti cara bayarnya. Tunai dari karyawan keluar dari laci shift-nya sendiri. Pemilik memilih laci shift yang sedang berjalan atau di luar laci, seperti mengembalikan DP. Uang dari laci paling banyak sebesar uang yang seharusnya ada di laci. QRIS dan transfer dikembalikan di luar laci. Bon mengurangi utang pelanggan, dan ditolak kalau utangnya sudah kurang dari uang retur.
+- Laporan menghitung retur pada hari retur, jadi hari penjualannya tidak berubah. Penjualan, pajak, modal, dan angka per produk turun pada hari itu, dan Rincian laba menampilkan baris "Retur". Uang masuk per cara bayar ikut berkurang, dengan keterangan "Sudah dikurangi retur".
+- Grafik per jam, Terlaris di Beranda, dan perkiraan stok habis tetap menghitung penjualan asli, karena ketiganya melihat kapan dan berapa banyak pembeli datang.
+- Bukti retur tercetak otomatis setelah disimpan, berisi barang yang kembali, uang kembali, sisa total struk, dan alasannya. Struk asli yang dicetak ulang menampilkan bagian RETUR dengan sisa totalnya. Pesan WhatsApp struk tetap berisi struk asli.
 
 ## 8. Risiko
 

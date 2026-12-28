@@ -165,8 +165,11 @@ export default function ReportsStore(props: Props) {
 function EarningsLedger({ total }: { total: Earnings }) {
     return (
         <dl className="text-sm tabular-nums">
-            <LedgerRow label={`Penjualan, ${total.transactions} transaksi`}>{formatRupiah(total.sales)}</LedgerRow>
-            {total.tax > 0 && <LedgerRow label="Pajak untuk disetor">{formatRupiah(-total.tax)}</LedgerRow>}
+            <LedgerRow label={`Penjualan, ${total.transactions} transaksi`}>
+                {formatRupiah(total.sales + total.returns)}
+            </LedgerRow>
+            {total.returns > 0 && <LedgerRow label="Retur">{formatRupiah(-total.returns)}</LedgerRow>}
+            {total.tax !== 0 && <LedgerRow label="Pajak untuk disetor">{formatRupiah(-total.tax)}</LedgerRow>}
             <LedgerRow label="Modal buah terjual">{formatRupiah(-total.cost)}</LedgerRow>
             <LedgerRow label="Buah terbuang">{formatRupiah(-total.discarded)}</LedgerRow>
             {total.stock_difference !== 0 && (

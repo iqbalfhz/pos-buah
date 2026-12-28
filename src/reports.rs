@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{
     CashOut, CashOutKind, DebtPayment, DepositOutcome, GRAMS_PER_KG, MovementKind, Order, PaymentMethod, Payroll,
-    Product, Role, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, StockMovement, Supplier, User,
+    Product, Role, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SaleReturnItem, SellBy, Settings, Shift, StockMovement,
+    Supplier, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -113,8 +114,44 @@ impl ValidSale {
     }
 }
 
-/// Money in by method, from sales, bon paid off, and order deposits. Bon is sold but not paid yet, so it
-/// isn't money in. A deposit is money in on the day it's paid, and sold on the day it's picked up.
+/// What a return paid back, the way its sale was paid, and the value of the stock it took back.
+#[derive(db::FromRow)]
+struct Refund {
+    created_at: Timestamp,
+    payment_method: PaymentMethod,
+    refund: u32,
+    tax: u32,
+    /// Plus, like the stock it put back.
+    stock_value: i64,
+}
+
+impl Refund {
+    /// Returns made during `days`, which count on the day they were made. `cashier` narrows them to
+    /// the ones that cashier recorded.
+    async fn during(days: StoreDays, cashier: Option<&User>) -> laravel::Result<Vec<Refund>> {
+        db::table("sale_returns")
+            .join("sales", SaleReturn::sale_id.eq(Sale::id))
+            .join("sale_return_items", SaleReturnItem::sale_return_id.eq(SaleReturn::id))
+            .filter(days.include(SaleReturn::created_at)?)
+            .when_some(cashier, |query, cashier| {
+                query.filter(SaleReturn::user_id.eq(cashier.id))
+            })
+            .select([
+                "sale_returns.created_at",
+                "sales.payment_method",
+                "sale_returns.refund",
+                "sale_returns.tax",
+            ])
+            .add_select([SaleReturnItem::cost.sum().alias("stock_value")])
+            .group_by([SaleReturn::id])
+            .get()
+            .await
+    }
+}
+
+/// Money in by method, from sales, bon paid off, and order deposits, less what returns paid back. Bon is
+/// sold but not paid yet, so it isn't money in. A deposit is money in on the day it's paid, and sold on
+/// the day it's picked up.
 #[derive(Default, Serialize)]
 pub struct PaymentTotals {
     cash: i64,
@@ -127,6 +164,8 @@ pub struct PaymentTotals {
     deposits: i64,
     /// What orders picked up had paid before as deposits, so it isn't money in again.
     deposits_used: i64,
+    /// Paid back for returns in cash, QRIS, or transfer, already taken off their method.
+    refunds: i64,
 }
 
 impl PaymentTotals {
@@ -167,6 +206,12 @@ impl PaymentTotals {
                 totals.deposits += i64::from(order.deposit);
             }
         }
+        for refund in &Refund::during(days, cashier).await? {
+            *totals.of_method(refund.payment_method) -= i64::from(refund.refund);
+            if refund.payment_method != PaymentMethod::Bon {
+                totals.refunds += i64::from(refund.refund);
+            }
+        }
 
         Ok(totals)
     }
@@ -183,11 +228,15 @@ impl PaymentTotals {
 
 /// Profit is what sales leave after tax and the cost of the fruit sold and of the fruit thrown away,
 /// corrected by what stock counts found missing or extra, minus what the store paid from the drawer, and
-/// plus the deposits it kept from cancelled orders.
+/// plus the deposits it kept from cancelled orders. A return takes its refund off the sales, its tax off
+/// the tax, and its fruit off the cost, on the day it was made.
 #[derive(Default, Serialize)]
 pub struct Earnings {
     transactions: u32,
+    /// Already less the returns.
     sales: i64,
+    /// Paid back for fruit customers returned.
+    returns: i64,
     tax: i64,
     cost: i64,
     discarded: i64,
@@ -207,6 +256,7 @@ impl Earnings {
         for day in days.values() {
             total.transactions += day.transactions;
             total.sales += day.sales;
+            total.returns += day.returns;
             total.tax += day.tax;
             total.cost += day.cost;
             total.discarded += day.discarded;
@@ -225,6 +275,14 @@ impl Earnings {
         self.tax += i64::from(sale.tax);
         self.cost -= sale.stock_value;
         self.profit += i64::from(sale.total) - i64::from(sale.tax) + sale.stock_value;
+    }
+
+    fn add_return(&mut self, refund: &Refund) {
+        self.sales -= i64::from(refund.refund);
+        self.returns += i64::from(refund.refund);
+        self.tax -= i64::from(refund.tax);
+        self.cost -= refund.stock_value;
+        self.profit -= i64::from(refund.refund) - i64::from(refund.tax) - refund.stock_value;
     }
 
     fn add_movement(&mut self, movement: &StockMovement) {
@@ -246,7 +304,7 @@ impl Earnings {
     }
 }
 
-/// Earnings of each store day that sold fruit, threw it away, counted stock, or paid store costs.
+/// Earnings of each store day that sold fruit, took it back, threw it away, counted stock, or paid store costs.
 pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::Result<BTreeMap<Date, Earnings>> {
     let movements = profit_movements(days).await?;
     let mut earnings: BTreeMap<Date, Earnings> = BTreeMap::new();
@@ -267,6 +325,12 @@ pub async fn earnings_by_day(days: StoreDays, sales: &[ValidSale]) -> laravel::R
 
     for sale in sales {
         earnings.entry(store_date(sale.created_at)?).or_default().add_sale(sale);
+    }
+    for refund in &Refund::during(days, None).await? {
+        earnings
+            .entry(store_date(refund.created_at)?)
+            .or_default()
+            .add_return(refund);
     }
     for movement in &movements {
         earnings
@@ -308,8 +372,8 @@ async fn profit_movements(days: StoreDays) -> laravel::Result<Vec<StockMovement>
         .await
 }
 
-/// What one product added to profit: its sales after discounts and without tax, minus the cost of
-/// what it sold, the fruit thrown away, and what stock counts found missing.
+/// What one product added to profit: its sales after discounts and returns and without tax, minus the cost
+/// of what it sold and didn't get back, the fruit thrown away, and what stock counts found missing.
 #[derive(Serialize)]
 pub struct ProductEarnings {
     product_id: u64,
@@ -340,9 +404,18 @@ struct ProductCost {
     cost: i64,
 }
 
+/// What came back of one product, with what its lines dropped by and the value of its stock.
+#[derive(db::FromRow)]
+struct ProductReturns {
+    product_id: u64,
+    quantity: i64,
+    sales: i64,
+    cost: i64,
+}
+
 impl ProductEarnings {
-    /// Products that sold, lost fruit, or were counted during `days`, most profitable first. Sales
-    /// round their totals to Rp500, which belongs to no product.
+    /// Products that sold, came back, lost fruit, or were counted during `days`, most profitable first.
+    /// Sales round their totals to Rp500, which belongs to no product.
     pub async fn during(days: StoreDays) -> laravel::Result<Vec<ProductEarnings>> {
         let products: HashMap<u64, Product> = Product::query()
             .get()
@@ -357,6 +430,9 @@ impl ProductEarnings {
         }
         for row in ProductCost::during(days).await? {
             product_entry(&mut by_product, &products, row.product_id).add_cost(&row);
+        }
+        for row in ProductReturns::during(days).await? {
+            product_entry(&mut by_product, &products, row.product_id).add_returns(&row);
         }
         for movement in profit_movements(days).await? {
             product_entry(&mut by_product, &products, movement.product_id).add_movement(&movement);
@@ -400,6 +476,13 @@ impl ProductEarnings {
         self.profit += row.cost;
     }
 
+    fn add_returns(&mut self, row: &ProductReturns) {
+        self.sold -= row.quantity;
+        self.sales -= row.sales;
+        self.cost -= row.cost;
+        self.profit -= row.sales - row.cost;
+    }
+
     fn add_movement(&mut self, movement: &StockMovement) {
         match movement.kind {
             MovementKind::Opname => self.stock_difference += movement.cost,
@@ -433,6 +516,25 @@ impl ProductSales {
             .add_select([
                 SaleItem::quantity.sum().alias("quantity"),
                 SaleItem::subtotal.sum().alias("sales"),
+            ])
+            .group_by([SaleItem::product_id])
+            .get()
+            .await
+    }
+}
+
+impl ProductReturns {
+    /// Lines returned during `days`, by the product their sale item sold.
+    async fn during(days: StoreDays) -> laravel::Result<Vec<ProductReturns>> {
+        db::table("sale_return_items")
+            .join("sale_returns", SaleReturnItem::sale_return_id.eq(SaleReturn::id))
+            .join("sale_items", SaleReturnItem::sale_item_id.eq(SaleItem::id))
+            .filter(days.include(SaleReturn::created_at)?)
+            .select(["sale_items.product_id"])
+            .add_select([
+                SaleReturnItem::quantity.sum().alias("quantity"),
+                SaleReturnItem::subtotal.sum().alias("sales"),
+                SaleReturnItem::cost.sum().alias("cost"),
             ])
             .group_by([SaleItem::product_id])
             .get()
@@ -759,7 +861,7 @@ pub struct HourSales {
     /// 8 is 08.00 to 08.59.
     hour: i8,
     transactions: u32,
-    /// Counted like the report's sales.
+    /// Counted like the report's sales, before returns, since the hours show when customers came.
     sales: i64,
 }
 

@@ -15,7 +15,7 @@ pub struct NewVoid {
 pub async fn create(user: Authenticated<User>, sale: Sale) -> laravel::Result<Response> {
     user.authorize(SalePolicy::void, &sale).await?;
 
-    if sale.voided_at.is_some() {
+    if sale.voided_at.is_some() || !sale.returns().await?.is_empty() {
         return Ok(redirect!(sales::show, &sale).into_response());
     }
 
