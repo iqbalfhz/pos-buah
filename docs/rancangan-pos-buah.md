@@ -133,6 +133,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 24. Retur sebagian: pembeli mengembalikan sebagian berat atau jumlah barang dari struk. Sisa totalnya dihitung ulang, uangnya kembali lewat cara bayar yang sama, dan buahnya kembali ke stok atau dibuang. Bukti retur tercetak, dan struk aslinya ditandai RETUR. Aturannya di bagian 7. Selesai 28 Desember 2026.
 25. Umur stok buah: berapa hari buah yang masih ada di toko sudah menunggu sejak stok masuk atau packing, dengan anggapan buah yang lama terjual duluan. Tampil di daftar Produk dan kartu stok, dan masuk Perlu dicek kalau sudah selama batas tahan produknya. Aturannya di bagian 7. Selesai 28 Desember 2026.
 26. Retur ke pemasok: buah yang rusak dari satu stok masuk dikembalikan ke pemasoknya dengan harga beli stok itu, seperti tidak jadi dibeli. Stok tempo memotong utang, stok lunas mengembalikan uang ke laci atau di luar laci. Retur bisa dibatalkan pemilik. Aturannya di bagian 7. Selesai 28 Desember 2026.
+27. Biaya di luar laci: sewa, listrik, air, atau bensin yang dibayar pemilik dari rekening atau dompet, bukan dari laci, dicatat di halaman Biaya dengan tanggal bayarnya. Biayanya mengurangi laba bersih di Laporan. Aturannya di bagian 7. Selesai 28 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -219,7 +220,7 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 - Upah yang diganti berlaku untuk semua shift yang belum dibayar.
 - Gaji yang sudah dibayar tidak bisa diubah. Kekeliruan diperbaiki lewat bonus atau potongan di gaji berikutnya, atau dengan membatalkan gaji di hari itu juga (lihat keputusan 24 Desember 2026 di bagian 7).
 - Hanya pemilik yang bisa melihat upah dan gaji. Pemilik sendiri tidak digaji.
-- Laba di Laporan belum dikurangi gaji. Di bawahnya tampil gaji yang dibayar dan laba setelah gaji, lihat keputusan 24 Desember 2026 di bagian 7.
+- Laba di Laporan belum dikurangi gaji. Di bawahnya tampil gaji yang dibayar dan laba bersih, lihat keputusan 24 Desember 2026 dan biaya di luar laci 28 Desember 2026 di bagian 7.
 
 ### sales
 
@@ -364,6 +365,20 @@ Kas keluar: uang yang diambil dari laci saat shift. Tidak dihapus, hanya dibatal
 | note | Untuk apa uangnya |
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau kas keluar sah |
 | created_at | Waktu diambil |
+
+### expenses
+
+Biaya di luar laci: sewa, listrik, air, atau bensin yang dibayar pemilik dari rekening atau dompet. Tidak dihapus, hanya dibatalkan satu kali.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| user_id | Pemilik yang mencatat |
+| paid_on | Tanggal bayar (hari toko, WIB), dari 31 hari yang lalu sampai hari ini |
+| amount | Jumlah, Rp1 sampai Rp100.000.000 |
+| note | Untuk apa uangnya |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau biaya sah |
+| created_at, updated_at | |
 
 ### suppliers
 
@@ -713,7 +728,7 @@ Diputuskan 24 Desember 2026, batalkan packing:
 Diputuskan 24 Desember 2026, laba setelah gaji:
 - Gaji dihitung di hari toko (WIB) saat dibayar, di laporan hari, minggu, dan bulan, sesuai uang yang benar-benar keluar. Laporan hari gajian memang terlihat turun.
 - Laba setelah gaji = laba - gaji yang dibayar di periode itu.
-- Baris "Gaji dibayar" dan "Laba setelah gaji" tampil di Rincian laba di bawah Laba, hanya kalau ada gaji yang dibayar di periode itu, bersama tautan ke halaman Gaji. Angka Laba di atas, tabel per hari, Laporan per produk, dan Beranda tetap tanpa gaji.
+- Baris "Gaji dibayar" dan "Laba setelah gaji" tampil di Rincian laba di bawah Laba, hanya kalau ada gaji yang dibayar di periode itu, bersama tautan ke halaman Gaji. Angka Laba di atas, tabel per hari, Laporan per produk, dan Beranda tetap tanpa gaji. Sejak 28 Desember 2026 "Laba setelah gaji" menjadi "Laba bersih", yang juga dikurangi biaya di luar laci.
 - Hanya pemilik yang melihatnya, sama seperti upah dan gaji. Laporan karyawan tidak berubah.
 - Gaji yang dibayar dari uang laci dicatat sebagai kas keluar "Diambil pemilik", bukan "Biaya toko", supaya hitungan laci pas dan gaji tidak mengurangi laba dua kali. Halaman Kas keluar menuliskan petunjuk ini.
 
@@ -730,7 +745,7 @@ Diputuskan 24 Desember 2026, batalkan gaji:
 - Hanya gaji yang dibayar hari ini (hari toko WIB), supaya laporan hari yang sudah lewat tidak pernah berubah. Salah bayar dari hari lalu diperbaiki lewat bonus atau potongan di gaji berikutnya, karena uangnya memang sudah diberikan.
 - Hanya gaji terakhir karyawan itu yang masih sah. Untuk membatalkan gaji yang lebih awal, batalkan dulu yang sesudahnya. Ini menjaga aturan shift yang ditutup lalu dibuka lagi di hari yang sama tetap dihitung satu kali saat digaji ulang. Gaji karyawan lain tidak menghalangi.
 - Pembatalan mengembalikan semua shift gaji itu menjadi belum dibayar, jadi tampil lagi di "Belum dibayar" dan bisa digaji ulang dengan upah yang berlaku sekarang. Pemilik juga bisa lagi mengubah keputusan cek shift dan lembur untuk shift itu.
-- Gaji yang dibatalkan tidak dihitung di "Gaji dibayar" dan "Laba setelah gaji" di Laporan.
+- Gaji yang dibatalkan tidak dihitung di "Gaji dibayar" dan "Laba bersih" di Laporan.
 - Kas keluar "Diambil pemilik" untuk gaji itu tidak ikut batal, karena tidak terhubung dengan gajinya. Halaman pembatalan mengingatkan pemilik untuk membatalkannya sendiri kalau uangnya kembali ke laci.
 
 Diputuskan 24 Desember 2026, riwayat harga:
@@ -804,6 +819,13 @@ Diputuskan 28 Desember 2026, retur ke pemasok:
 - Stok masuk yang punya retur yang tidak dibatalkan tidak bisa dibatalkan. Batalkan dulu returnya.
 - Pembatalan retur hanya oleh pemilik, alasan wajib, sekali, dan tidak bisa diurungkan. Buahnya kembali ke stok lewat satu baris "Batal retur pemasok", dan utangnya naik lagi atau uangnya dianggap tidak jadi masuk laci. Modal kembali seperti sebelum retur kalau belum ada perubahan stok lain sesudahnya, kalau sudah ada modal tetap, sama dengan aturan batal stok masuk. Ditolak kalau sesudah retur ada stok opname untuk produk itu.
 - Tampil di rincian stok masuk (jumlah yang diretur dan daftar returnya, juga untuk karyawan yang mencatat stok itu), di "Retur terakhir" rincian pemasok, di kartu stok ("ke" nama pemasok, dengan tautan ke stok masuknya), dan di catatan stok Laporan. Buah yang diretur tidak dihitung sebagai kedatangan di umur stok. Tidak ada bukti tercetak.
+
+Diputuskan 28 Desember 2026, biaya di luar laci:
+- Dicatat di halaman Biaya, hanya oleh pemilik, karena uangnya tidak lewat laci. Isinya jumlah (Rp1 sampai Rp100.000.000), tanggal bayar, dan keterangan bebas tanpa jenis tetap. Tidak ada biaya rutin otomatis, karena listrik dan air berubah setiap bulan, jadi pemilik mencatat setiap kali membayar. Biaya kecil yang diambil dari laci (plastik, es batu, parkir) tetap dicatat di Kas keluar. Hanya online.
+- Tanggal bayar bawaannya hari ini, boleh mundur paling lama 31 hari, dan tidak boleh tanggal yang akan datang (hari toko, WIB). Biaya yang terlambat dicatat tetap masuk ke hari bayarnya, sedangkan laporan bulan-bulan lama tidak berubah diam-diam.
+- Biaya dihitung di tanggal bayarnya. Rincian laba di Laporan menampilkan "Gaji dibayar", "Biaya di luar laci" (dengan tautan ke halaman Biaya bulan itu), lalu "Laba bersih" = laba - gaji - biaya di luar laci. Setiap baris hanya tampil kalau ada isinya di periode itu. "Laba bersih" menggantikan "Laba setelah gaji" dari keputusan 24 Desember 2026. Angka Laba di atas, tabel per hari, Laporan per produk, Beranda, dan laporan karyawan tetap tanpa biaya ini, supaya hari bayar sewa tidak terlihat rugi besar.
+- Halaman Biaya menampilkan biaya satu bulan (dipilih lewat tanggal), dari yang terbaru, beserta totalnya. Yang dibatalkan tetap tampil dengan tanda "Dibatalkan" dan alasannya, tetapi tidak dihitung.
+- Pembatalan oleh pemilik, alasan wajib, sekali, kapan pun, dan tidak bisa diurungkan. Biayanya keluar dari Laporan.
 
 ## 8. Risiko
 

@@ -9,9 +9,9 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    CashOut, CashOutKind, DebtPayment, DepositOutcome, GRAMS_PER_KG, MovementKind, Order, PaymentMethod, Payroll,
-    Product, Role, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SaleReturnItem, SellBy, Settings, Shift, StockMovement,
-    Supplier, User, store_days_since,
+    CashOut, CashOutKind, DebtPayment, DepositOutcome, Expense, GRAMS_PER_KG, MovementKind, Order, PaymentMethod,
+    Payroll, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SaleReturnItem, SellBy, Settings, Shift,
+    StockMovement, Supplier, User, store_days_since,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -65,6 +65,14 @@ impl StoreDays {
         let end = self.last.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
 
         Ok(time.ge(self.start()?) & time.lt(end))
+    }
+
+    /// For a column holding a store day rather than a time.
+    pub fn include_day<M, T>(&self, day: Column<M, T>) -> Condition
+    where
+        Date: ComparableTo<T>,
+    {
+        day.ge(self.first) & day.le(self.last)
     }
 
     fn start(&self) -> laravel::Result<Timestamp> {
@@ -1112,28 +1120,47 @@ pub async fn discounts(days: StoreDays) -> laravel::Result<i64> {
     Ok(total.unwrap_or(0))
 }
 
-/// Wages karyawan were paid during some days and not cancelled, counted on the day they were paid, and
-/// the profit left after them. Profit itself leaves wages out.
+/// Wages karyawan were paid and costs paid outside the drawer during some days, each counted on the
+/// day it was paid, and the net profit left after them. Profit itself leaves both out.
 #[derive(Serialize)]
-pub struct Wages {
-    paid: i64,
-    profit_after: i64,
+pub struct NetProfit {
+    wages: i64,
+    expenses: i64,
+    net: i64,
 }
 
-impl Wages {
-    pub async fn during(days: StoreDays, total: &Earnings) -> laravel::Result<Wages> {
-        let paid: Option<i64> = Payroll::query()
-            .filter(days.include(Payroll::created_at)?)
-            .filter(Payroll::cancelled_at.is_null())
-            .sum(Payroll::total)
-            .await?;
-        let paid = paid.unwrap_or(0);
+impl NetProfit {
+    pub async fn during(days: StoreDays, total: &Earnings) -> laravel::Result<NetProfit> {
+        let wages = wages_paid(days).await?;
+        let expenses = expenses_paid(days).await?;
 
-        Ok(Wages {
-            paid,
-            profit_after: total.profit - paid,
+        Ok(NetProfit {
+            wages,
+            expenses,
+            net: total.profit - wages - expenses,
         })
     }
+}
+
+async fn wages_paid(days: StoreDays) -> laravel::Result<i64> {
+    let paid: Option<i64> = Payroll::query()
+        .filter(days.include(Payroll::created_at)?)
+        .filter(Payroll::cancelled_at.is_null())
+        .sum(Payroll::total)
+        .await?;
+
+    Ok(paid.unwrap_or(0))
+}
+
+/// Costs paid outside the drawer during `days` and not cancelled.
+pub async fn expenses_paid(days: StoreDays) -> laravel::Result<i64> {
+    let paid: Option<i64> = Expense::query()
+        .filter(days.include_day(Expense::paid_on))
+        .filter(Expense::cancelled_at.is_null())
+        .sum(Expense::amount)
+        .await?;
+
+    Ok(paid.unwrap_or(0))
 }
 
 fn store_date(time: Timestamp) -> laravel::Result<Date> {

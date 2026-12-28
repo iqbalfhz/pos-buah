@@ -7,6 +7,7 @@ import {
     ClipboardList,
     HandCoins,
     House,
+    Landmark,
     LogOut,
     type LucideIcon,
     Package,
@@ -124,6 +125,13 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 href: '/payrolls',
                 icon: Wallet,
                 isCurrent: (url) => url.includes('/payrolls'),
+                isOwnerOnly: true,
+            },
+            {
+                label: 'Biaya',
+                href: '/expenses',
+                icon: Landmark,
+                isCurrent: startsWith('/expenses'),
                 isOwnerOnly: true,
             },
             {

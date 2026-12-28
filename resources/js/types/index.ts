@@ -507,10 +507,14 @@ export type HourlySales = {
     open_days: number;
 };
 
-/** Wages paid during the report's days, counted on the day they were paid. Profit leaves them out. */
-export type Wages = {
-    paid: number;
-    profit_after: number;
+/**
+ * Wages and costs outside the drawer paid during the report's days, each counted on the day it was
+ * paid, and the profit left after them. Profit leaves both out.
+ */
+export type NetProfit = {
+    wages: number;
+    expenses: number;
+    net: number;
 };
 
 /** What one product added to profit during a report's days. Quantities are grams or paket. */
@@ -702,6 +706,17 @@ export type Payroll = {
     created_at: string;
     /** Its shifts are unpaid again. */
     cancelled_at: string | null;
+};
+
+/** Rent, electricity, or fuel pemilik paid outside the drawer. */
+export type Expense = {
+    id: number;
+    /** The store day it was paid, like "2026-12-27". */
+    paid_on: string;
+    amount: number;
+    note: string;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
 };
 
 /** What a karyawan has earned since the last payment. */

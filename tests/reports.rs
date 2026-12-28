@@ -604,21 +604,21 @@ async fn wages_come_off_the_profit_on_the_day_they_were_paid(app: Application) -
         .await
         .assert_inertia()
         .equals("total.profit", 4_500)
-        .equals("wages.paid", 80_000)
-        .equals("wages.profit_after", 4_500 - 80_000);
+        .equals("net_profit.wages", 80_000)
+        .equals("net_profit.net", 4_500 - 80_000);
     app.get("/reports?period=minggu&date=2026-12-21")
         .acting_as(&pemilik)
         .await
         .assert_inertia()
         .equals("total.profit", 4_500)
-        .equals("wages.paid", 80_000 + 70_000)
-        .equals("wages.profit_after", 4_500 - 80_000 - 70_000);
+        .equals("net_profit.wages", 80_000 + 70_000)
+        .equals("net_profit.net", 4_500 - 80_000 - 70_000);
     app.get("/reports?period=hari&date=2026-12-20")
         .acting_as(&pemilik)
         .await
         .assert_inertia()
-        .equals("wages.paid", 0)
-        .equals("wages.profit_after", 0);
+        .equals("net_profit.wages", 0)
+        .equals("net_profit.net", 0);
 
     Ok(())
 }
@@ -640,7 +640,63 @@ async fn cancelled_wages_leave_the_profit_alone(app: Application) -> laravel::Re
         .acting_as(&pemilik)
         .await
         .assert_inertia()
-        .equals("wages.paid", 0);
+        .equals("net_profit.wages", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn costs_outside_the_drawer_come_off_the_net_profit_on_the_day_they_were_paid(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 8, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = create!(User::factory() { shift_wage: 80_000_u32 }).await?;
+    let mut rina_shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let jeruk = jeruk().await?;
+    sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+    app.travel_to(store_time(21, 14, 50));
+    actions::shifts::close(&mut rina_shift, Some(0)).await?;
+    pay_wages(&rina, 21, 80_000).await?;
+
+    // Noted a week later, each on the day it was paid.
+    app.travel_to(store_time(28, 9, 0));
+    actions::expenses::record(&pemilik, civil::date(2026, 12, 20), 50_000, "Bensin").await?;
+    actions::expenses::record(&pemilik, civil::date(2026, 12, 21), 1_000_000, "Sewa Desember").await?;
+    actions::expenses::record(&pemilik, civil::date(2026, 12, 27), 25_000, "Parkir").await?;
+    let mistake = actions::expenses::record(&pemilik, civil::date(2026, 12, 21), 70_000, "Sewa").await?;
+    actions::expenses::cancel(&pemilik, &mistake, "Tercatat dua kali").await?;
+
+    // The profit stays as it was, with the wages and the costs below it.
+    app.get("/reports?period=hari&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.profit", 4_500)
+        .equals("net_profit.wages", 80_000)
+        .equals("net_profit.expenses", 1_000_000)
+        .equals("net_profit.net", 4_500 - 80_000 - 1_000_000);
+    app.get("/reports?period=hari&date=2026-12-20")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("net_profit.wages", 0)
+        .equals("net_profit.expenses", 50_000)
+        .equals("net_profit.net", -50_000);
+    // The week runs from Monday the 21st to Sunday the 27th.
+    app.get("/reports?period=minggu&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.profit", 4_500)
+        .equals("net_profit.expenses", 1_000_000 + 25_000)
+        .equals("net_profit.net", 4_500 - 80_000 - 1_000_000 - 25_000);
+    app.get("/reports?period=bulan&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("net_profit.expenses", 50_000 + 1_000_000 + 25_000);
 
     Ok(())
 }

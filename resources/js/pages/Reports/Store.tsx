@@ -24,6 +24,7 @@ import type {
     CustomerWithDebt,
     Earnings,
     HourlySales,
+    NetProfit,
     Order,
     Payments,
     Period,
@@ -33,7 +34,6 @@ import type {
     Sale,
     ShiftSummary,
     StockNote,
-    Wages,
 } from '@/types';
 
 const WIDE_ONLY = 'hidden sm:table-cell';
@@ -45,7 +45,7 @@ interface Props {
     date: string;
     days: { first: string; last: string };
     total: Earnings;
-    wages: Wages;
+    net_profit: NetProfit;
     payments: Payments;
     /** Already taken off the sales. */
     discounts: number;
@@ -80,7 +80,7 @@ export default function ReportsStore(props: Props) {
         date,
         days,
         total,
-        wages,
+        net_profit,
         payments,
         discounts,
         earnings,
@@ -126,7 +126,9 @@ export default function ReportsStore(props: Props) {
                     <div className="mt-4">
                         <EarningsLedger total={total} />
                     </div>
-                    {wages.paid > 0 && <WagesLedger wages={wages} />}
+                    {(net_profit.wages > 0 || net_profit.expenses > 0) && (
+                        <NetProfitLedger netProfit={net_profit} date={date} />
+                    )}
                     {discounts > 0 && (
                         <p className="mt-4 text-sm text-ink/60">
                             Diskon yang diberikan {formatRupiah(discounts)}, sudah dikurangi dari penjualan.
@@ -193,24 +195,37 @@ function EarningsLedger({ total }: { total: Earnings }) {
     );
 }
 
-/** Below the profit, which leaves wages out, so a payday doesn't hide how the store did. */
-function WagesLedger({ wages }: { wages: Wages }) {
+/**
+ * Below the profit, which leaves wages and costs outside the drawer out, so a payday or the rent
+ * doesn't hide how the store did.
+ */
+function NetProfitLedger({ netProfit, date }: { netProfit: NetProfit; date: string }) {
     return (
         <div className="mt-5 border-t border-ink/10 pt-4">
             <dl className="text-sm tabular-nums">
-                <LedgerRow label="Gaji dibayar">{formatRupiah(-wages.paid)}</LedgerRow>
+                {netProfit.wages > 0 && <LedgerRow label="Gaji dibayar">{formatRupiah(-netProfit.wages)}</LedgerRow>}
+                {netProfit.expenses > 0 && (
+                    <LedgerRow label="Biaya di luar laci">{formatRupiah(-netProfit.expenses)}</LedgerRow>
+                )}
                 <div className="flex items-baseline justify-between gap-4 py-1.5">
-                    <dt className="font-medium">Laba setelah gaji</dt>
-                    <dd className={`font-serif text-xl ${wages.profit_after < 0 ? 'text-brick' : 'text-pine'}`}>
-                        {formatRupiah(wages.profit_after)}
+                    <dt className="font-medium">Laba bersih</dt>
+                    <dd className={`font-serif text-xl ${netProfit.net < 0 ? 'text-brick' : 'text-pine'}`}>
+                        {formatRupiah(netProfit.net)}
                     </dd>
                 </div>
             </dl>
-            <p className="mt-2 text-sm text-ink/60">
-                Gaji dihitung di hari dibayar.{' '}
-                <TextLink href="/payrolls" icon>
-                    Lihat gaji
-                </TextLink>
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink/60">
+                <span>Dihitung di hari dibayar.</span>
+                {netProfit.wages > 0 && (
+                    <TextLink href="/payrolls" icon>
+                        Lihat gaji
+                    </TextLink>
+                )}
+                {netProfit.expenses > 0 && (
+                    <TextLink href={`/expenses?date=${date}`} icon>
+                        Lihat biaya
+                    </TextLink>
+                )}
             </p>
         </div>
     );

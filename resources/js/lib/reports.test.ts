@@ -6,6 +6,8 @@ import {
     formatCount,
     formatHour,
     formatHourRange,
+    formatMonth,
+    formatShortDay,
     hoursPerDay,
     productQuantities,
     roundingOf,
@@ -199,4 +201,15 @@ test('averages keep one decimal at most', () => {
     expect(formatCount(3)).toBe('3');
     expect(formatCount(1.5)).toBe('1,5');
     expect(formatCount(4 / 3)).toBe('1,3');
+});
+
+describe('store days', () => {
+    test('names the month a day falls in', () => {
+        expect(formatMonth('2026-12-01')).toBe('Desember 2026');
+        expect(formatMonth('2026-12-31')).toBe('Desember 2026');
+    });
+
+    test('shortens a day for lists', () => {
+        expect(formatShortDay('2026-12-27')).toBe('27 Des 2026');
+    });
 });

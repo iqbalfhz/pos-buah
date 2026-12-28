@@ -16,6 +16,7 @@ const MINUTES_PER_HOUR = 60;
 // Store days arrive as plain dates, which JavaScript reads as midnight UTC.
 const dayFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: 'UTC' });
 const shortDayFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'UTC' });
+const monthFormat = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 // Averages of a week or a month, like 1,5 transactions an hour.
 const countFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 
@@ -42,6 +43,16 @@ export const MOVEMENT_LABELS: Record<MovementKind, string> = {
 
 export function formatDay(date: string): string {
     return dayFormat.format(new Date(date));
+}
+
+/** Like "27 Des 2026". */
+export function formatShortDay(date: string): string {
+    return shortDayFormat.format(new Date(date));
+}
+
+/** Like "Desember 2026". */
+export function formatMonth(date: string): string {
+    return monthFormat.format(new Date(date));
 }
 
 export function formatDays(first: string, last: string): string {

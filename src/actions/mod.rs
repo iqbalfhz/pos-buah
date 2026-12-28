@@ -1,6 +1,7 @@
 pub mod backups;
 pub mod cash_outs;
 pub mod debt_payments;
+pub mod expenses;
 pub mod orders;
 pub mod payrolls;
 pub mod sale_returns;
