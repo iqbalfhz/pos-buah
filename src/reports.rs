@@ -708,8 +708,8 @@ pub struct StockAge {
 
 impl StockAge {
     /// Ages by product, for the active ones with stock. Stock arrives as stock entries and the paket
-    /// of packings, neither cancelled. Returns, recounts, and cancelled discards bring back stock
-    /// that was here already.
+    /// of packings, neither cancelled, less what of them went back to the supplier. Returns, recounts,
+    /// and cancelled discards bring back stock that was here already.
     pub async fn of(products: &[Product], today: Date) -> laravel::Result<HashMap<u64, StockAge>> {
         let with_stock: Vec<&Product> = products
             .iter()
@@ -719,7 +719,7 @@ impl StockAge {
             first: today.checked_sub(AGE_TRACE_DAYS.days())?,
             last: today,
         };
-        let arrivals = StockMovement::query()
+        let mut arrivals = StockMovement::query()
             .filter(StockMovement::product_id.is_in(with_stock.iter().map(|product| product.id)))
             .filter(StockMovement::kind.is_in([MovementKind::Masuk, MovementKind::Packing]))
             .filter(StockMovement::quantity.gt(0))
@@ -728,8 +728,9 @@ impl StockAge {
             .order_by(StockMovement::id.desc())
             .get()
             .await?;
+        take_off_supplier_returns(&mut arrivals).await?;
         let mut by_product: HashMap<u64, Vec<StockMovement>> = HashMap::new();
-        for arrival in arrivals {
+        for arrival in arrivals.into_iter().filter(|arrival| arrival.quantity > 0) {
             by_product.entry(arrival.product_id).or_default().push(arrival);
         }
 
@@ -766,6 +767,27 @@ impl StockAge {
             is_older: true,
         })
     }
+}
+
+/// Takes fruit given back to suppliers, in returns that weren't cancelled, off the stock entries it
+/// came in on.
+async fn take_off_supplier_returns(arrivals: &mut [StockMovement]) -> laravel::Result<()> {
+    let returns = StockMovement::query()
+        .filter(StockMovement::stock_entry_id.is_in(arrivals.iter().map(|arrival| arrival.id)))
+        .filter(StockMovement::cancelled_at.is_null())
+        .get()
+        .await?;
+
+    for supplier_return in returns {
+        if let Some(arrival) = arrivals
+            .iter_mut()
+            .find(|arrival| supplier_return.stock_entry_id == Some(arrival.id))
+        {
+            arrival.quantity += supplier_return.quantity;
+        }
+    }
+
+    Ok(())
 }
 
 /// Stock as old as the days a product stays fresh. Without a limit, nothing is.
@@ -1118,8 +1140,8 @@ fn store_date(time: Timestamp) -> laravel::Result<Date> {
     Ok(time.in_tz(STORE_TIMEZONE)?.date())
 }
 
-/// A stock change someone typed in: stock in, fruit thrown away, packing, the cancelling of any of
-/// them, or a stock count.
+/// A stock change someone typed in: stock in, fruit thrown away, packing, fruit returned to its
+/// supplier, the cancelling of any of them, or a stock count.
 #[derive(db::FromRow, Serialize)]
 pub struct StockNote {
     id: u64,
@@ -1148,6 +1170,8 @@ impl StockNote {
                 MovementKind::Packing,
                 MovementKind::BatalPacking,
                 MovementKind::Opname,
+                MovementKind::ReturPemasok,
+                MovementKind::BatalReturPemasok,
             ]))
             .filter(days.include(StockMovement::created_at)?)
             .select([
@@ -1402,6 +1426,61 @@ impl CashOutEntry {
     }
 }
 
+/// How many returns to suppliers a page lists, the latest first.
+const LISTED_SUPPLIER_RETURNS: u64 = 30;
+
+/// Fruit of a stock entry given back to its supplier, and who recorded it. `quantity` and `cost` are
+/// minus, as they left the stock.
+#[derive(db::FromRow, Serialize)]
+pub struct SupplierReturn {
+    id: u64,
+    stock_entry_id: u64,
+    quantity: i64,
+    cost: i64,
+    on_credit: bool,
+    /// The shift whose drawer took the money back, if any.
+    shift_id: Option<u64>,
+    note: Option<String>,
+    cancelled_at: Option<Timestamp>,
+    cancel_reason: Option<String>,
+    created_at: Timestamp,
+    product_name: String,
+    sell_by: SellBy,
+    user_name: String,
+}
+
+impl SupplierReturn {
+    /// What went back of `entry`, cancelled or not.
+    pub async fn of(entry: &StockMovement) -> laravel::Result<Vec<SupplierReturn>> {
+        SupplierReturn::matching(StockMovement::stock_entry_id.eq(entry.id)).await
+    }
+
+    /// What went back to `supplier`, cancelled or not.
+    pub async fn to(supplier: &Supplier) -> laravel::Result<Vec<SupplierReturn>> {
+        SupplierReturn::matching(
+            StockMovement::kind.eq(MovementKind::ReturPemasok) & StockMovement::supplier_id.eq(supplier.id),
+        )
+        .await
+    }
+
+    async fn matching(condition: Condition) -> laravel::Result<Vec<SupplierReturn>> {
+        db::table("stock_movements")
+            .join("products", Product::id.eq(StockMovement::product_id))
+            .join("users", User::id.eq(StockMovement::user_id))
+            .filter(condition)
+            .select([
+                "stock_movements.*",
+                "products.name as product_name",
+                "products.sell_by",
+                "users.name as user_name",
+            ])
+            .order_by(StockMovement::id.desc())
+            .limit(LISTED_SUPPLIER_RETURNS)
+            .get()
+            .await
+    }
+}
+
 /// One product's stock over some store days: the stock they started with, each change, and the
 /// stock they ended with.
 #[derive(Serialize)]
@@ -1472,7 +1551,8 @@ pub struct StockLine {
     note: Option<String>,
     /// Kept only while the same person recorded every change in the line.
     user_name: Option<String>,
-    /// The stock entry a `masuk` line shows, which pemilik may open to cancel it.
+    /// The stock entry a `masuk` line shows, or a `retur_pemasok` line came from, which pemilik may
+    /// open to cancel either.
     stock_entry_id: Option<u64>,
     #[serde(skip)]
     date: Date,
@@ -1494,7 +1574,11 @@ impl StockLine {
             supplier_name: movement.supplier_name,
             note: movement.note,
             user_name: Some(movement.user_name),
-            stock_entry_id: (movement.kind == MovementKind::Masuk).then_some(movement.id),
+            stock_entry_id: match movement.kind {
+                MovementKind::Masuk => Some(movement.id),
+                MovementKind::ReturPemasok => movement.stock_entry_id,
+                _ => None,
+            },
             date,
             sale_id: movement.sale_id,
         }
@@ -1535,6 +1619,7 @@ struct CardMovement {
     supplier_name: Option<String>,
     note: Option<String>,
     sale_id: Option<u64>,
+    stock_entry_id: Option<u64>,
     created_at: Timestamp,
     user_name: String,
 }

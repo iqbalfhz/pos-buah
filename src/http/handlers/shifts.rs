@@ -61,6 +61,7 @@ pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Pa
     let paid_to_suppliers = shift.paid_to_suppliers().await?;
     let refunded_deposits = shift.refunded_deposits().await?;
     let refunded_returns = shift.refunded_returns().await?;
+    let refunded_by_suppliers = shift.refunded_by_suppliers().await?;
     let cashier = User::find_or_fail(shift.user_id).await?;
     let overtime_minutes = shift.overtime_minutes()?;
     let may_review = user.can(ShiftPolicy::review, &shift).await?;
@@ -78,6 +79,7 @@ pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Pa
             paid_to_suppliers,
             refunded_deposits,
             refunded_returns,
+            refunded_by_suppliers,
             cash_difference,
             cashier => cashier.name,
             overtime_minutes,

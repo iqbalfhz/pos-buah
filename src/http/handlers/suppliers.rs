@@ -6,6 +6,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::Drawer;
 use crate::models::{Supplier, SupplierPayment, SupplierPolicy, User, store_now};
+use crate::reports::SupplierReturn;
 
 const RECENT_PAYMENTS: u64 = 30;
 
@@ -56,8 +57,8 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Suppliers/Index", props! { suppliers }))
 }
 
-/// What the store owes the supplier, the stock behind it, and the latest payments, where pemilik
-/// record a new one.
+/// What the store owes the supplier, the stock behind it, the latest payments, where pemilik record a
+/// new one, and the latest fruit returned to them.
 pub async fn show(user: Authenticated<User>, supplier: Supplier) -> laravel::Result<Page> {
     user.authorize(SupplierPolicy::manage, ()).await?;
 
@@ -69,6 +70,7 @@ pub async fn show(user: Authenticated<User>, supplier: Supplier) -> laravel::Res
         .limit(RECENT_PAYMENTS)
         .get()
         .await?;
+    let returns = SupplierReturn::to(&supplier).await?;
 
     Ok(inertia::render(
         "Suppliers/Show",
@@ -77,6 +79,7 @@ pub async fn show(user: Authenticated<User>, supplier: Supplier) -> laravel::Res
             debt,
             unpaid_stock_in,
             payments,
+            returns,
             drawer => Drawer::running().await?,
         },
     ))

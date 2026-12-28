@@ -549,7 +549,9 @@ export type MovementKind =
     | 'batal_masuk'
     | 'batal_terbuang'
     | 'batal_packing'
-    | 'retur';
+    | 'retur'
+    | 'retur_pemasok'
+    | 'batal_retur_pemasok';
 
 /** Stock that came in, and who recorded it. */
 export type StockEntry = {
@@ -560,6 +562,34 @@ export type StockEntry = {
     /** Bought on credit (tempo). */
     on_credit: boolean;
     cancelled_at: string | null;
+    created_at: string;
+    product_name: string;
+    sell_by: SellBy;
+    user_name: string;
+};
+
+/** Grams or paket of a stock entry given back to its supplier, and the price they were bought for. */
+export type Returned = {
+    quantity: number;
+    cost: number;
+};
+
+/** Fruit of a stock entry given back to its supplier, and who recorded it. */
+export type SupplierReturn = {
+    id: number;
+    stock_entry_id: number;
+    /** Minus, as stored: the stock it took away. */
+    quantity: number;
+    /** Minus, as stored: the price it took off the debt, or the money that came back. */
+    cost: number;
+    /** From stock bought on credit, so it came off the debt. */
+    on_credit: boolean;
+    /** The shift whose drawer took the money back, if any. */
+    shift_id: number | null;
+    /** Why it went back. */
+    note: string;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
     created_at: string;
     product_name: string;
     sell_by: SellBy;
@@ -636,7 +666,7 @@ export type StockLine = {
     note: string | null;
     /** Null when different people recorded the changes in the line. */
     user_name: string | null;
-    /** The stock entry a `masuk` line shows, null for other lines. */
+    /** The stock entry a `masuk` line shows, or a `retur_pemasok` line came from, null for other lines. */
     stock_entry_id: number | null;
 };
 

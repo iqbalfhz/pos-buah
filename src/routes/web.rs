@@ -67,6 +67,8 @@ pub fn routes(route: &mut Router) {
             resource!(profile::{edit, update}).single();
             resource!(stock_entries);
             resource!(stock_entries::cancellations::{store});
+            resource!(stock_entries::supplier_returns::{store});
+            resource!(stock_entries::supplier_returns::cancellations::{store});
             resource!(stock_losses);
             resource!(stock_losses::cancellations::{store});
             resource!(packings);

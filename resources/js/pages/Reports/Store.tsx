@@ -16,7 +16,7 @@ import TextLink from '@/components/TextLink';
 import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
+import { describeNote, formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
 import type {
     AgingProduct,
@@ -460,7 +460,7 @@ function StockNotes({ notes }: { notes: StockNote[] }) {
 /** On a phone, what the hidden columns hold sits under the kind of note. */
 function StockNoteRow({ note }: { note: StockNote }) {
     const quantity = formatQuantity(note.sell_by, note.quantity);
-    const detail = note.supplier_name ?? note.note;
+    const detail = describeNote(note);
     const recorded = `${note.user_name}, ${formatStoreTime(note.created_at)}`;
 
     return (

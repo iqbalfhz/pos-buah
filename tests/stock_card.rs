@@ -215,6 +215,59 @@ async fn a_cancelled_stock_entry_shows_on_the_stock_card(app: Application) -> la
 }
 
 #[laravel::test]
+async fn returns_to_suppliers_show_on_the_stock_card(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    app.travel_to(store_time(22, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, &budi, StockPayment::Lunas).await?;
+    let entry = StockMovement::query().first_or_fail().await?;
+    app.travel_to(store_time(22, 9, 30));
+    let returned = actions::stock::return_to_supplier(&pemilik, &entry, 1_000, "Busuk", Some(false)).await?;
+    actions::stock::cancel_supplier_return(&pemilik, &returned, "Masih bagus").await?;
+
+    app.get(format!(
+        "/products/{}/stock-movements?period=hari&date=2026-12-22",
+        jeruk.id
+    ))
+    .acting_as(&pemilik)
+    .await
+    .assert_inertia()
+    .satisfies("card.lines", |lines: Vec<Value>| {
+        assert_eq!(
+            without_times_or_links(lines),
+            [
+                line("masuk", 5_000, 5_000, None, Some(&pemilik.name), Some("Pak Budi"), None),
+                line(
+                    "retur_pemasok",
+                    -1_000,
+                    4_000,
+                    None,
+                    Some(&pemilik.name),
+                    Some("Pak Budi"),
+                    Some("Busuk")
+                ),
+                line(
+                    "batal_retur_pemasok",
+                    1_000,
+                    5_000,
+                    None,
+                    Some(&pemilik.name),
+                    None,
+                    Some("Masih bagus")
+                ),
+            ]
+        );
+        true
+    })
+    // A return links to the stock entry it came from, where pemilik cancel it.
+    .equals("card.lines.1.stock_entry_id", entry.id)
+    .equals("card.lines.2.stock_entry_id", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn karyawan_cannot_see_stock_cards(app: Application) -> laravel::Result<()> {
     let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;

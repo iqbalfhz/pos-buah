@@ -1,12 +1,15 @@
 pub mod cancellations;
+pub mod supplier_returns;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions;
-use crate::http::handlers::Cancelling;
-use crate::models::{Product, StockEntryPolicy, StockMovement, StockPayment, Supplier, User, store_now};
-use crate::reports::{StockEntry, StoreDays};
+use crate::http::handlers::{Cancelling, Drawer};
+use crate::models::{
+    Product, StockEntryPolicy, StockMovement, StockPayment, Supplier, SupplierPolicy, User, store_now,
+};
+use crate::reports::{StockEntry, StoreDays, SupplierReturn};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -63,6 +66,15 @@ pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
 
     let cancelling = Cancelling::of(entry.cancelled_by, entry.cancel_reason.as_deref()).await?;
     let can_cancel = entry.cancelled_at.is_none() && user.can(StockEntryPolicy::cancel, &entry).await?;
+    let returned = entry.returned().await?;
+    let can_return = entry.cancelled_at.is_none()
+        && returned.quantity < entry.quantity
+        && user.can(SupplierPolicy::manage, ()).await?;
+    // Paid stock comes back as money, which pemilik may put into the drawer.
+    let drawer = match can_return && !entry.on_credit {
+        true => Drawer::running().await?,
+        false => None,
+    };
 
     Ok(inertia::render(
         "StockEntries/Show",
@@ -70,6 +82,10 @@ pub async fn show(user: Authenticated<User>, Params(id): Params<u64>) -> laravel
             entry => StockEntry::of(&entry).await?,
             cancelling,
             can_cancel,
+            returns => SupplierReturn::of(&entry).await?,
+            returned,
+            can_return,
+            drawer,
         },
     ))
 }

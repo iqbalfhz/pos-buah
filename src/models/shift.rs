@@ -6,7 +6,9 @@ use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{CashOut, DebtPayment, Order, PaymentMethod, Sale, SaleReturn, SupplierPayment, User};
+use crate::models::{
+    CashOut, DebtPayment, MovementKind, Order, PaymentMethod, Sale, SaleReturn, StockMovement, SupplierPayment, User,
+};
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -117,8 +119,9 @@ impl Shift {
     }
 
     /// Opening cash plus the shift's cash sales that weren't voided, less the deposits orders paid
-    /// before, cash bon payments that weren't cancelled, and cash deposits. Minus the cash taken out,
-    /// paid to suppliers, and paid back for cancelled orders and returns.
+    /// before, cash bon payments that weren't cancelled, cash deposits, and cash suppliers paid back for
+    /// returned fruit. Minus the cash taken out, paid to suppliers, and paid back for cancelled orders
+    /// and returns.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
         let cash_sales = || {
             Sale::query()
@@ -140,7 +143,10 @@ impl Shift {
             .sum(Order::deposit)
             .await?;
 
-        let cash_in = sold.unwrap_or(0) - paid_before.unwrap_or(0) + cash_payments.unwrap_or(0) + deposits.unwrap_or(0);
+        let cash_in = sold.unwrap_or(0) - paid_before.unwrap_or(0)
+            + cash_payments.unwrap_or(0)
+            + deposits.unwrap_or(0)
+            + self.refunded_by_suppliers().await?;
 
         let cash_out = self.cash_taken_out().await?
             + self.paid_to_suppliers().await?
@@ -148,6 +154,19 @@ impl Shift {
             + self.refunded_returns().await?;
 
         Ok(i64::from(self.opening_cash) + cash_in - cash_out)
+    }
+
+    /// Cash suppliers paid back into the drawer for fruit returned to them, leaving out cancelled
+    /// returns.
+    pub async fn refunded_by_suppliers(&self) -> laravel::Result<i64> {
+        let returned: Option<i64> = StockMovement::query()
+            .filter(StockMovement::shift_id.eq(self.id))
+            .filter(StockMovement::kind.eq(MovementKind::ReturPemasok))
+            .filter(StockMovement::cancelled_at.is_null())
+            .sum(StockMovement::cost)
+            .await?;
+
+        Ok(-returned.unwrap_or(0))
     }
 
     /// Cash paid back from the drawer for fruit customers returned.

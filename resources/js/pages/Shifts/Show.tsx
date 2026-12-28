@@ -22,6 +22,8 @@ interface Props {
     /** Deposits of cancelled orders paid back from the drawer. */
     refunded_deposits: number;
     refunded_returns: number;
+    /** Cash suppliers paid back into the drawer for fruit returned to them. */
+    refunded_by_suppliers: number;
     cash_difference: number | null;
     cashier: string;
     /** `null` while running or uncounted. */
@@ -34,7 +36,7 @@ interface Props {
 
 export default function ShiftsShow(props: Props) {
     const { shown_shift: shift, expected_cash, cash_taken_out, paid_to_suppliers, cash_difference, cashier } = props;
-    const { refunded_deposits, refunded_returns, can_review, can_review_overtime } = props;
+    const { refunded_deposits, refunded_returns, refunded_by_suppliers, can_review, can_review_overtime } = props;
     const { user } = usePage<SharedProps & { user: User }>().props;
 
     return (
@@ -60,6 +62,9 @@ export default function ShiftsShow(props: Props) {
                         {shift.closed_at === null ? 'Masih berjalan' : formatStoreTime(shift.closed_at)}
                     </Row>
                     <Row label="Uang awal">{formatRupiah(shift.opening_cash)}</Row>
+                    {refunded_by_suppliers > 0 && (
+                        <Row label="Retur pemasok">{formatRupiah(refunded_by_suppliers)}</Row>
+                    )}
                     {cash_taken_out > 0 && <Row label="Kas keluar">{formatRupiah(-cash_taken_out)}</Row>}
                     {paid_to_suppliers > 0 && <Row label="Bayar pemasok">{formatRupiah(-paid_to_suppliers)}</Row>}
                     {refunded_deposits > 0 && <Row label="DP dikembalikan">{formatRupiah(-refunded_deposits)}</Row>}
@@ -70,9 +75,9 @@ export default function ShiftsShow(props: Props) {
                     </Row>
                 </dl>
                 <p className="mt-4 text-sm text-ink/60">
-                    Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai + DP pesanan tunai − kas
-                    keluar − bayar pemasok dan DP dikembalikan dari laci. Pesanan yang diambil hanya menambah sisa yang
-                    dibayar saat itu.
+                    Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai + DP pesanan tunai + uang
+                    retur pemasok ke laci − kas keluar − bayar pemasok, DP dikembalikan, dan uang retur pembeli dari
+                    laci. Pesanan yang diambil hanya menambah sisa yang dibayar saat itu.
                 </p>
             </Panel>
 

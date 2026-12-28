@@ -132,6 +132,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 23. Pesanan parsel dengan DP: parsel atau buah yang dipesan untuk diambil nanti, dengan DP dari 0 sampai lunas. Bukti pesanan bisa dicetak dan dikirim lewat WhatsApp. Saat diambil, pesanan menjadi penjualan biasa. Pemilik bisa membatalkannya, dengan DP dikembalikan atau hangus. Aturannya di bagian 7. Selesai 26 Desember 2026.
 24. Retur sebagian: pembeli mengembalikan sebagian berat atau jumlah barang dari struk. Sisa totalnya dihitung ulang, uangnya kembali lewat cara bayar yang sama, dan buahnya kembali ke stok atau dibuang. Bukti retur tercetak, dan struk aslinya ditandai RETUR. Aturannya di bagian 7. Selesai 28 Desember 2026.
 25. Umur stok buah: berapa hari buah yang masih ada di toko sudah menunggu sejak stok masuk atau packing, dengan anggapan buah yang lama terjual duluan. Tampil di daftar Produk dan kartu stok, dan masuk Perlu dicek kalau sudah selama batas tahan produknya. Aturannya di bagian 7. Selesai 28 Desember 2026.
+26. Retur ke pemasok: buah yang rusak dari satu stok masuk dikembalikan ke pemasoknya dengan harga beli stok itu, seperti tidak jadi dibeli. Stok tempo memotong utang, stok lunas mengembalikan uang ke laci atau di luar laci. Retur bisa dibatalkan pemilik. Aturannya di bagian 7. Selesai 28 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -279,18 +280,20 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | product_id | |
 | user_id | Yang mencatat |
 | sale_id | Diisi kalau terkait transaksi |
-| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang`, `batal_packing`, `retur` |
+| type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang`, `batal_packing`, `retur`, `retur_pemasok`, `batal_retur_pemasok` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik. `retur`: nilai saat terjual yang kembali |
-| supplier_id | Pemasok. Hanya untuk `masuk` |
-| supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` |
-| on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak |
-| previous_avg_cost | Modal rata-rata produk tepat sebelum baris ini, untuk dikembalikan saat dibatalkan. Hanya untuk `masuk` dan baris paket dari `packing`. Kosong untuk stok masuk yang dicatat sebelum 23 Desember 2026 dan packing sebelum 24 Desember 2026 |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik. `retur`: nilai saat terjual yang kembali. `retur_pemasok`: harga beli yang dipotong dari utang atau dikembalikan pemasok. `batal_retur_pemasok`: harga beli yang kembali |
+| supplier_id | Pemasok. Hanya untuk `masuk` dan `retur_pemasok` |
+| supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` dan `retur_pemasok` |
+| on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak. Di `retur_pemasok` disalin dari stok masuknya: harga belinya mengurangi utang |
+| previous_avg_cost | Modal rata-rata produk tepat sebelum baris ini, untuk dikembalikan saat dibatalkan. Hanya untuk `masuk`, `retur_pemasok`, dan baris paket dari `packing`. Kosong untuk stok masuk yang dicatat sebelum 23 Desember 2026 dan packing sebelum 24 Desember 2026 |
 | packing_id | Hanya untuk baris buah dari `packing`: baris paket dari packing yang sama. Kosong untuk packing yang dicatat sebelum 24 Desember 2026 |
-| cancelled_at | Kapan stok masuk, buah terbuang, atau packing ini dibatalkan. Hanya untuk `masuk`, `terbuang`, dan `packing` |
+| stock_entry_id | Hanya untuk `retur_pemasok`: baris `masuk` asal buahnya |
+| shift_id | Hanya untuk `retur_pemasok` lunas yang uangnya masuk laci: shift yang lacinya menerima uang itu |
+| cancelled_at | Kapan stok masuk, buah terbuang, packing, atau retur ke pemasok ini dibatalkan. Hanya untuk `masuk`, `terbuang`, `packing`, dan `retur_pemasok` |
 | cancelled_by | Yang membatalkan |
 | cancel_reason | Alasan pembatalan |
-| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, `batal_terbuang`, dan `batal_packing`: alasan pembatalan. `retur`: alasan retur |
+| note | `terbuang`: busuk, rusak, atau susut. `batal`, `batal_masuk`, `batal_terbuang`, `batal_packing`, dan `batal_retur_pemasok`: alasan pembatalan. `retur` dan `retur_pemasok`: alasan retur |
 | created_at | |
 
 Packing dicatat sebagai beberapa baris `packing`: minus untuk tiap buah yang dipakai, plus untuk paket yang jadi. Setiap baris buah menunjuk ke baris paketnya lewat `packing_id`.
@@ -299,6 +302,7 @@ Stok masuk yang dibatalkan tetap ada dan diberi `cancelled_at`, lalu satu baris 
 Buah terbuang yang dibatalkan juga tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_terbuang` mengembalikan jumlah dan nilainya.
 Packing yang dibatalkan juga tetap ada. Semua barisnya diberi `cancelled_at`, lalu satu baris `batal_packing` untuk setiap baris itu mengembalikan buahnya dan menarik paketnya.
 Setiap baris yang diretur dicatat sebagai satu baris `retur` (plus) dengan sale_id-nya. Kalau buahnya dibuang, ada juga satu baris `terbuang` (minus, tanpa sale_id) dengan nilai yang sama dan catatan "Retur nomor-struk: alasan".
+Buah yang dikembalikan ke pemasok dicatat sebagai satu baris `retur_pemasok` (minus) yang menunjuk ke stok masuknya lewat `stock_entry_id`. Retur yang dibatalkan tetap ada dan diberi `cancelled_at`, lalu satu baris `batal_retur_pemasok` mengembalikan jumlah dan harga belinya.
 
 ### settings
 
@@ -790,6 +794,16 @@ Diputuskan 28 Desember 2026, umur stok buah:
 - Batas tahan diisi per produk di form Tambah dan Ubah produk, 1 sampai 90 hari, karena pisang, jeruk, dan apel tahannya berbeda. Kosong berarti produk itu tidak diingatkan.
 - Produk aktif yang umur stoknya sudah sama dengan batas tahannya atau lebih masuk Perlu dicek di Beranda dan Laporan, dari yang paling lama, dengan tautan ke halaman Harga untuk menurunkan harganya. Pada hari terakhirnya, buah itu masih sempat dijual murah atau dijadikan parsel.
 - Tampil di daftar Produk (kolom "Umur stok" beserta batas tahannya, dan di HP hanya tanda untuk yang sudah lama) dan di kartu stok (umur stok hari ini, apa pun tanggal kartunya). Semuanya hanya untuk pemilik.
+
+Diputuskan 28 Desember 2026, retur ke pemasok:
+- Dicatat dari rincian stok masuk, hanya oleh pemilik, karena uang dan utang pemasok adalah urusan pemilik. Hanya untuk stok masuk yang tidak dibatalkan, kapan pun, karena buah rusak sering baru dibawa pemasok pada kiriman berikutnya. Jumlahnya 1 sampai sisa stok masuk itu yang belum diretur, alasan wajib diisi.
+- Nilainya harga beli stok itu: harga beli x jumlah retur / jumlah stok masuk, dibulatkan ke rupiah terdekat. Retur yang menghabiskan sisanya memakai sisa harganya, supaya total retur sama persis dengan harga beli. Kalau pemasok hanya mau mengganti sebagian, pemilik mencatat sebagian sebagai retur dan sisanya sebagai buah terbuang.
+- Stok tempo: nilainya mengurangi utang ke pemasok. Retur ditolak kalau sisa utang ke pemasok sudah kurang dari nilainya, karena stok itu sudah dibayar. Daftar stok belum lunas di rincian pemasok memakai jumlah dan harga yang sudah dikurangi retur, sebelum pembayaran melunasi yang paling lama.
+- Stok lunas: uangnya kembali, dan pemilik memilih masuk ke laci shift yang sedang berjalan (siapa pun kasirnya) atau di luar laci. Uang yang masuk laci menambah seharusnya di laci, dan halaman shift menampilkan baris "Retur pemasok".
+- Buahnya keluar dari stok (boleh jadi minus) seperti tidak jadi dibeli, jadi laba tidak berubah. Modal rata-rata dihitung ulang tanpa harga beli buah itu. Kalau stok yang tersisa nol atau kurang, atau nilainya jadi kurang dari nol, modal tetap.
+- Stok masuk yang punya retur yang tidak dibatalkan tidak bisa dibatalkan. Batalkan dulu returnya.
+- Pembatalan retur hanya oleh pemilik, alasan wajib, sekali, dan tidak bisa diurungkan. Buahnya kembali ke stok lewat satu baris "Batal retur pemasok", dan utangnya naik lagi atau uangnya dianggap tidak jadi masuk laci. Modal kembali seperti sebelum retur kalau belum ada perubahan stok lain sesudahnya, kalau sudah ada modal tetap, sama dengan aturan batal stok masuk. Ditolak kalau sesudah retur ada stok opname untuk produk itu.
+- Tampil di rincian stok masuk (jumlah yang diretur dan daftar returnya, juga untuk karyawan yang mencatat stok itu), di "Retur terakhir" rincian pemasok, di kartu stok ("ke" nama pemasok, dengan tautan ke stok masuknya), dan di catatan stok Laporan. Buah yang diretur tidak dihitung sebagai kedatangan di umur stok. Tidak ada bukti tercetak.
 
 ## 8. Risiko
 

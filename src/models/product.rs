@@ -138,6 +138,19 @@ impl Product {
         u32::try_from(divide_rounded(value, stock)).ok()
     }
 
+    /// Average cost per priced unit once `quantity` units bought for `cost` rupiah go back to the
+    /// supplier, as if never bought. Stock left at or below zero, or worth less than nothing, has
+    /// no value to average, so the cost stays.
+    pub fn average_cost_after_returning(&self, quantity: u32, cost: i64) -> u32 {
+        let stock = self.stock - i64::from(quantity);
+        let value = i64::from(self.avg_cost) * self.stock - cost * self.sell_by.units_per_price();
+        if stock <= 0 || value < 0 {
+            return self.avg_cost;
+        }
+
+        u32::try_from(divide_rounded(value, stock)).unwrap_or(self.avg_cost)
+    }
+
     /// Price per kg or paket. Wholesale applies once one sale holds its minimum weight of this fruit.
     pub fn price_for(&self, quantity_in_sale: i64) -> u32 {
         match (self.wholesale_price, self.wholesale_min_gram) {
@@ -152,7 +165,7 @@ impl Product {
 }
 
 /// Divides two non-negative numbers, rounding halves up.
-fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
+pub(super) fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
     (numerator + denominator / 2) / denominator
 }
 

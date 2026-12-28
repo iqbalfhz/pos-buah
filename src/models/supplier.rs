@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{MovementKind, Product, SellBy, StockMovement, SupplierPayment, User, store_days_since};
+use crate::models::{MovementKind, Product, Returned, SellBy, StockMovement, SupplierPayment, User, store_days_since};
 
 /// Where the store buys its fruit and pakets, sometimes on credit (tempo).
 #[model]
@@ -65,6 +65,13 @@ struct SupplierTotal {
     total: i64,
 }
 
+#[derive(db::FromRow)]
+struct EntryReturns {
+    stock_entry_id: u64,
+    quantity: i64,
+    cost: i64,
+}
+
 impl Supplier {
     /// `today` is the store day their debt days count up to.
     pub async fn with_debts(suppliers: Vec<Supplier>, today: Date) -> laravel::Result<Vec<SupplierWithDebt>> {
@@ -117,11 +124,11 @@ impl Supplier {
     }
 }
 
-/// What the store owes suppliers: stock bought on credit, minus payments that weren't cancelled.
-/// `only` narrows it to one supplier.
+/// What the store owes suppliers: stock bought on credit, less what of it went back to them, minus
+/// payments that weren't cancelled. `only` narrows it to one supplier.
 async fn debts(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     let bought: Vec<SupplierTotal> = db::table("stock_movements")
-        .filter(bought_on_credit())
+        .filter(owed_for_stock())
         .when_some(only, |query, supplier_id| {
             query.filter(StockMovement::supplier_id.eq(supplier_id))
         })
@@ -146,6 +153,14 @@ fn bought_on_credit() -> Condition {
         & StockMovement::cancelled_at.is_null()
 }
 
+/// Stock bought on credit and fruit of it given back to the supplier, unless cancelled. Returns are
+/// minus, so together they add up to what the store owes for its stock.
+fn owed_for_stock() -> Condition {
+    StockMovement::kind.is_in([MovementKind::Masuk, MovementKind::ReturPemasok])
+        & StockMovement::on_credit.eq(true)
+        & StockMovement::cancelled_at.is_null()
+}
+
 /// What the store paid suppliers, leaving out cancelled payments. `only` narrows it to one supplier.
 async fn payments(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     let paid: Vec<SupplierTotal> = db::table("supplier_payments")
@@ -162,11 +177,11 @@ async fn payments(only: Option<u64>) -> laravel::Result<HashMap<u64, i64>> {
     Ok(paid.into_iter().map(|row| (row.supplier_id, row.total)).collect())
 }
 
-/// Each supplier's stock entries on credit not paid off yet, oldest first. Payments pay off the
-/// oldest entry first, since they aren't made for one entry in particular. `only` narrows it to one
-/// supplier.
+/// Each supplier's stock entries on credit not paid off yet, oldest first, less what of them went
+/// back to the supplier. Payments pay off the oldest entry first, since they aren't made for one
+/// entry in particular. `only` narrows it to one supplier.
 async fn unpaid_stock_in(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<UnpaidStockIn>>> {
-    let bought: Vec<StockInOnCredit> = db::table("stock_movements")
+    let mut bought: Vec<StockInOnCredit> = db::table("stock_movements")
         .join("products", Product::id.eq(StockMovement::product_id))
         .filter(bought_on_credit())
         .when_some(only, |query, supplier_id| {
@@ -185,6 +200,13 @@ async fn unpaid_stock_in(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<
         .order_by(StockMovement::id)
         .get()
         .await?;
+    let returned = returned_by_entry(only).await?;
+    for stock_in in &mut bought {
+        if let Some(returned) = returned.get(&stock_in.id) {
+            stock_in.quantity -= returned.quantity;
+            stock_in.cost -= returned.cost;
+        }
+    }
     let mut paid = payments(only).await?;
     let mut unpaid: HashMap<u64, Vec<UnpaidStockIn>> = HashMap::new();
 
@@ -202,6 +224,36 @@ async fn unpaid_stock_in(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<
     }
 
     Ok(unpaid)
+}
+
+/// What of each stock entry went back to its supplier, in returns that weren't cancelled, by entry.
+/// `only` narrows it to one supplier.
+async fn returned_by_entry(only: Option<u64>) -> laravel::Result<HashMap<u64, Returned>> {
+    let returned: Vec<EntryReturns> = db::table("stock_movements")
+        .filter(StockMovement::kind.eq(MovementKind::ReturPemasok))
+        .filter(StockMovement::cancelled_at.is_null())
+        .when_some(only, |query, supplier_id| {
+            query.filter(StockMovement::supplier_id.eq(supplier_id))
+        })
+        .select(["stock_movements.stock_entry_id"])
+        .add_select([
+            StockMovement::quantity.sum().alias("quantity"),
+            StockMovement::cost.sum().alias("cost"),
+        ])
+        .group_by([StockMovement::stock_entry_id])
+        .get()
+        .await?;
+
+    Ok(returned
+        .into_iter()
+        .map(|row| {
+            let returned = Returned {
+                quantity: -row.quantity,
+                cost: -row.cost,
+            };
+            (row.stock_entry_id, returned)
+        })
+        .collect())
 }
 
 pub struct SupplierPolicy;

@@ -8,6 +8,7 @@ import type {
     Period,
     ProductEarnings,
     StockLine,
+    StockNote,
 } from '@/types';
 
 const MINUTES_PER_HOUR = 60;
@@ -35,6 +36,8 @@ export const MOVEMENT_LABELS: Record<MovementKind, string> = {
     batal_terbuang: 'Batal terbuang',
     batal_packing: 'Batal packing',
     retur: 'Retur',
+    retur_pemasok: 'Retur ke pemasok',
+    batal_retur_pemasok: 'Batal retur pemasok',
 };
 
 export function formatDay(date: string): string {
@@ -66,12 +69,28 @@ export function salesOf(payments: Payments): number {
 export function describeLine(line: StockLine): string {
     const parts = [
         line.transactions !== null && `${line.transactions} transaksi`,
-        line.supplier_name !== null && `dari ${line.supplier_name}`,
+        line.supplier_name !== null && supplierPhrase(line.kind, line.supplier_name),
         line.note,
         line.user_name !== null && `oleh ${line.user_name}`,
     ];
 
     return parts.filter(Boolean).join(' · ');
+}
+
+/** The supplier a stock note names, or else why it was made. A return to a supplier says both. */
+export function describeNote(note: Pick<StockNote, 'kind' | 'supplier_name' | 'note'>): string | null {
+    if (note.kind !== 'retur_pemasok') {
+        return note.supplier_name ?? note.note;
+    }
+
+    const supplier = note.supplier_name !== null && supplierPhrase(note.kind, note.supplier_name);
+
+    return [supplier, note.note].filter(Boolean).join(' · ');
+}
+
+/** "dari Bu Ani" for stock bought from a supplier, "ke Bu Ani" for fruit given back to them. */
+function supplierPhrase(kind: MovementKind, supplierName: string): string {
+    return `${kind === 'retur_pemasok' ? 'ke' : 'dari'} ${supplierName}`;
 }
 
 /** What rounding sale totals to Rp500 added to the products' sales, which belongs to no product. */

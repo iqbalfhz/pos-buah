@@ -57,6 +57,40 @@ async fn stock_is_as_old_as_the_oldest_arrival_still_left(app: Application) -> l
 }
 
 #[laravel::test]
+async fn fruit_returned_to_its_supplier_never_stayed(app: Application) -> laravel::Result<()> {
+    let budi = Supplier::factory().create().await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let apel = fruit("Apel").await?;
+    let mangga = create!(Product::factory() { name: "Mangga", stock: 5_000 }).await?;
+
+    app.travel_to(store_time(12, 12, 10, 0));
+    receive(&pemilik, &mangga, 2_000, &budi).await?;
+    let all_back = latest(MovementKind::Masuk).await?;
+    actions::stock::return_to_supplier(&pemilik, &all_back, 2_000, "Busuk", Some(false)).await?;
+    app.travel_to(store_time(12, 19, 10, 0));
+    receive(&pemilik, &apel, 4_000, &budi).await?;
+    app.travel_to(store_time(12, 22, 10, 0));
+    receive(&pemilik, &apel, 5_000, &budi).await?;
+    let today = latest(MovementKind::Masuk).await?;
+    actions::stock::return_to_supplier(&pemilik, &today, 4_000, "Busuk", Some(false)).await?;
+    // A cancelled return takes nothing off.
+    let mistake = actions::stock::return_to_supplier(&pemilik, &today, 500, "Busuk", Some(false)).await?;
+    actions::stock::cancel_supplier_return(&pemilik, &mistake, "Salah catat").await?;
+    receive(&pemilik, &mangga, 3_000, &budi).await?;
+
+    // Only 1 kg of today's apel is left, so the other 4 kg are from the 19th. Mangga's arrival of
+    // the 12th all went back, so today's is the oldest traced.
+    app.get("/products")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("products.0.stock_age", age(3, 4_000, false))
+        .equals("products.1.stock_age", age(0, 5_000, true));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn stock_older_than_what_was_traced_is_older_than_the_oldest_arrival(app: Application) -> laravel::Result<()> {
     let budi = Supplier::factory().create().await?;
     let pemilik = User::factory().pemilik().create().await?;

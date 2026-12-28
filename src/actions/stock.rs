@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::validation::invalid;
 
-use crate::models::{MovementKind, Product, SellBy, Settings, StockMovement, StockPayment, Supplier, User};
+use crate::models::{MovementKind, Product, SellBy, Settings, Shift, StockMovement, StockPayment, Supplier, User};
 
 const COST_TOO_LARGE: &str = "Modal per satuan jadi terlalu besar. Periksa lagi angkanya.";
 
@@ -76,7 +76,14 @@ pub async fn cancel_entry(user: &User, entry: &StockMovement, reason: &str) -> l
         if entry.cancelled_at.is_some() {
             invalid!(reason => "Stok masuk ini sudah dibatalkan.");
         }
-        reject_paid_entry(&entry).await?;
+        if entry.returned().await?.quantity > 0 {
+            invalid!(reason => "Sebagian stok masuk ini sudah diretur ke pemasok. Batalkan dulu returnya.");
+        }
+        // Payments aren't for one entry in particular, so owing a supplier less than this entry cost
+        // means they paid part of it, and cancelling it would leave the supplier owing the store.
+        if !still_owes(&entry, entry.cost).await? {
+            invalid!(reason => "Stok masuk ini sudah dibayar. Batalkan dulu pembayarannya di halaman pemasok, lalu minta uangnya kembali.");
+        }
 
         let mut product = lock(entry.product_id).await?;
         let avg_cost = average_cost_without(&entry, &product).await?;
@@ -88,21 +95,114 @@ pub async fn cancel_entry(user: &User, entry: &StockMovement, reason: &str) -> l
     .await
 }
 
-/// Payments aren't for one entry in particular, so owing a supplier less than this entry cost means
-/// they paid part of it, and cancelling it would leave the supplier owing the store.
-async fn reject_paid_entry(entry: &StockMovement) -> laravel::Result<()> {
+/// Whether the store still owes `entry`'s supplier at least `amount`. Stock that was paid for, or has
+/// no supplier, is owed nothing, so nothing taken off it can leave the supplier owing the store.
+async fn still_owes(entry: &StockMovement, amount: i64) -> laravel::Result<bool> {
     if !entry.on_credit {
-        return Ok(());
+        return Ok(true);
     }
     let Some(supplier_id) = entry.supplier_id else {
-        return Ok(());
+        return Ok(true);
     };
 
-    if Supplier::find_or_fail(supplier_id).await?.debt().await? < entry.cost {
-        invalid!(reason => "Stok masuk ini sudah dibayar. Batalkan dulu pembayarannya di halaman pemasok, lalu minta uangnya kembali.");
+    Ok(Supplier::find_or_fail(supplier_id).await?.debt().await? >= amount)
+}
+
+/// Gives `quantity` of a stock entry back to its supplier, at the price it was bought for, as if
+/// never bought. Bought on credit, its price comes off what the store owes. Paid for, the money
+/// comes back into the running drawer when `to_drawer`, or outside it.
+pub async fn return_to_supplier(
+    user: &User,
+    entry: &StockMovement,
+    quantity: u32,
+    reason: &str,
+    to_drawer: Option<bool>,
+) -> laravel::Result<StockMovement> {
+    db::transaction(async |_| {
+        // Supplier payments hold the settings too, so the debt can't change in between.
+        Settings::hold().await?;
+        let entry = StockMovement::query().lock_for_update().find_or_fail(entry.id).await?;
+        if entry.cancelled_at.is_some() {
+            invalid!(quantity => "Stok masuk ini sudah dibatalkan.");
+        }
+        let returned = entry.returned().await?;
+        if i64::from(quantity) > entry.quantity - returned.quantity {
+            invalid!(quantity => "Lebih dari sisa stok masuk ini yang belum diretur.");
+        }
+        let cost = entry.price_of_returning(i64::from(quantity), &returned);
+        if !still_owes(&entry, cost).await? {
+            invalid!(quantity => "Sisa utang ke pemasok ini kurang dari nilai retur, karena stok ini sudah dibayar. Batalkan dulu pembayarannya di halaman pemasok.");
+        }
+        let shift_id = refund_drawer(&entry, to_drawer).await?;
+
+        let mut product = lock(entry.product_id).await?;
+        let previous_avg_cost = product.avg_cost;
+        let avg_cost = product.average_cost_after_returning(quantity, cost);
+        let stock = product.stock - i64::from(quantity);
+
+        update!(product { stock, avg_cost }).await?;
+        create!(StockMovement {
+            product_id: product.id,
+            user_id: user.id,
+            kind: MovementKind::ReturPemasok,
+            quantity: -i64::from(quantity),
+            cost: -cost,
+            supplier_id: entry.supplier_id,
+            supplier_name: entry.supplier_name,
+            on_credit: entry.on_credit,
+            note: reason,
+            previous_avg_cost,
+            stock_entry_id: entry.id,
+            shift_id,
+        })
+        .await
+    })
+    .await
+}
+
+/// The running shift whose drawer takes the money back, or `None` when it comes off the debt, for
+/// stock bought on credit, or when pemilik take it outside the drawer.
+async fn refund_drawer(entry: &StockMovement, to_drawer: Option<bool>) -> laravel::Result<Option<u64>> {
+    if entry.on_credit {
+        return Ok(None);
     }
 
-    Ok(())
+    match to_drawer {
+        None => invalid!(to_drawer => "Pilih uangnya masuk laci atau di luar laci."),
+        Some(false) => Ok(None),
+        Some(true) => match Shift::running().await? {
+            Some(shift) => Ok(Some(shift.id)),
+            None => invalid!(to_drawer => "Belum ada shift yang buka, jadi laci belum dipakai. Pilih di luar laci."),
+        },
+    }
+}
+
+/// Puts fruit back that was recorded as returned to its supplier by mistake, with its price back on
+/// the debt, or out of the drawer it went into. A return can only be cancelled once.
+pub async fn cancel_supplier_return(user: &User, supplier_return: &StockMovement, reason: &str) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        // Stock counts and supplier payments hold the settings too, so neither the stock nor the debt
+        // can change in between.
+        Settings::hold().await?;
+        let supplier_return = StockMovement::query()
+            .lock_for_update()
+            .find_or_fail(supplier_return.id)
+            .await?;
+        if supplier_return.cancelled_at.is_some() {
+            invalid!(reason => "Retur ini sudah dibatalkan.");
+        }
+        if counted_since(&supplier_return, &[supplier_return.product_id]).await? {
+            invalid!(reason => "Stok produk ini sudah disamakan lewat stok opname sesudah retur ini dicatat, jadi retur ini tidak bisa dibatalkan lagi.");
+        }
+
+        let mut product = lock(supplier_return.product_id).await?;
+        let avg_cost = average_cost_without(&supplier_return, &product).await?;
+        let stock = product.stock - supplier_return.quantity;
+
+        update!(product { stock, avg_cost }).await?;
+        undo(user, supplier_return, MovementKind::BatalReturPemasok, reason).await
+    })
+    .await
 }
 
 /// The average cost from before `movement`. Once anything else changed the product's stock after

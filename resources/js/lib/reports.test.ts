@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 
 import {
     describeLine,
+    describeNote,
     formatCount,
     formatHour,
     formatHourRange,
@@ -10,7 +11,7 @@ import {
     roundingOf,
     salesOf,
 } from '@/lib/reports';
-import type { Earnings, StockLine } from '@/types';
+import type { Earnings, StockLine, StockNote } from '@/types';
 
 describe('salesOf', () => {
     test('counts new bon as sales but not bon paid off', () => {
@@ -83,6 +84,12 @@ describe('describeLine', () => {
         expect(describeLine(line({ kind: 'terbuang', note: 'busuk', user_name: 'Iqbal' }))).toBe('busuk · oleh Iqbal');
     });
 
+    test('says fruit returned went to its supplier', () => {
+        expect(describeLine(line({ kind: 'retur_pemasok', supplier_name: 'Bu Ani', note: 'Busuk' }))).toBe(
+            'ke Bu Ani · Busuk',
+        );
+    });
+
     test('counts the transactions added up in a line', () => {
         expect(describeLine(line({ transactions: 38, user_name: 'Rina' }))).toBe('38 transaksi · oleh Rina');
         expect(describeLine(line({ kind: 'batal', transactions: 2 }))).toBe('2 transaksi');
@@ -90,6 +97,36 @@ describe('describeLine', () => {
 
     test('is empty when there is nothing to tell', () => {
         expect(describeLine(line({ kind: 'packing' }))).toBe('');
+    });
+});
+
+describe('describeNote', () => {
+    const note = (fields: Partial<StockNote>): StockNote => ({
+        id: 1,
+        kind: 'masuk',
+        quantity: 1_000,
+        cost: 20_000,
+        supplier_name: null,
+        note: null,
+        created_at: '2026-12-22T03:00:00Z',
+        product_name: 'Jeruk',
+        sell_by: 'berat',
+        user_name: 'Iqbal',
+        ...fields,
+    });
+
+    test('names the supplier, or else why', () => {
+        expect(describeNote(note({ supplier_name: 'Bu Ani' }))).toBe('Bu Ani');
+        expect(describeNote(note({ kind: 'terbuang', note: 'busuk' }))).toBe('busuk');
+        expect(describeNote(note({ kind: 'packing' }))).toBeNull();
+    });
+
+    test('names both the supplier and why for fruit returned to them', () => {
+        expect(describeNote(note({ kind: 'retur_pemasok', supplier_name: 'Bu Ani', note: 'Busuk' }))).toBe(
+            'ke Bu Ani · Busuk',
+        );
+        // Stock recorded before suppliers had a list may have none.
+        expect(describeNote(note({ kind: 'retur_pemasok', note: 'Busuk' }))).toBe('Busuk');
     });
 });
 

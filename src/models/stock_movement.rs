@@ -4,6 +4,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::models::product::divide_rounded;
 use crate::models::{Shift, User, store_days_since, store_now};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -25,6 +26,11 @@ pub enum MovementKind {
     BatalPacking,
     /// Fruit a customer brought back, at the value it left with. Its note says why.
     Retur,
+    /// Fruit of a stock entry given back to its supplier, at the price it was bought for. Its note
+    /// says why.
+    ReturPemasok,
+    /// Puts back fruit a cancelled supplier return took away. Its note says why.
+    BatalReturPemasok,
 }
 
 /// Whether the supplier was paid when the stock came in, or the store pays later (tempo).
@@ -33,6 +39,13 @@ pub enum MovementKind {
 pub enum StockPayment {
     Lunas,
     Tempo,
+}
+
+/// Grams or paket of a stock entry given back to its supplier, and the price they were bought for.
+#[derive(Serialize)]
+pub struct Returned {
+    pub quantity: i64,
+    pub cost: i64,
 }
 
 /// One change to a product's stock. `quantity` and `cost` share a sign: plus adds stock and its
@@ -46,23 +59,28 @@ pub struct StockMovement {
     pub kind: MovementKind,
     pub quantity: i64,
     pub cost: i64,
-    /// Only for `masuk`.
+    /// Only for `masuk` and `retur_pemasok`.
     pub supplier_id: Option<u64>,
     /// The supplier's name the day the stock came in, as the stock card shows it.
     pub supplier_name: Option<String>,
-    /// Only for `masuk`: the store owes the supplier `cost` until payments cover it.
+    /// Only for `masuk`: the store owes the supplier `cost` until payments cover it. A `retur_pemasok`
+    /// of it takes its `cost` off that debt.
     #[default]
     pub on_credit: bool,
     pub note: Option<String>,
     pub sale_id: Option<u64>,
-    /// Only for `masuk` and the paket's `packing` row: the product's average cost just before. Empty
-    /// for rows older than cancelling them.
+    /// Only for `masuk`, `retur_pemasok`, and the paket's `packing` row: the product's average cost
+    /// just before. Empty for rows older than cancelling them.
     pub previous_avg_cost: Option<u32>,
     /// Only for the fruit a packing took: the paket's `packing` row. Empty for packings older than
     /// cancelling them.
     pub packing_id: Option<u64>,
-    /// Only for `masuk`, `terbuang`, and every `packing` row, once a `batal_masuk`, `batal_terbuang`,
-    /// or `batal_packing` undid it.
+    /// Only for `retur_pemasok`: the `masuk` its fruit came in on.
+    pub stock_entry_id: Option<u64>,
+    /// Only for `retur_pemasok` paid back in cash into the drawer: that drawer's shift.
+    pub shift_id: Option<u64>,
+    /// Only for `masuk`, `terbuang`, `retur_pemasok`, and every `packing` row, once a `batal_masuk`,
+    /// `batal_terbuang`, `batal_retur_pemasok`, or `batal_packing` undid it.
     pub cancelled_at: Option<Timestamp>,
     pub cancelled_by: Option<u64>,
     pub cancel_reason: Option<String>,
@@ -89,6 +107,42 @@ impl StockMovement {
             .filter(StockMovement::quantity.gt(0))
             .find_or_fail(id)
             .await
+    }
+
+    /// Fruit of `stock_entry_id` given back to its supplier, or a `404` for anything else, a return
+    /// of another stock entry included.
+    pub async fn supplier_return(stock_entry_id: u64, id: u64) -> laravel::Result<StockMovement> {
+        StockMovement::query()
+            .filter(StockMovement::kind.eq(MovementKind::ReturPemasok))
+            .filter(StockMovement::stock_entry_id.eq(stock_entry_id))
+            .find_or_fail(id)
+            .await
+    }
+
+    /// What of this stock entry went back to its supplier, in returns that weren't cancelled.
+    pub async fn returned(&self) -> laravel::Result<Returned> {
+        let returns = || {
+            StockMovement::query()
+                .filter(StockMovement::stock_entry_id.eq(self.id))
+                .filter(StockMovement::cancelled_at.is_null())
+        };
+        let quantity: Option<i64> = returns().sum(StockMovement::quantity).await?;
+        let cost: Option<i64> = returns().sum(StockMovement::cost).await?;
+
+        Ok(Returned {
+            quantity: -quantity.unwrap_or(0),
+            cost: -cost.unwrap_or(0),
+        })
+    }
+
+    /// The price `quantity` of this stock entry was bought for, rounded to the rupiah. The last of it
+    /// takes what is left of the price, so its returns add up to the price exactly.
+    pub fn price_of_returning(&self, quantity: i64, returned: &Returned) -> i64 {
+        if quantity == self.quantity - returned.quantity {
+            return self.cost - returned.cost;
+        }
+
+        divide_rounded(self.cost * quantity, self.quantity)
     }
 
     async fn of_kind(kind: MovementKind, id: u64) -> laravel::Result<StockMovement> {
