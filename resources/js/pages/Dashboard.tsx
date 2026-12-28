@@ -1,6 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
-import { type LucideIcon, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
+import ChangeLine from '@/components/ChangeLine';
 import DaysLeft from '@/components/DaysLeft';
 import EarningsChart from '@/components/EarningsChart';
 import { Figure, FigureRow } from '@/components/Figures';
@@ -9,7 +9,7 @@ import PaymentTotals from '@/components/PaymentTotals';
 import TextLink from '@/components/TextLink';
 import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
-import { type Change, changeFrom, greeting } from '@/lib/dashboard';
+import { changeFrom, greeting, profitChangeFrom } from '@/lib/dashboard';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, salesOf } from '@/lib/reports';
 import { PAYMENT_LABELS } from '@/lib/sales';
@@ -29,6 +29,8 @@ import type {
     ShiftSummary,
     User,
 } from '@/types';
+
+const SINCE_YESTERDAY = { from: 'kemarin', missing: 'Kemarin belum ada' };
 
 interface StoreProps {
     today: string;
@@ -94,13 +96,13 @@ function StoreDashboard(props: StoreProps) {
         <>
             <FigureRow label="Hari ini" className="mt-8">
                 <Figure label="Penjualan hari ini" value={formatRupiah(today.sales)} isHero>
-                    <ChangeLine change={changeFrom(yesterday.sales, today.sales)} />
+                    <ChangeLine change={changeFrom(yesterday.sales, today.sales)} {...SINCE_YESTERDAY} />
                 </Figure>
                 <Figure label="Transaksi" value={String(today.transactions)}>
-                    <ChangeLine change={changeFrom(yesterday.transactions, today.transactions)} />
+                    <ChangeLine change={changeFrom(yesterday.transactions, today.transactions)} {...SINCE_YESTERDAY} />
                 </Figure>
                 <Figure label="Laba" value={formatRupiah(today.profit)} isLoss={today.profit < 0}>
-                    <ChangeLine change={changeFrom(yesterday.profit, today.profit)} />
+                    <ChangeLine change={profitChangeFrom(yesterday.profit, today.profit)} {...SINCE_YESTERDAY} />
                 </Figure>
                 <Figure label="Uang masuk">
                     <div className="mt-1">
@@ -140,28 +142,6 @@ function StoreDashboard(props: StoreProps) {
                 </Panel>
             </div>
         </>
-    );
-}
-
-const CHANGE_STYLES: Record<'up' | 'down' | 'same', { icon: LucideIcon; color: string; word: string }> = {
-    up: { icon: TrendingUp, color: 'text-pine', word: 'Naik' },
-    down: { icon: TrendingDown, color: 'text-brick', word: 'Turun' },
-    same: { icon: Minus, color: 'text-ink/60', word: 'Sama' },
-};
-
-/** Up is always good here: more sales, more transactions, more profit. */
-function ChangeLine({ change }: { change: Change }) {
-    if (change === null) {
-        return <p className="mt-2 text-sm text-ink/50">Kemarin belum ada</p>;
-    }
-
-    const { icon: Icon, color, word } = CHANGE_STYLES[change.direction];
-
-    return (
-        <p className={`mt-2 flex items-center gap-1.5 text-sm ${color}`}>
-            <Icon size={16} aria-hidden />
-            {change.direction === 'same' ? 'Sama dengan kemarin' : `${word} ${change.percent}% dari kemarin`}
-        </p>
     );
 }
 

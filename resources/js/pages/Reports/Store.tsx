@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import ChangeLine from '@/components/ChangeLine';
 import CashOutTable from '@/components/CashOutTable';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
@@ -17,8 +18,17 @@ import ShiftTable from '@/components/ShiftTable';
 import TextLink from '@/components/TextLink';
 import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
+import { changeFrom, profitChangeFrom } from '@/lib/dashboard';
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { describeNote, formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
+import {
+    describeNote,
+    formatComparedDays,
+    formatDay,
+    formatDays,
+    MOVEMENT_LABELS,
+    productQuantities,
+    roundingOf,
+} from '@/lib/reports';
 import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
 import type {
     AgingProduct,
@@ -49,6 +59,9 @@ interface Props {
     date: string;
     days: { first: string; last: string };
     total: Earnings;
+    /** The period before, cut at the same day while this one still runs. */
+    previous_days: { first: string; last: string };
+    previous_total: Earnings;
     net_profit: NetProfit;
     payments: Payments;
     /** Already taken off the sales. */
@@ -94,8 +107,10 @@ export default function ReportsStore(props: Props) {
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
-    const { aging, orders_due, today } = props;
+    const { aging, orders_due, today, previous_days, previous_total } = props;
     const range = formatDays(days.first, days.last);
+    const before = formatComparedDays(previous_days.first, previous_days.last);
+    const sinceBefore = { from: before, missing: `Belum ada di ${before}` };
     const breakdown = <ProfitBreakdown total={total} netProfit={net_profit} discounts={discounts} date={date} />;
 
     return (
@@ -113,9 +128,18 @@ export default function ReportsStore(props: Props) {
 
             <div className="print:hidden">
                 <FigureRow label={range}>
-                    <Figure label="Penjualan" value={formatRupiah(total.sales)} isHero />
-                    <Figure label="Transaksi" value={String(total.transactions)} />
-                    <Figure label="Laba" value={formatRupiah(total.profit)} isLoss={total.profit < 0} />
+                    <Figure label="Penjualan" value={formatRupiah(total.sales)} isHero>
+                        <ChangeLine change={changeFrom(previous_total.sales, total.sales)} {...sinceBefore} />
+                    </Figure>
+                    <Figure label="Transaksi" value={String(total.transactions)}>
+                        <ChangeLine
+                            change={changeFrom(previous_total.transactions, total.transactions)}
+                            {...sinceBefore}
+                        />
+                    </Figure>
+                    <Figure label="Laba" value={formatRupiah(total.profit)} isLoss={total.profit < 0}>
+                        <ChangeLine change={profitChangeFrom(previous_total.profit, total.profit)} {...sinceBefore} />
+                    </Figure>
                     <Figure label="Uang masuk">
                         <div className="mt-1">
                             <PaymentTotals payments={payments} />

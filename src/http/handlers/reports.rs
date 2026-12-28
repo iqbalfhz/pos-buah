@@ -28,6 +28,9 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
     let sales = ValidSale::during(days, None).await?;
     let earnings = earnings_by_day(days, &sales).await?;
     let total = Earnings::total(&earnings);
+    let previous_days = days.previous(period, today)?;
+    let previous_sales = ValidSale::during(previous_days, None).await?;
+    let previous_total = Earnings::total(&earnings_by_day(previous_days, &previous_sales).await?);
     let stock_notes = match period {
         Period::Hari => StockNote::during(days).await?,
         Period::Minggu | Period::Bulan => Vec::new(),
@@ -41,6 +44,8 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
             days,
             net_profit => NetProfit::during(days, &total).await?,
             total,
+            previous_days,
+            previous_total,
             payments => PaymentTotals::during(days, None, &sales).await?,
             discounts => discounts(days).await?,
             earnings,

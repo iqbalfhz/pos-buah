@@ -135,6 +135,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 26. Retur ke pemasok: buah yang rusak dari satu stok masuk dikembalikan ke pemasoknya dengan harga beli stok itu, seperti tidak jadi dibeli. Stok tempo memotong utang, stok lunas mengembalikan uang ke laci atau di luar laci. Retur bisa dibatalkan pemilik. Aturannya di bagian 7. Selesai 28 Desember 2026.
 27. Biaya di luar laci: sewa, listrik, air, atau bensin yang dibayar pemilik dari rekening atau dompet, bukan dari laci, dicatat di halaman Biaya dengan tanggal bayarnya. Biayanya mengurangi laba bersih di Laporan. Aturannya di bagian 7. Selesai 28 Desember 2026.
 28. Unduh laporan: Laporan yang sedang dilihat pemilik bisa diunduh sebagai CSV per hari, CSV per transaksi, atau satu file Excel, dan dicetak atau disimpan sebagai PDF ukuran A4. Aturannya di bagian 7. Selesai 28 Desember 2026.
+29. Banding periode lalu: Penjualan, Transaksi, dan Laba di Laporan pemilik dibandingkan dengan periode sebelumnya, misalnya "Naik 12% dari 1–28 Nov 2026". Minggu dan bulan yang masih berjalan dibandingkan dengan hari yang sama di periode sebelumnya. Aturannya di bagian 7. Selesai 28 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -836,6 +837,12 @@ Diputuskan 28 Desember 2026, unduh laporan:
 - Teks yang diawali =, +, -, @, tab, atau enter diberi tanda petik satu di depannya, supaya Excel tidak menjalankannya sebagai rumus.
 - File Excel (.xlsx) berisi dua lembar, "Per hari" dan "Per transaksi", dengan isi yang sama dengan kedua CSV. Judul kolom tebal dan tetap terlihat saat digulir, uang berformat ribuan, dan lembar "Per hari" punya baris Total berisi rumus SUM. Teks selalu ditulis sebagai teks, bukan rumus.
 - Cetak / PDF membuka dialog cetak browser, dan PDF dibuat dengan memilih "Simpan sebagai PDF". Isinya nama toko, rentangnya, tanggal cetak, Rincian laba sampai Laba bersih, Uang masuk per cara bayar, dan tabel per hari untuk minggu dan bulan. Bagian lain Laporan tidak ikut tercetak.
+
+Diputuskan 28 Desember 2026, banding periode lalu:
+- Tiga angka besar di Laporan pemilik (Penjualan, Transaksi, Laba) dibandingkan dengan periode tepat sebelumnya: hari sebelumnya, minggu sebelumnya (Senin sampai Minggu), atau bulan sebelumnya. Angka pembandingnya dihitung sama dengan angka di atas, jadi penjualan sudah dikurangi retur dan laba tanpa gaji dan biaya di luar laci. Laporan karyawan, Cetak / PDF, CSV, dan Excel tidak berubah.
+- Minggu atau bulan yang memuat hari ini dibandingkan dengan hari yang sama di periode sebelumnya, supaya adil: minggu ini sampai Rabu dengan Senin sampai Rabu minggu lalu, dan 1 sampai 28 Desember dengan 1 sampai 28 November. Kalau bulan sebelumnya lebih pendek, dipotong di akhir bulannya (1 sampai 30 Maret dengan seluruh Februari). Periode yang sudah lewat dan yang belum dimulai dibandingkan penuh. Satu hari selalu dibandingkan dengan hari sebelumnya penuh, sama seperti Beranda.
+- Tulisannya di bawah setiap angka, dengan rentang pembandingnya: "Naik 12% dari 1–28 Nov 2026" hijau dengan panah naik, "Turun 5% dari 27 Des 2026" merah bata dengan panah turun, atau "Sama dengan ..." abu-abu. Persen dibulatkan ke angka bulat. Kalau periode sebelumnya nol, tertulis "Belum ada di ...".
+- Kalau laba periode sebelumnya rugi atau nol, persen menyesatkan, jadi yang ditulis selisih rupiahnya, misalnya "Naik Rp150.000 dari 1–28 Nov 2026". Laba di Beranda ikut aturan ini, dengan tulisan "dari kemarin".
 
 ## 8. Risiko
 

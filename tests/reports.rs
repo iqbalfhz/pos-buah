@@ -30,6 +30,49 @@ fn weeks_run_from_monday_to_sunday() -> laravel::Result<()> {
     Ok(())
 }
 
+#[test]
+fn the_period_before_stops_on_the_same_day_while_this_one_runs() -> laravel::Result<()> {
+    let days = |first, last| StoreDays { first, last };
+    let date = |month, day| civil::date(2026, month, day);
+    let before = |shown: StoreDays, period, today| shown.previous(period, today);
+
+    // A day is held against the whole day before, today too.
+    assert_eq!(
+        before(days(date(12, 28), date(12, 28)), Period::Hari, date(12, 28))?,
+        days(date(12, 27), date(12, 27))
+    );
+    // Until Wednesday, so Monday to Wednesday of the week before.
+    let this_week = days(date(12, 21), date(12, 27));
+    assert_eq!(
+        before(this_week, Period::Minggu, date(12, 23))?,
+        days(date(12, 14), date(12, 16))
+    );
+    assert_eq!(
+        before(this_week, Period::Minggu, date(12, 28))?,
+        days(date(12, 14), date(12, 20))
+    );
+    let december = days(date(12, 1), date(12, 31));
+    assert_eq!(
+        before(december, Period::Bulan, date(12, 28))?,
+        days(date(11, 1), date(11, 28))
+    );
+    assert_eq!(
+        before(days(date(11, 1), date(11, 30)), Period::Bulan, date(12, 28))?,
+        days(date(10, 1), date(10, 31))
+    );
+    // February is shorter, so all of it.
+    let march = days(civil::date(2027, 3, 1), civil::date(2027, 3, 31));
+    assert_eq!(
+        before(march, Period::Bulan, civil::date(2027, 3, 30))?,
+        days(civil::date(2027, 2, 1), civil::date(2027, 2, 28))
+    );
+    // A month that hasn't started yet is held against the whole one before.
+    let january = days(civil::date(2027, 1, 1), civil::date(2027, 1, 31));
+    assert_eq!(before(january, Period::Bulan, date(12, 28))?, december);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> laravel::Result<()> {
     let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
@@ -437,6 +480,44 @@ async fn weeks_and_months_add_up_their_days(app: Application) -> laravel::Result
         .assert_inertia()
         .has_count("earnings", 3)
         .equals("total.sales", 300_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reports_hold_their_numbers_against_the_same_days_before(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+    let november = |day| civil::date(2026, 11, day).at(9, 0, 0, 0).in_tz(STORE_TIMEZONE);
+    app.travel_to(november(10)?);
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 100_000).await?;
+    sell(&pemilik, &shift, PaymentMethod::Qris, &[(&parsel, 2)]).await?;
+    actions::cash_outs::record(&pemilik, &shift, CashOutKind::BiayaToko, 5_000, "Plastik").await?;
+    // After November 28, so past where December is today.
+    app.travel_to(november(29)?);
+    sell(&pemilik, &shift, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+    app.travel_to(store_time(28, 9, 0));
+    sell(&pemilik, &shift, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+
+    app.get("/reports?period=bulan&date=2026-12-24")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("previous_days", json!({ "first": "2026-11-01", "last": "2026-11-28" }))
+        .equals("previous_total.sales", 150_000)
+        .equals("previous_total.transactions", 1)
+        .equals("previous_total.profit", 50_000 - 5_000);
+
+    app.get("/reports?period=bulan&date=2026-11-24")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("previous_days", json!({ "first": "2026-10-01", "last": "2026-10-31" }))
+        .equals("previous_total.transactions", 0);
 
     Ok(())
 }

@@ -59,6 +59,11 @@ export function formatDays(first: string, last: string): string {
     return first === last ? formatDay(first) : shortDayFormat.formatRange(new Date(first), new Date(last));
 }
 
+/** Like "27 Des 2026" or "1–28 Nov 2026", short enough to sit under a figure. */
+export function formatComparedDays(first: string, last: string): string {
+    return first === last ? formatShortDay(first) : formatDays(first, last);
+}
+
 export function formatDuration(minutes: number): string {
     const hours = Math.floor(minutes / MINUTES_PER_HOUR);
     const rest = minutes % MINUTES_PER_HOUR;

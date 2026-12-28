@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
     describeLine,
     describeNote,
+    formatComparedDays,
     formatCount,
     formatHour,
     formatHourRange,
@@ -211,5 +212,11 @@ describe('store days', () => {
 
     test('shortens a day for lists', () => {
         expect(formatShortDay('2026-12-27')).toBe('27 Des 2026');
+    });
+
+    test('names the days a report is held against', () => {
+        expect(formatComparedDays('2026-12-27', '2026-12-27')).toBe('27 Des 2026');
+        expect(formatComparedDays('2026-11-01', '2026-11-28')).toBe('1–28 Nov 2026');
+        expect(formatComparedDays('2026-11-30', '2026-12-02')).toBe('30 Nov\u2009–\u20092 Des 2026');
     });
 });

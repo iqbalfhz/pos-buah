@@ -62,6 +62,27 @@ impl StoreDays {
         }
     }
 
+    /// The day, week, or month before. While these days still run, it stops on the same day, so half a
+    /// month isn't held against a whole one.
+    pub fn previous(&self, period: Period, today: Date) -> laravel::Result<StoreDays> {
+        let first = match period {
+            Period::Hari => self.first.yesterday()?,
+            Period::Minggu => self.first.checked_sub(1.week())?,
+            Period::Bulan => self.first.checked_sub(1.month())?,
+        };
+        let whole = StoreDays::around(first, period)?;
+        if !(self.first..=self.last).contains(&today) {
+            return Ok(whole);
+        }
+
+        let same_day = first.checked_add(self.first.until(today)?)?;
+
+        Ok(StoreDays {
+            first,
+            last: same_day.min(whole.last),
+        })
+    }
+
     /// Also for a time that may be empty, like when something was cancelled.
     pub fn include<M, T>(&self, time: Column<M, T>) -> laravel::Result<Condition>
     where

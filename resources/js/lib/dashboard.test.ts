@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { axisTicks, changeFrom, greeting, initials } from '@/lib/dashboard';
+import { axisTicks, changeFrom, describeChange, greeting, initials, profitChangeFrom } from '@/lib/dashboard';
 
 describe('changeFrom', () => {
     test('compares with yesterday in whole percents', () => {
@@ -15,6 +15,27 @@ describe('changeFrom', () => {
 
     test('counts a loss turning into profit as going up', () => {
         expect(changeFrom(-10_000, 5_000)).toEqual({ direction: 'up', percent: 150 });
+    });
+});
+
+describe('profitChangeFrom', () => {
+    test('compares with a profit before in whole percents', () => {
+        expect(profitChangeFrom(200_000, 250_000)).toEqual({ direction: 'up', percent: 25 });
+        expect(profitChangeFrom(200_000, -50_000)).toEqual({ direction: 'down', percent: 125 });
+    });
+
+    test('counts in rupiah after a loss or nothing, where percents mislead', () => {
+        expect(profitChangeFrom(-50_000, 100_000)).toEqual({ direction: 'up', amount: 150_000 });
+        expect(profitChangeFrom(0, -20_000)).toEqual({ direction: 'down', amount: 20_000 });
+        expect(profitChangeFrom(-20_000, -20_000)).toEqual({ direction: 'same', amount: 0 });
+    });
+});
+
+describe('describeChange', () => {
+    test('says how far a figure moved', () => {
+        expect(describeChange({ direction: 'up', percent: 12 })).toBe('Naik 12% dari');
+        expect(describeChange({ direction: 'down', amount: 20_000 })).toBe('Turun Rp20.000 dari');
+        expect(describeChange({ direction: 'same', percent: 0 })).toBe('Sama dengan');
     });
 });
 

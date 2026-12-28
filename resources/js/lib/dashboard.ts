@@ -1,3 +1,4 @@
+import { formatRupiah } from '@/lib/products';
 import { STORE_TIME_ZONE } from '@/lib/shifts';
 
 const MORNING_ENDS = 11;
@@ -13,7 +14,9 @@ const storeHourFormat = new Intl.DateTimeFormat('en-GB', {
 });
 const compactFormat = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 });
 
-export type Change = { direction: 'up' | 'down' | 'same'; percent: number } | null;
+type Direction = 'up' | 'down' | 'same';
+
+export type Change = { direction: Direction; percent: number } | { direction: Direction; amount: number } | null;
 
 export function greeting(time: number): string {
     const hour = Number(storeHourFormat.format(time));
@@ -40,6 +43,32 @@ export function changeFrom(yesterday: number, today: number): Change {
     }
 
     return { direction: today > yesterday ? 'up' : 'down', percent };
+}
+
+/** Like `changeFrom`, but in rupiah after a loss or no profit, where a percent would mislead. */
+export function profitChangeFrom(before: number, now: number): Change {
+    if (before > 0) {
+        return changeFrom(before, now);
+    }
+
+    const amount = Math.abs(now - before);
+    if (amount === 0) {
+        return { direction: 'same', amount };
+    }
+
+    return { direction: now > before ? 'up' : 'down', amount };
+}
+
+/** The words before what a figure is held against, like "Naik 12% dari" or "Turun Rp20.000 dari". */
+export function describeChange(change: NonNullable<Change>): string {
+    if (change.direction === 'same') {
+        return 'Sama dengan';
+    }
+
+    const word = change.direction === 'up' ? 'Naik' : 'Turun';
+    const size = 'amount' in change ? formatRupiah(change.amount) : `${change.percent}%`;
+
+    return `${word} ${size} dari`;
 }
 
 /** Round axis values from `min` to `max`, both included, about `count` steps apart. */
