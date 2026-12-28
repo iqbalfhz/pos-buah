@@ -5,10 +5,10 @@ import PageHeader from '@/components/PageHeader';
 import PeriodPicker from '@/components/PeriodPicker';
 import TextLink from '@/components/TextLink';
 import AppLayout from '@/layouts/AppLayout';
-import { formatQuantity, formatStock, withSign } from '@/lib/products';
+import { formatQuantity, formatStock, formatStockAge, withSign } from '@/lib/products';
 import { describeLine, formatDays, MOVEMENT_LABELS } from '@/lib/reports';
 import { formatStoreTimes } from '@/lib/shifts';
-import type { Period, Product, SellBy, StockCard, StockLine } from '@/types';
+import type { Period, Product, SellBy, StockAge, StockCard, StockLine } from '@/types';
 
 // On a phone, the time sits under the note so the table fits without scrolling.
 const WIDE_ONLY = 'hidden sm:table-cell';
@@ -19,9 +19,11 @@ interface Props {
     date: string;
     days: { first: string; last: string };
     card: StockCard;
+    /** How old the stock is today, whatever day the card shows. */
+    stock_age: StockAge | null;
 }
 
-export default function ProductsStockMovementsIndex({ product, period, date, days, card }: Props) {
+export default function ProductsStockMovementsIndex({ product, period, date, days, card, stock_age }: Props) {
     return (
         <AppLayout title={`Kartu stok ${product.name}`}>
             <PageHeader
@@ -30,6 +32,12 @@ export default function ProductsStockMovementsIndex({ product, period, date, day
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         Kartu stok, {formatDays(days.first, days.last)}
                         <TextLink href={`/products/${product.id}/prices`}>Riwayat harga</TextLink>
+                        {stock_age && (
+                            <span>
+                                Umur stok sekarang: {formatStockAge(product.sell_by, stock_age)}
+                                {product.shelf_life_days !== null && `, tahan ${product.shelf_life_days} hari`}
+                            </span>
+                        )}
                     </span>
                 }
                 back={{ href: '/products', label: 'Produk' }}

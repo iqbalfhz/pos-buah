@@ -14,6 +14,7 @@ function fruit(id: number, name: string, kilograms: number): ShoppingItem {
         stock: 0,
         avg_cost: 15_000,
         is_active: true,
+        shelf_life_days: null,
         used_last_week: 7_000,
         kilograms,
     };

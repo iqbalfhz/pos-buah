@@ -15,6 +15,7 @@ import { formatDay, salesOf } from '@/lib/reports';
 import { PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreClock, SHIFT_LABELS, useNow } from '@/lib/shifts';
 import type {
+    AgingProduct,
     BestSeller,
     CurrentShift,
     CustomerWithDebt,
@@ -44,6 +45,8 @@ interface StoreProps {
     overdue_customers: CustomerWithDebt[];
     /** Active products about to run out, the soonest first. */
     running_out: ProductStock[];
+    /** Active products kept as many days as they stay fresh, the oldest first. */
+    aging: AgingProduct[];
     /** Waiting orders due today or late, the longest late first. */
     orders_due: Order[];
     stock: ProductStock[];
@@ -83,7 +86,7 @@ function Greeting({ user, today }: { user: User; today: string }) {
 
 function StoreDashboard(props: StoreProps) {
     const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review } = props;
-    const { overdue_customers, running_out, orders_due, stock } = props;
+    const { overdue_customers, running_out, aging, orders_due, stock } = props;
     const today = days[days.length - 1];
     const yesterday = days[days.length - 2];
 
@@ -120,6 +123,7 @@ function StoreDashboard(props: StoreProps) {
                 <ToCheck
                     negativeStock={negative_stock}
                     runningOut={running_out}
+                    aging={aging}
                     salesToReview={sales_to_review}
                     uncountedShifts={uncounted_shifts}
                     shiftsToReview={shifts_to_review}

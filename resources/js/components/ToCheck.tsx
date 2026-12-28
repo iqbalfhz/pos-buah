@@ -3,6 +3,7 @@ import {
     CircleCheck,
     Clock,
     HandCoins,
+    Hourglass,
     type LucideIcon,
     PackageMinus,
     PackageX,
@@ -13,15 +14,17 @@ import type { ReactNode } from 'react';
 
 import TextLink from '@/components/TextLink';
 import { describeDueOrder } from '@/lib/orders';
-import { describeRunningOut, formatQuantity, formatRupiah } from '@/lib/products';
+import { describeAging, describeRunningOut, formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
-import type { CustomerWithDebt, Order, Product, ProductStock, Sale, ShiftSummary } from '@/types';
+import type { AgingProduct, CustomerWithDebt, Order, Product, ProductStock, Sale, ShiftSummary } from '@/types';
 
 interface Props {
     negativeStock: Product[];
     /** Products that run out sooner than Pengaturan allow, the soonest first. */
     runningOut: ProductStock[];
+    /** Products whose stock is as old as the days they stay fresh, the oldest first. */
+    aging: AgingProduct[];
     salesToReview: Sale[];
     /** Shifts closed without counting the drawer. */
     uncountedShifts: ShiftSummary[];
@@ -35,11 +38,13 @@ interface Props {
 }
 
 export default function ToCheck(props: Props) {
-    const { negativeStock, runningOut, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } = props;
+    const { negativeStock, runningOut, aging, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } =
+        props;
     const { ordersDue, today } = props;
     const count =
         negativeStock.length +
         runningOut.length +
+        aging.length +
         salesToReview.length +
         uncountedShifts.length +
         shiftsToReview.length +
@@ -82,6 +87,11 @@ export default function ToCheck(props: Props) {
                             action="Catat stok masuk"
                         >
                             {describeRunningOut({ ...product, days_left: product.days_left ?? 0 })}
+                        </CheckItem>
+                    ))}
+                    {aging.map((product) => (
+                        <CheckItem key={`aging-${product.id}`} icon={Hourglass} href="/prices" action="Ubah harga">
+                            {describeAging(product)}
                         </CheckItem>
                     ))}
                     {salesToReview.map((sale) => (

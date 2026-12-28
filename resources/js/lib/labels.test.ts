@@ -14,6 +14,7 @@ function label(id: number, changes: Partial<PriceLabel> = {}): PriceLabel {
         stock: 0,
         avg_cost: 20_000,
         is_active: true,
+        shelf_life_days: null,
         changed_today: false,
         ...changes,
     };

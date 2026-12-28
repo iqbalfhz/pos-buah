@@ -8,6 +8,7 @@ import DaysLeft from '@/components/DaysLeft';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import SearchForm from '@/components/SearchForm';
+import StockAgeText from '@/components/StockAgeText';
 import AppLayout from '@/layouts/AppLayout';
 import { formatKg, formatQuantity, formatRupiah, formatStock, PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
 import type { ProductStock } from '@/types';
@@ -52,6 +53,7 @@ export default function ProductsIndex({ products, search }: Props) {
                             <th className={WIDE_ONLY}>Grosir</th>
                             <th className="text-right">Stok</th>
                             <th className={`${WIDE_ONLY} text-right`}>Cukup untuk</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Umur stok</th>
                             <th className={`${WIDE_ONLY} text-right`}>Modal</th>
                             <th />
                         </tr>
@@ -97,6 +99,11 @@ function ProductRow({ product }: { product: ProductStock }) {
                 <span className="block text-xs font-normal sm:hidden">
                     <DaysLeft product={product} />
                 </span>
+                {product.is_aging && (
+                    <span className="block text-xs font-normal whitespace-normal sm:hidden">
+                        <StockAgeText product={product} />
+                    </span>
+                )}
             </td>
             <td className={`${WIDE_ONLY} text-right`}>
                 {product.days_left === null ? (
@@ -107,6 +114,18 @@ function ProductRow({ product }: { product: ProductStock }) {
                         <span className="block text-ink/60">
                             {formatQuantity(product.sell_by, product.used_last_week)} dalam 7 hari
                         </span>
+                    </>
+                )}
+            </td>
+            <td className={`${WIDE_ONLY} whitespace-normal text-right`}>
+                {product.stock_age === null ? (
+                    '—'
+                ) : (
+                    <>
+                        <StockAgeText product={product} />
+                        {product.shelf_life_days !== null && (
+                            <span className="block text-ink/60">tahan {product.shelf_life_days} hari</span>
+                        )}
                     </>
                 )}
             </td>

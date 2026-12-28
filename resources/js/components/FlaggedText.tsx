@@ -17,7 +17,7 @@ export default function FlaggedText({ isFlagged, label, children }: Props) {
     // Relative keeps the screen reader label inside a scrolling table, instead of widening the page.
     return (
         <span className="relative inline-flex items-center gap-1 font-medium text-brick">
-            <CircleAlert size={14} aria-hidden />
+            <CircleAlert size={14} className="shrink-0" aria-hidden />
             {children}
             <span className="sr-only">, {label}</span>
         </span>

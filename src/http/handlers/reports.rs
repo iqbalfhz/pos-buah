@@ -52,6 +52,7 @@ async fn store_report(period: Period, date: Date, today: Date) -> laravel::Resul
             shifts_to_review => ShiftSummary::to_review().await?,
             overdue_customers => Customer::overdue(today).await?,
             running_out => ProductStock::running_out(today).await?,
+            aging => ProductStock::aging(today).await?,
             orders_due => Order::due(today).await?,
             today,
             shifts => ShiftSummary::during(days, None).await?,

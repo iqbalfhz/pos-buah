@@ -28,6 +28,8 @@ pub struct NewProduct {
     sell_by: SellBy,
     #[validate(required, min_value(1))]
     price: u32,
+    #[validate(min_value(1), max_value(90))]
+    shelf_life_days: Option<u32>,
 }
 
 #[laravel::input(fills = Product)]
@@ -41,6 +43,8 @@ pub struct EditProduct {
     name: String,
     #[serde(default)]
     is_active: bool,
+    #[validate(min_value(1), max_value(90))]
+    shelf_life_days: Option<u32>,
 }
 
 pub async fn index(user: Authenticated<User>, Query(filters): Query<ProductFilters>) -> laravel::Result<Page> {

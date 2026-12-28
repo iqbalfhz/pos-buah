@@ -74,6 +74,8 @@ export type Product = {
     stock: number;
     avg_cost: number;
     is_active: boolean;
+    /** Store days the fruit stays fresh. `null` means no reminder. */
+    shelf_life_days: number | null;
 };
 
 export type ProductOption = Pick<Product, 'id' | 'name' | 'sell_by'>;
@@ -89,7 +91,7 @@ export type PriceChange = Pick<Product, 'price' | 'wholesale_price' | 'wholesale
     by: string;
 };
 
-/** A product, and how long its stock lasts at the pace of the last 7 full store days. */
+/** A product, how long its stock lasts at the pace of the last 7 full store days, and how old it is. */
 export type ProductStock = Product & {
     /** Grams or paket sold, and used for packing, during those days. */
     used_last_week: number;
@@ -97,7 +99,24 @@ export type ProductStock = Product & {
     days_left: number | null;
     /** Lasts fewer days than Pengaturan allow. */
     is_running_out: boolean;
+    /** How old its oldest stock is. `null` without stock, or when no longer sold. */
+    stock_age: StockAge | null;
+    /** Kept as many days as it stays fresh, or more. */
+    is_aging: boolean;
 };
+
+/** A product kept as many days as it stays fresh, which Perlu dicek lists. */
+export type AgingProduct = ProductStock & { stock_age: StockAge; shelf_life_days: number };
+
+/** How old a product's oldest stock is, taking the stock left as the latest to arrive. */
+export interface StockAge {
+    /** Store days since the oldest stock still left arrived. */
+    days: number;
+    /** Grams or paket left of it. */
+    quantity: number;
+    /** More is left than every arrival of the last 30 days brought, so that part is older than `days`. */
+    is_older: boolean;
+}
 
 /** Fruit running short for the days pemilik shop for. */
 export type ShoppingItem = Product & {

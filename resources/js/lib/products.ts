@@ -1,4 +1,4 @@
-import type { PackedFruit, Product, ProductOption, ProductStock, SellBy } from '@/types';
+import type { AgingProduct, PackedFruit, Product, ProductOption, ProductStock, SellBy, StockAge } from '@/types';
 
 export const GRAMS_PER_KG = 1000;
 /** The largest amount the server can store. */
@@ -7,6 +7,7 @@ export const MAX_RUPIAH = 2 ** 32 - 1;
 const numberFormat = new Intl.NumberFormat('id-ID');
 // A true minus sign, as wide as a plus, rather than the hyphen that number formatting writes.
 const MINUS_SIGN = '−';
+const NO_BREAK_SPACE = '\u00a0';
 
 export const SELL_BY_LABELS: Record<SellBy, string> = {
     berat: 'Ditimbang',
@@ -97,6 +98,38 @@ export function describeRunningOut(
     const lasts = product.days_left === 0 ? 'kurang dari sehari' : `sekitar ${product.days_left} hari`;
 
     return `Stok ${product.name} tinggal ${formatQuantity(product.sell_by, product.stock)}, cukup ${lasts}`;
+}
+
+/**
+ * How old the oldest stock is, and how much of it is left, short enough for a table. Each number
+ * stays on one line with its unit when the cell wraps.
+ */
+export function formatStockAge(sellBy: SellBy, age: StockAge): string {
+    return `${describeAge(age)}, ${keepTogether(formatQuantity(sellBy, age.quantity))}`;
+}
+
+function describeAge({ days, is_older }: StockAge): string {
+    const kept = keepTogether(`${days} hari`);
+
+    if (is_older) {
+        return days === 0 ? 'Hari ini atau lebih lama' : `Lebih dari ${kept}`;
+    }
+
+    return days === 0 ? 'Hari ini' : kept;
+}
+
+function keepTogether(text: string): string {
+    return text.replaceAll(' ', NO_BREAK_SPACE);
+}
+
+/** A product Perlu dicek lists because its stock is as old as the days it stays fresh. */
+export function describeAging(
+    product: Pick<AgingProduct, 'name' | 'sell_by' | 'stock_age' | 'shelf_life_days'>,
+): string {
+    const { stock_age: age } = product;
+    const kept = describeAge(age).toLowerCase();
+
+    return `${product.name} ${formatQuantity(product.sell_by, age.quantity)} sudah ${kept} di toko, tahan ${product.shelf_life_days} hari`;
 }
 
 export interface Profit {

@@ -131,6 +131,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 22. Label harga: label harga eceran dan grosir yang dicetak di kertas struk dari halaman Harga, dengan produk yang harganya berubah hari ini sudah terpilih. Aturannya di bagian 7. Selesai 26 Desember 2026.
 23. Pesanan parsel dengan DP: parsel atau buah yang dipesan untuk diambil nanti, dengan DP dari 0 sampai lunas. Bukti pesanan bisa dicetak dan dikirim lewat WhatsApp. Saat diambil, pesanan menjadi penjualan biasa. Pemilik bisa membatalkannya, dengan DP dikembalikan atau hangus. Aturannya di bagian 7. Selesai 26 Desember 2026.
 24. Retur sebagian: pembeli mengembalikan sebagian berat atau jumlah barang dari struk. Sisa totalnya dihitung ulang, uangnya kembali lewat cara bayar yang sama, dan buahnya kembali ke stok atau dibuang. Bukti retur tercetak, dan struk aslinya ditandai RETUR. Aturannya di bagian 7. Selesai 28 Desember 2026.
+25. Umur stok buah: berapa hari buah yang masih ada di toko sudah menunggu sejak stok masuk atau packing, dengan anggapan buah yang lama terjual duluan. Tampil di daftar Produk dan kartu stok, dan masuk Perlu dicek kalau sudah selama batas tahan produknya. Aturannya di bagian 7. Selesai 28 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -162,6 +163,7 @@ Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah aku
 | stock | Gram untuk `berat`, jumlah untuk `paket`. Boleh minus |
 | avg_cost | Modal rata-rata: per kg untuk `berat`, per paket untuk `paket` |
 | is_active | Produk tidak dihapus, hanya dinonaktifkan |
+| shelf_life_days | Berapa hari buahnya tahan di toko, 1 sampai 90. Kosong berarti tidak diingatkan |
 
 ### shifts
 
@@ -780,6 +782,14 @@ Diputuskan 28 Desember 2026, retur sebagian:
 - Laporan menghitung retur pada hari retur, jadi hari penjualannya tidak berubah. Penjualan, pajak, modal, dan angka per produk turun pada hari itu, dan Rincian laba menampilkan baris "Retur". Uang masuk per cara bayar ikut berkurang, dengan keterangan "Sudah dikurangi retur".
 - Grafik per jam, Terlaris di Beranda, dan perkiraan stok habis tetap menghitung penjualan asli, karena ketiganya melihat kapan dan berapa banyak pembeli datang.
 - Bukti retur tercetak otomatis setelah disimpan, berisi barang yang kembali, uang kembali, sisa total struk, dan alasannya. Struk asli yang dicetak ulang menampilkan bagian RETUR dengan sisa totalnya. Pesan WhatsApp struk tetap berisi struk asli.
+
+Diputuskan 28 Desember 2026, umur stok buah:
+- Stok yang tersisa dianggap berasal dari kedatangan paling baru, karena buah yang lama terjual duluan. Kedatangan adalah stok masuk dan paket hasil packing, keduanya yang tidak dibatalkan. Umur stok = hari toko (WIB) sejak kedatangan tertua yang masih tersisa, beserta jumlah yang tersisa darinya, misalnya "4 hari, 3 kg". Yang masuk hari ini tertulis "Hari ini".
+- Kedatangan ditelusuri 30 hari toko ke belakang. Retur, stok opname plus, dan batal buah terbuang bukan kedatangan baru, karena buahnya sudah ada di toko sebelumnya. Kalau stok lebih banyak dari semua kedatangan yang tercatat, bagian itu tertulis "Lebih dari N hari", dengan N umur kedatangan tertua yang tercatat (30 kalau tidak ada).
+- Tidak dihitung (tampil "—") untuk produk nonaktif dan stok nol atau minus.
+- Batas tahan diisi per produk di form Tambah dan Ubah produk, 1 sampai 90 hari, karena pisang, jeruk, dan apel tahannya berbeda. Kosong berarti produk itu tidak diingatkan.
+- Produk aktif yang umur stoknya sudah sama dengan batas tahannya atau lebih masuk Perlu dicek di Beranda dan Laporan, dari yang paling lama, dengan tautan ke halaman Harga untuk menurunkan harganya. Pada hari terakhirnya, buah itu masih sempat dijual murah atau dijadikan parsel.
+- Tampil di daftar Produk (kolom "Umur stok" beserta batas tahannya, dan di HP hanya tanda untuk yang sudah lama) dan di kartu stok (umur stok hari ini, apa pun tanggal kartunya). Semuanya hanya untuk pemilik.
 
 ## 8. Risiko
 

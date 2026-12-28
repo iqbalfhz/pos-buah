@@ -109,3 +109,41 @@ async fn pemilik_renames_deactivates_and_reactivates_a_product(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn products_keep_one_to_ninety_days_their_fruit_stays_fresh_or_none(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let add = |shelf_life_days: &'static str| {
+        app.post("/products").acting_as(&pemilik).form([
+            ("name", "Pisang"),
+            ("sell_by", "berat"),
+            ("price", "24000"),
+            ("shelf_life_days", shelf_life_days),
+        ])
+    };
+
+    add("0").await.assert_invalid(&["shelf_life_days"]);
+    add("91").await.assert_invalid(&["shelf_life_days"]);
+    add("4").await.assert_redirect_to("/products");
+    let pisang = Product::first_where(Product::name.eq("Pisang"))
+        .await?
+        .expect("the product should be created");
+    assert_eq!(pisang.shelf_life_days, Some(4));
+
+    let url = format!("/products/{}", pisang.id);
+    let save = |shelf_life_days: &'static str| {
+        app.put(&url).acting_as(&pemilik).json(json!({
+            "name": "Pisang",
+            "is_active": true,
+            "shelf_life_days": shelf_life_days,
+        }))
+    };
+    save("0").await.assert_invalid(&["shelf_life_days"]);
+    save("91").await.assert_invalid(&["shelf_life_days"]);
+    save("90").await.assert_redirect_to("/products");
+    assert_eq!(Product::find_or_fail(pisang.id).await?.shelf_life_days, Some(90));
+    save("").await.assert_redirect_to("/products");
+    assert_eq!(Product::find_or_fail(pisang.id).await?.shelf_life_days, None);
+
+    Ok(())
+}

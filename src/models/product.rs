@@ -68,6 +68,8 @@ pub struct Product {
     pub avg_cost: u32,
     #[default]
     pub is_active: bool,
+    /// Store days the fruit stays fresh. Stock this old is a reminder for pemilik.
+    pub shelf_life_days: Option<u32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

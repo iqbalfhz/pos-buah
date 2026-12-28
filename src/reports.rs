@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use laravel::db::{self, Condition};
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::{
     CashOut, CashOutKind, DebtPayment, DepositOutcome, GRAMS_PER_KG, MovementKind, Order, PaymentMethod, Payroll,
     Product, Role, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SaleReturnItem, SellBy, Settings, Shift, StockMovement,
-    Supplier, User,
+    Supplier, User, store_days_since,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -618,7 +619,7 @@ async fn last_stock_in() -> laravel::Result<HashMap<u64, StockMovement>> {
 /// Full store days whose sales and packing set the pace a product's stock runs out at.
 const USAGE_DAYS: i64 = 7;
 
-/// A product, and how long its stock lasts at the pace of the last full store days.
+/// A product, how long its stock lasts at the pace of the last full store days, and how old it is.
 #[derive(Serialize)]
 pub struct ProductStock {
     #[serde(flatten)]
@@ -629,6 +630,10 @@ pub struct ProductStock {
     days_left: Option<i64>,
     /// Lasts fewer days than the store's settings allow.
     is_running_out: bool,
+    /// How old its oldest stock is. `None` without stock, or when no longer sold.
+    stock_age: Option<StockAge>,
+    /// Kept as many days as it stays fresh, or more.
+    is_aging: bool,
 }
 
 impl ProductStock {
@@ -640,17 +645,21 @@ impl ProductStock {
         };
         let used = used_during(last_week).await?;
         let reminder_days = Settings::current().await?.stock_reminder_days;
+        let mut ages = StockAge::of(&products, today).await?;
 
         Ok(products
             .into_iter()
             .map(|product| {
                 let used_last_week = used.get(&product.id).copied().unwrap_or(0);
                 let days_left = days_left(&product, used_last_week);
+                let stock_age = ages.remove(&product.id);
 
                 ProductStock {
                     used_last_week,
                     days_left,
                     is_running_out: is_running_out(days_left, reminder_days),
+                    is_aging: is_aging(stock_age.as_ref(), product.shelf_life_days),
+                    stock_age,
                     product,
                 }
             })
@@ -659,12 +668,7 @@ impl ProductStock {
 
     /// Active products about to run out, the soonest first.
     pub async fn running_out(today: Date) -> laravel::Result<Vec<ProductStock>> {
-        let products = Product::query()
-            .filter(Product::is_active.eq(true))
-            .order_by(Product::name)
-            .get()
-            .await?;
-        let mut running_out: Vec<ProductStock> = ProductStock::of(products, today)
+        let mut running_out: Vec<ProductStock> = ProductStock::of(Product::active().await?, today)
             .await?
             .into_iter()
             .filter(|product| product.is_running_out)
@@ -672,6 +676,103 @@ impl ProductStock {
         running_out.sort_by_key(|product| product.days_left);
 
         Ok(running_out)
+    }
+
+    /// Active products kept as many days as they stay fresh, the oldest first.
+    pub async fn aging(today: Date) -> laravel::Result<Vec<ProductStock>> {
+        let mut aging: Vec<ProductStock> = ProductStock::of(Product::active().await?, today)
+            .await?
+            .into_iter()
+            .filter(|product| product.is_aging)
+            .collect();
+        aging.sort_by_key(|product| Reverse(product.stock_age.as_ref().map(|age| age.days)));
+
+        Ok(aging)
+    }
+}
+
+/// Store days back that stock is traced to the arrivals it came with. Fruit doesn't last longer.
+const AGE_TRACE_DAYS: i64 = 30;
+
+/// How old a product's oldest stock is, taking the stock left as the latest to arrive, since the
+/// oldest sells first.
+#[derive(Serialize)]
+pub struct StockAge {
+    /// Store days since the oldest stock still left arrived.
+    pub days: i64,
+    /// Grams or paket left of it.
+    pub quantity: i64,
+    /// More is left than every arrival traced brought, so that part is older than `days`.
+    pub is_older: bool,
+}
+
+impl StockAge {
+    /// Ages by product, for the active ones with stock. Stock arrives as stock entries and the paket
+    /// of packings, neither cancelled. Returns, recounts, and cancelled discards bring back stock
+    /// that was here already.
+    pub async fn of(products: &[Product], today: Date) -> laravel::Result<HashMap<u64, StockAge>> {
+        let with_stock: Vec<&Product> = products
+            .iter()
+            .filter(|product| product.is_active && product.stock > 0)
+            .collect();
+        let traced = StoreDays {
+            first: today.checked_sub(AGE_TRACE_DAYS.days())?,
+            last: today,
+        };
+        let arrivals = StockMovement::query()
+            .filter(StockMovement::product_id.is_in(with_stock.iter().map(|product| product.id)))
+            .filter(StockMovement::kind.is_in([MovementKind::Masuk, MovementKind::Packing]))
+            .filter(StockMovement::quantity.gt(0))
+            .filter(StockMovement::cancelled_at.is_null())
+            .filter(traced.include(StockMovement::created_at)?)
+            .order_by(StockMovement::id.desc())
+            .get()
+            .await?;
+        let mut by_product: HashMap<u64, Vec<StockMovement>> = HashMap::new();
+        for arrival in arrivals {
+            by_product.entry(arrival.product_id).or_default().push(arrival);
+        }
+
+        with_stock
+            .into_iter()
+            .map(|product| {
+                let newest_first = by_product.get(&product.id).map_or(&[][..], Vec::as_slice);
+                Ok((product.id, StockAge::left_from(product.stock, newest_first, today)?))
+            })
+            .collect()
+    }
+
+    fn left_from(stock: i64, newest_first: &[StockMovement], today: Date) -> laravel::Result<StockAge> {
+        let mut left = stock;
+        for arrival in newest_first {
+            if arrival.quantity >= left {
+                return Ok(StockAge {
+                    days: store_days_since(arrival.created_at, today)?,
+                    quantity: left,
+                    is_older: false,
+                });
+            }
+            left -= arrival.quantity;
+        }
+
+        let days = match newest_first.last() {
+            Some(oldest) => store_days_since(oldest.created_at, today)?,
+            None => AGE_TRACE_DAYS,
+        };
+
+        Ok(StockAge {
+            days,
+            quantity: left,
+            is_older: true,
+        })
+    }
+}
+
+/// Stock as old as the days a product stays fresh. Without a limit, nothing is.
+fn is_aging(stock_age: Option<&StockAge>, shelf_life_days: Option<u32>) -> bool {
+    match (stock_age, shelf_life_days) {
+        (Some(age), Some(limit)) => age.days >= i64::from(limit),
+        _ => false,
     }
 }
 

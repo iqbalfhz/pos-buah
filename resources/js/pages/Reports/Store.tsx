@@ -19,6 +19,7 @@ import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
 import type {
+    AgingProduct,
     CashOutEntry,
     CustomerWithDebt,
     Earnings,
@@ -65,6 +66,8 @@ interface Props {
     overdue_customers: CustomerWithDebt[];
     /** Active products about to run out as of today, whatever the period. */
     running_out: ProductStock[];
+    /** Active products kept as many days as they stay fresh as of today, whatever the period. */
+    aging: AgingProduct[];
     /** Waiting orders due today or late, whatever the period. */
     orders_due: Order[];
     today: string;
@@ -87,7 +90,7 @@ export default function ReportsStore(props: Props) {
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
-    const { orders_due, today } = props;
+    const { aging, orders_due, today } = props;
     const range = formatDays(days.first, days.last);
 
     return (
@@ -133,6 +136,7 @@ export default function ReportsStore(props: Props) {
                 <ToCheck
                     negativeStock={negative_stock}
                     runningOut={running_out}
+                    aging={aging}
                     salesToReview={sales_to_review}
                     uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
                     shiftsToReview={shifts_to_review}

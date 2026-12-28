@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Field from '@/components/Field';
 import PageHeader from '@/components/PageHeader';
 import RadioPills from '@/components/RadioPills';
+import ShelfLifeField from '@/components/ShelfLifeField';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { PRICE_UNITS, SELL_BY_LABELS } from '@/lib/products';
@@ -50,6 +51,8 @@ export default function ProductsCreate() {
                         {sellBy === 'berat' && (
                             <p className="text-sm text-ink/60">Harga grosir bisa diisi nanti di halaman Harga.</p>
                         )}
+
+                        <ShelfLifeField error={errors.shelf_life_days} />
 
                         <SubmitButton processing={processing}>Simpan produk</SubmitButton>
                     </>

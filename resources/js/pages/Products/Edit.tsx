@@ -3,6 +3,7 @@ import { Form } from '@inertiajs/react';
 import CheckboxField from '@/components/CheckboxField';
 import Field from '@/components/Field';
 import PageHeader from '@/components/PageHeader';
+import ShelfLifeField from '@/components/ShelfLifeField';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { SELL_BY_LABELS } from '@/lib/products';
@@ -25,6 +26,7 @@ export default function ProductsEdit({ product }: Props) {
                 {({ errors, processing }) => (
                     <>
                         <Field label="Nama" name="name" defaultValue={product.name} error={errors.name} required />
+                        <ShelfLifeField defaultValue={product.shelf_life_days} error={errors.shelf_life_days} />
                         <CheckboxField
                             name="is_active"
                             label="Aktif dijual"

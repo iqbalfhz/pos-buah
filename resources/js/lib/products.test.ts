@@ -3,12 +3,14 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
     describePackedFruit,
     describeProfit,
+    describeAging,
     describeRunningOut,
     describeWholesale,
     formatDaysLeft,
     formatQuantity,
     formatRupiah,
     formatStock,
+    formatStockAge,
     stockValue,
 } from '@/lib/products';
 
@@ -89,6 +91,45 @@ describe('describeRunningOut', () => {
 
     test('says when nothing is left', () => {
         expect(describeRunningOut({ ...anggur, stock: 0, days_left: 0 })).toBe('Stok Anggur habis');
+    });
+});
+
+// Numbers keep their unit on the same line with a no-break space, which reads as a space.
+const spaced = (text: string) => text.replaceAll('\u00a0', ' ');
+
+describe('formatStockAge', () => {
+    test('says how old the oldest stock is and how much of it is left', () => {
+        expect(spaced(formatStockAge('berat', { days: 4, quantity: 3_000, is_older: false }))).toBe('4 hari, 3 kg');
+        expect(spaced(formatStockAge('paket', { days: 2, quantity: 2, is_older: false }))).toBe('2 hari, 2 paket');
+        expect(spaced(formatStockAge('berat', { days: 0, quantity: 500, is_older: false }))).toBe('Hari ini, 0,5 kg');
+    });
+
+    test('says when part of the stock is older than every arrival traced', () => {
+        expect(spaced(formatStockAge('berat', { days: 12, quantity: 4_000, is_older: true }))).toBe(
+            'Lebih dari 12 hari, 4 kg',
+        );
+        expect(spaced(formatStockAge('berat', { days: 0, quantity: 1_000, is_older: true }))).toBe(
+            'Hari ini atau lebih lama, 1 kg',
+        );
+    });
+
+    test('keeps each number on one line with its unit', () => {
+        expect(formatStockAge('berat', { days: 12, quantity: 4_000, is_older: true })).toBe(
+            'Lebih dari 12\u00a0hari, 4\u00a0kg',
+        );
+    });
+});
+
+describe('describeAging', () => {
+    const pisang = { name: 'Pisang', sell_by: 'berat' as const, shelf_life_days: 4 };
+
+    test('says how much has been in the store how long, against how long it stays fresh', () => {
+        expect(spaced(describeAging({ ...pisang, stock_age: { days: 4, quantity: 3_000, is_older: false } }))).toBe(
+            'Pisang 3 kg sudah 4 hari di toko, tahan 4 hari',
+        );
+        expect(spaced(describeAging({ ...pisang, stock_age: { days: 30, quantity: 2_000, is_older: true } }))).toBe(
+            'Pisang 2 kg sudah lebih dari 30 hari di toko, tahan 4 hari',
+        );
     });
 });
 
