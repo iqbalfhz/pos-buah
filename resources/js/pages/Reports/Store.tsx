@@ -1,4 +1,6 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
+import { FileSpreadsheet, FileText, Printer } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import CashOutTable from '@/components/CashOutTable';
 import DataTable from '@/components/DataTable';
@@ -17,7 +19,7 @@ import ToCheck from '@/components/ToCheck';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { describeNote, formatDay, formatDays, MOVEMENT_LABELS, productQuantities, roundingOf } from '@/lib/reports';
-import { formatStoreTime } from '@/lib/shifts';
+import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
 import type {
     AgingProduct,
     CashOutEntry,
@@ -32,6 +34,7 @@ import type {
     ProductEarnings,
     ProductStock,
     Sale,
+    SharedProps,
     ShiftSummary,
     StockNote,
 } from '@/types';
@@ -39,6 +42,7 @@ import type {
 const WIDE_ONLY = 'hidden sm:table-cell';
 // Long names wrap on a phone, so the profit column still fits.
 const NAME_CELL = 'whitespace-normal sm:whitespace-nowrap';
+const FILE_LINK = 'inline-flex items-center gap-1.5 text-sm font-medium text-pine hover:underline';
 
 interface Props {
     period: Period;
@@ -92,79 +96,167 @@ export default function ReportsStore(props: Props) {
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
     const { aging, orders_due, today } = props;
     const range = formatDays(days.first, days.last);
+    const breakdown = <ProfitBreakdown total={total} netProfit={net_profit} discounts={discounts} date={date} />;
 
     return (
         <AppLayout title="Laporan" wide>
             <PageHeader
                 title="Laporan"
-                description={range}
+                description={
+                    <>
+                        <p>{range}</p>
+                        <ReportFiles period={period} date={date} />
+                    </>
+                }
                 actions={<PeriodPicker path="/reports" period={period} date={date} />}
             />
 
-            <FigureRow label={range}>
-                <Figure label="Penjualan" value={formatRupiah(total.sales)} isHero />
-                <Figure label="Transaksi" value={String(total.transactions)} />
-                <Figure label="Laba" value={formatRupiah(total.profit)} isLoss={total.profit < 0} />
-                <Figure label="Uang masuk">
-                    <div className="mt-1">
-                        <PaymentTotals payments={payments} />
-                    </div>
-                </Figure>
-            </FigureRow>
+            <div className="print:hidden">
+                <FigureRow label={range}>
+                    <Figure label="Penjualan" value={formatRupiah(total.sales)} isHero />
+                    <Figure label="Transaksi" value={String(total.transactions)} />
+                    <Figure label="Laba" value={formatRupiah(total.profit)} isLoss={total.profit < 0} />
+                    <Figure label="Uang masuk">
+                        <div className="mt-1">
+                            <PaymentTotals payments={payments} />
+                        </div>
+                    </Figure>
+                </FigureRow>
 
-            <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-                <Panel
-                    title="Rincian laba"
-                    action={
-                        period === 'hari' && (
-                            <TextLink href={`/sales?date=${date}`} icon>
-                                Transaksi tanggal ini
-                            </TextLink>
-                        )
-                    }
-                >
-                    <div className="mt-4">
-                        <EarningsLedger total={total} />
-                    </div>
-                    {(net_profit.wages > 0 || net_profit.expenses > 0) && (
-                        <NetProfitLedger netProfit={net_profit} date={date} />
+                <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                    <Panel
+                        title="Rincian laba"
+                        action={
+                            period === 'hari' && (
+                                <TextLink href={`/sales?date=${date}`} icon>
+                                    Transaksi tanggal ini
+                                </TextLink>
+                            )
+                        }
+                    >
+                        <div className="mt-4">{breakdown}</div>
+                    </Panel>
+                    <ToCheck
+                        negativeStock={negative_stock}
+                        runningOut={running_out}
+                        aging={aging}
+                        salesToReview={sales_to_review}
+                        uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
+                        shiftsToReview={shifts_to_review}
+                        overdueCustomers={overdue_customers}
+                        ordersDue={orders_due}
+                        today={today}
+                    />
+                </div>
+
+                <ProductTable products={product_earnings} total={total} />
+                <HourlySection hourly={hourly} period={period} />
+
+                {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
+
+                <Section title="Kas keluar">
+                    {cash_outs.length === 0 ? (
+                        <EmptyState>Tidak ada uang yang diambil dari laci.</EmptyState>
+                    ) : (
+                        <CashOutTable cashOuts={cash_outs} />
                     )}
-                    {discounts > 0 && (
-                        <p className="mt-4 text-sm text-ink/60">
-                            Diskon yang diberikan {formatRupiah(discounts)}, sudah dikurangi dari penjualan.
-                        </p>
-                    )}
-                </Panel>
-                <ToCheck
-                    negativeStock={negative_stock}
-                    runningOut={running_out}
-                    aging={aging}
-                    salesToReview={sales_to_review}
-                    uncountedShifts={shifts.filter((shift) => shift.is_uncounted)}
-                    shiftsToReview={shifts_to_review}
-                    overdueCustomers={overdue_customers}
-                    ordersDue={orders_due}
-                    today={today}
-                />
+                </Section>
+
+                <Section title="Shift">
+                    <ShiftTable shifts={shifts} />
+                </Section>
             </div>
 
-            <ProductTable products={product_earnings} total={total} />
-            <HourlySection hourly={hourly} period={period} />
-
-            {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
-
-            <Section title="Kas keluar">
-                {cash_outs.length === 0 ? (
-                    <EmptyState>Tidak ada uang yang diambil dari laci.</EmptyState>
-                ) : (
-                    <CashOutTable cashOuts={cash_outs} />
-                )}
-            </Section>
-
-            <Section title="Shift">
-                <ShiftTable shifts={shifts} />
-            </Section>
+            <PrintedReport range={range} breakdown={breakdown} payments={payments}>
+                {period !== 'hari' && <Days earnings={earnings} />}
+            </PrintedReport>
         </AppLayout>
+    );
+}
+
+/** Files of the period shown, for a spreadsheet or for paper. */
+function ReportFiles({ period, date }: { period: Period; date: string }) {
+    const query = `period=${period}&date=${date}`;
+
+    return (
+        <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <span className="text-sm text-ink/60">Unduh</span>
+            <a href={`/report-days?${query}`} download className={FILE_LINK}>
+                <FileText size={15} aria-hidden />
+                CSV per hari
+            </a>
+            <a href={`/report-sales?${query}`} download className={FILE_LINK}>
+                <FileText size={15} aria-hidden />
+                CSV per transaksi
+            </a>
+            <a href={`/report-workbook?${query}`} download className={FILE_LINK}>
+                <FileSpreadsheet size={15} aria-hidden />
+                Excel
+            </a>
+            <button type="button" onClick={() => window.print()} className={FILE_LINK}>
+                <Printer size={15} aria-hidden />
+                Cetak / PDF
+            </button>
+        </p>
+    );
+}
+
+interface ProfitBreakdownProps {
+    total: Earnings;
+    netProfit: NetProfit;
+    discounts: number;
+    date: string;
+}
+
+function ProfitBreakdown({ total, netProfit, discounts, date }: ProfitBreakdownProps) {
+    return (
+        <>
+            <EarningsLedger total={total} />
+            {(netProfit.wages > 0 || netProfit.expenses > 0) && <NetProfitLedger netProfit={netProfit} date={date} />}
+            {discounts > 0 && (
+                <p className="mt-4 text-sm text-ink/60">
+                    Diskon yang diberikan {formatRupiah(discounts)}, sudah dikurangi dari penjualan.
+                </p>
+            )}
+        </>
+    );
+}
+
+interface PrintedReportProps {
+    range: string;
+    breakdown: ReactNode;
+    payments: Payments;
+    /** The days of a week or a month. */
+    children: ReactNode;
+}
+
+/** The summary on A4, which the print dialog can also save as a PDF. */
+function PrintedReport({ range, breakdown, payments, children }: PrintedReportProps) {
+    const store = usePage<SharedProps>().props.name;
+
+    return (
+        <article className="hidden text-ink [page:report] print:block">
+            <header className="flex items-end justify-between gap-6 border-b border-ink/30 pb-3">
+                <div>
+                    <p className="font-serif text-3xl">{store}</p>
+                    <p className="mt-1">Laporan {range}</p>
+                </div>
+                <p className="text-sm text-ink/60">Dicetak {formatStoreDay(Date.now())}</p>
+            </header>
+            <div className="mt-6 grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-10">
+                <section>
+                    <h2 className="font-serif text-xl">Rincian laba</h2>
+                    <div className="mt-3">{breakdown}</div>
+                </section>
+                <section>
+                    <h2 className="font-serif text-xl">Uang masuk</h2>
+                    <div className="mt-3">
+                        <PaymentTotals payments={payments} />
+                    </div>
+                </section>
+            </div>
+            {children}
+        </article>
     );
 }
 
@@ -217,14 +309,18 @@ function NetProfitLedger({ netProfit, date }: { netProfit: NetProfit; date: stri
             <p className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink/60">
                 <span>Dihitung di hari dibayar.</span>
                 {netProfit.wages > 0 && (
-                    <TextLink href="/payrolls" icon>
-                        Lihat gaji
-                    </TextLink>
+                    <span className="print:hidden">
+                        <TextLink href="/payrolls" icon>
+                            Lihat gaji
+                        </TextLink>
+                    </span>
                 )}
                 {netProfit.expenses > 0 && (
-                    <TextLink href={`/expenses?date=${date}`} icon>
-                        Lihat biaya
-                    </TextLink>
+                    <span className="print:hidden">
+                        <TextLink href={`/expenses?date=${date}`} icon>
+                            Lihat biaya
+                        </TextLink>
+                    </span>
                 )}
             </p>
         </div>

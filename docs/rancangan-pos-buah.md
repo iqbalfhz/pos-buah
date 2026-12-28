@@ -134,6 +134,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 25. Umur stok buah: berapa hari buah yang masih ada di toko sudah menunggu sejak stok masuk atau packing, dengan anggapan buah yang lama terjual duluan. Tampil di daftar Produk dan kartu stok, dan masuk Perlu dicek kalau sudah selama batas tahan produknya. Aturannya di bagian 7. Selesai 28 Desember 2026.
 26. Retur ke pemasok: buah yang rusak dari satu stok masuk dikembalikan ke pemasoknya dengan harga beli stok itu, seperti tidak jadi dibeli. Stok tempo memotong utang, stok lunas mengembalikan uang ke laci atau di luar laci. Retur bisa dibatalkan pemilik. Aturannya di bagian 7. Selesai 28 Desember 2026.
 27. Biaya di luar laci: sewa, listrik, air, atau bensin yang dibayar pemilik dari rekening atau dompet, bukan dari laci, dicatat di halaman Biaya dengan tanggal bayarnya. Biayanya mengurangi laba bersih di Laporan. Aturannya di bagian 7. Selesai 28 Desember 2026.
+28. Unduh laporan: Laporan yang sedang dilihat pemilik bisa diunduh sebagai CSV per hari, CSV per transaksi, atau satu file Excel, dan dicetak atau disimpan sebagai PDF ukuran A4. Aturannya di bagian 7. Selesai 28 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -826,6 +827,15 @@ Diputuskan 28 Desember 2026, biaya di luar laci:
 - Biaya dihitung di tanggal bayarnya. Rincian laba di Laporan menampilkan "Gaji dibayar", "Biaya di luar laci" (dengan tautan ke halaman Biaya bulan itu), lalu "Laba bersih" = laba - gaji - biaya di luar laci. Setiap baris hanya tampil kalau ada isinya di periode itu. "Laba bersih" menggantikan "Laba setelah gaji" dari keputusan 24 Desember 2026. Angka Laba di atas, tabel per hari, Laporan per produk, Beranda, dan laporan karyawan tetap tanpa biaya ini, supaya hari bayar sewa tidak terlihat rugi besar.
 - Halaman Biaya menampilkan biaya satu bulan (dipilih lewat tanggal), dari yang terbaru, beserta totalnya. Yang dibatalkan tetap tampil dengan tanda "Dibatalkan" dan alasannya, tetapi tidak dihitung.
 - Pembatalan oleh pemilik, alasan wajib, sekali, kapan pun, dan tidak bisa diurungkan. Biayanya keluar dari Laporan.
+
+Diputuskan 28 Desember 2026, unduh laporan:
+- Hanya pemilik, karena isinya modal dan laba. Tautannya ada di bawah judul Laporan: "CSV per hari", "CSV per transaksi", "Excel", dan "Cetak / PDF". Semuanya memakai hari, minggu, atau bulan yang sedang dilihat. Nama filenya memuat rentangnya, misalnya laporan-per-hari-2026-12-01-2026-12-31.csv, atau satu tanggal untuk satu hari.
+- CSV memakai titik koma sebagai pemisah, supaya Excel berbahasa Indonesia langsung membaginya ke kolom, ditulis UTF-8 dengan penanda BOM. Uang ditulis sebagai angka polos tanpa Rp dan titik ribuan, supaya bisa dijumlah. Tidak ada baris total.
+- CSV per hari berisi semua tanggal di rentang itu, termasuk yang kosong. Kolomnya mengikuti Rincian laba: Tanggal, Transaksi, Penjualan (sebelum retur), Retur, Pajak, Modal, Terbuang, Selisih stok opname, Biaya toko, DP hangus, Laba, Gaji dibayar, Biaya di luar laci, Laba bersih. Gaji dan biaya di luar laci dihitung di hari dibayar.
+- CSV per transaksi berisi semua struk di rentang itu dari yang paling lama, termasuk yang dibatalkan, dengan kolom Status (Sah atau Dibatalkan). Kolomnya: Nomor struk, Waktu (WIB), Kasir, Cara bayar, Pelanggan, Barang, Diskon, Pajak, DP, Total, Retur. Pelanggan hanya nama pelanggan bon atau pemesan, tanpa nomor HP dan catatan. Barang ditulis dalam satu kolom, misalnya "Jeruk Medan 1,2 kg; Parsel Besar 1 paket". Retur adalah semua uang retur struk itu, kapan pun returnya.
+- Teks yang diawali =, +, -, @, tab, atau enter diberi tanda petik satu di depannya, supaya Excel tidak menjalankannya sebagai rumus.
+- File Excel (.xlsx) berisi dua lembar, "Per hari" dan "Per transaksi", dengan isi yang sama dengan kedua CSV. Judul kolom tebal dan tetap terlihat saat digulir, uang berformat ribuan, dan lembar "Per hari" punya baris Total berisi rumus SUM. Teks selalu ditulis sebagai teks, bukan rumus.
+- Cetak / PDF membuka dialog cetak browser, dan PDF dibuat dengan memilih "Simpan sebagai PDF". Isinya nama toko, rentangnya, tanggal cetak, Rincian laba sampai Laba bersih, Uang masuk per cara bayar, dan tabel per hari untuk minggu dan bulan. Bagian lain Laporan tidak ikut tercetak.
 
 ## 8. Risiko
 

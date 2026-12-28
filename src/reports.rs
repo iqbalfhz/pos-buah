@@ -1,6 +1,9 @@
+mod exports;
+
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use laravel::auth::policy;
 use laravel::db::{self, Condition};
 use laravel::model::{Column, ComparableTo};
 use laravel::prelude::*;
@@ -13,6 +16,8 @@ use crate::models::{
     Payroll, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SaleReturnItem, SellBy, Settings, Shift,
     StockMovement, Supplier, User, store_days_since,
 };
+
+pub use exports::{Sheet, file_name, workbook};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -86,6 +91,23 @@ pub struct PeriodFilters {
     #[default]
     pub period: Period,
     pub date: Option<Date>,
+}
+
+impl PeriodFilters {
+    /// The days these filters pick, around `today` when they name no date.
+    pub fn days(&self, today: Date) -> laravel::Result<StoreDays> {
+        StoreDays::around(self.date.unwrap_or(today), self.period)
+    }
+}
+
+pub struct ReportPolicy;
+
+#[policy]
+impl ReportPolicy {
+    /// Report files hold cost and profit, which only pemilik may see.
+    pub fn download(user: &User) -> bool {
+        user.is_pemilik()
+    }
 }
 
 /// A sale that wasn't voided.

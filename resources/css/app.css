@@ -32,3 +32,9 @@
 @page {
     margin: 0;
 }
+
+/* Reports print on A4, for paper or a PDF. */
+@page report {
+    size: A4;
+    margin: 15mm;
+}
