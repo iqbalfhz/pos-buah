@@ -10,8 +10,7 @@ use rust_xlsxwriter::{Format, Formula, Workbook, Worksheet};
 
 use super::{Earnings, StoreDays, ValidSale, earnings_by_day, store_date};
 use crate::models::{
-    Customer, Expense, GRAMS_PER_KG, Order, PaymentMethod, Payroll, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SellBy,
-    User,
+    Customer, Expense, Order, PaymentMethod, Payroll, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, User,
 };
 
 /// Tells Excel the file is UTF-8, so names keep their letters.
@@ -374,30 +373,11 @@ fn describe_items(items: &[SaleItem]) -> String {
             format!(
                 "{} {}",
                 item.product_name,
-                describe_quantity(item.sell_by, item.quantity)
+                item.sell_by.describe(i64::from(item.quantity))
             )
         })
         .collect::<Vec<_>>()
         .join(ITEM_SEPARATOR)
-}
-
-fn describe_quantity(sell_by: SellBy, quantity: u32) -> String {
-    match sell_by {
-        SellBy::Berat => format!("{} kg", kilograms(i64::from(quantity))),
-        SellBy::Paket => format!("{quantity} paket"),
-    }
-}
-
-/// Like "1,25", with the comma Indonesians write decimals with.
-fn kilograms(grams: i64) -> String {
-    let whole = grams / GRAMS_PER_KG;
-    let rest = grams % GRAMS_PER_KG;
-    if rest == 0 {
-        return whole.to_string();
-    }
-
-    let decimals = format!("{rest:03}");
-    format!("{whole},{}", decimals.trim_end_matches('0'))
 }
 
 /// Rupiah stay far below 2^53, so Excel's floating point holds them exactly.

@@ -22,6 +22,8 @@ pub struct Payroll {
     pub deduction: u32,
     pub note: Option<String>,
     pub total: u32,
+    /// Who paid. Empty for wages paid before it was noted.
+    pub paid_by: Option<u64>,
     pub created_at: Timestamp,
     pub cancelled_at: Option<Timestamp>,
     pub cancelled_by: Option<u64>,

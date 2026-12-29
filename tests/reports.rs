@@ -674,10 +674,10 @@ async fn wages_come_off_the_profit_on_the_day_they_were_paid(app: Application) -
 
     // Still the 21st in the store, with a minute left.
     app.travel_to(store_time(21, 23, 59));
-    pay_wages(&rina, 21, 80_000).await?;
+    pay_wages(&pemilik, &rina, 21, 80_000).await?;
     // Already the 22nd in the store, while still the 21st in UTC.
     app.travel_to(store_time(22, 0, 10));
-    pay_wages(&budi, 21, 70_000).await?;
+    pay_wages(&pemilik, &budi, 21, 70_000).await?;
 
     // The profit stays as it was, with what's left after the wages below it.
     app.get("/reports?period=hari&date=2026-12-21")
@@ -712,7 +712,7 @@ async fn cancelled_wages_leave_the_profit_alone(app: Application) -> laravel::Re
     let mut shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
     app.travel_to(store_time(21, 14, 50));
     actions::shifts::close(&mut shift, Some(0)).await?;
-    pay_wages(&rina, 21, 80_000).await?;
+    pay_wages(&pemilik, &rina, 21, 80_000).await?;
     let payroll = Payroll::query().first_or_fail().await?;
 
     actions::payrolls::cancel(&pemilik, &payroll, "Salah orang").await?;
@@ -739,7 +739,7 @@ async fn costs_outside_the_drawer_come_off_the_net_profit_on_the_day_they_were_p
     sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
     app.travel_to(store_time(21, 14, 50));
     actions::shifts::close(&mut rina_shift, Some(0)).await?;
-    pay_wages(&rina, 21, 80_000).await?;
+    pay_wages(&pemilik, &rina, 21, 80_000).await?;
 
     // Noted a week later, each on the day it was paid.
     app.travel_to(store_time(28, 9, 0));
@@ -906,13 +906,13 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
 }
 
 /// Pays `karyawan` for their shifts up to `last_day` of December 2026, as much as pemilik saw.
-async fn pay_wages(karyawan: &User, last_day: i8, total: u32) -> laravel::Result<()> {
+async fn pay_wages(pemilik: &User, karyawan: &User, last_day: i8, total: u32) -> laravel::Result<()> {
     let adjustment = Adjustment {
         bonus: 0,
         deduction: 0,
         note: None,
     };
-    actions::payrolls::pay(karyawan, civil::date(2026, 12, last_day), adjustment, total).await?;
+    actions::payrolls::pay(pemilik, karyawan, civil::date(2026, 12, last_day), adjustment, total).await?;
 
     Ok(())
 }

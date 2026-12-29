@@ -1,3 +1,4 @@
+pub mod activities;
 pub mod cash_outs;
 pub mod customers;
 pub mod dashboard;

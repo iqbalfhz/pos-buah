@@ -1,6 +1,7 @@
 use laravel::model::{create, model};
 use laravel::time::Timestamp;
 
+use crate::models::change_log::{Changes, or_empty, rupiah, weight};
 use crate::models::{Product, User};
 
 /// Prices pemilik gave a product, next to the ones it had before.
@@ -43,6 +44,28 @@ impl PriceChange {
         .await?;
 
         Ok(())
+    }
+
+    /// Like "Harga eceran: Rp25.000 → Rp27.000", for each price that changed.
+    pub fn changes(&self) -> Vec<String> {
+        let mut changes = Changes::default();
+        changes.field(
+            "Harga eceran",
+            or_empty(self.previous_price, rupiah),
+            rupiah(self.price),
+        );
+        changes.field(
+            "Harga grosir",
+            or_empty(self.previous_wholesale_price, rupiah),
+            or_empty(self.wholesale_price, rupiah),
+        );
+        changes.field(
+            "Grosir mulai",
+            or_empty(self.previous_wholesale_min_gram, weight),
+            or_empty(self.wholesale_min_gram, weight),
+        );
+
+        changes.into_lines()
     }
 }
 

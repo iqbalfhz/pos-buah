@@ -8,7 +8,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::http::handlers::confirm_current_password;
-use crate::models::{Role, User, UserPolicy};
+use crate::models::{ChangeLog, ChangeSubject, Role, User, UserPolicy};
 
 #[laravel::input]
 #[validate(authorize(UserPolicy::manage))]
@@ -89,12 +89,15 @@ pub async fn create(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Users/Create", props! {}))
 }
 
-pub async fn store(Valid(input): Valid<NewUser>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewUser>,
+) -> laravel::Result<Redirect> {
     let pin_hash = match &input.pin {
         Some(pin) => Some(hash::make(pin).await?),
         None => None,
     };
-    create!(User {
+    let account = create!(User {
         name: input.name,
         username: input.username,
         role: Role::Karyawan,
@@ -105,6 +108,7 @@ pub async fn store(Valid(input): Valid<NewUser>) -> laravel::Result<Redirect> {
         overtime_wage: input.overtime_wage.unwrap_or(0),
     })
     .await?;
+    ChangeLog::added(&user, ChangeSubject::Akun, account.id, &account.name).await?;
 
     Ok(redirect!(index).with("status", "Akun karyawan dibuat."))
 }
@@ -129,6 +133,7 @@ pub async fn update(
     mut account: User,
     Valid(input): Valid<EditUser>,
 ) -> laravel::Result<Redirect> {
+    let before = account.clone();
     let is_own = account.id == user.id;
     // A karyawan's forgotten password or PIN is pemilik's to reset. Their own needs the current one, as on the profile.
     if is_own && (input.password.is_some() || input.pin.is_some()) {
@@ -158,6 +163,8 @@ pub async fn update(
         update = update.overtime_wage(overtime_wage);
     }
     update.await?;
+    account.refresh().await?;
+    ChangeLog::account(&user, &before, &account).await?;
 
     Ok(redirect!(index).with("status", "Akun disimpan."))
 }

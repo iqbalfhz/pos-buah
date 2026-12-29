@@ -69,7 +69,13 @@ impl UnpaidWork {
 
 /// Pays for the unpaid shifts up to `last_day`. `seen_total` is the amount pemilik agreed to, so a shift
 /// that closed in the meantime can't change it unnoticed.
-pub async fn pay(karyawan: &User, last_day: Date, adjustment: Adjustment, seen_total: u32) -> laravel::Result<Payroll> {
+pub async fn pay(
+    user: &User,
+    karyawan: &User,
+    last_day: Date,
+    adjustment: Adjustment,
+    seen_total: u32,
+) -> laravel::Result<Payroll> {
     db::transaction(async |_| {
         // Holding the account keeps two payments from covering the same shifts.
         let karyawan = User::query().lock_for_update().find_or_fail(karyawan.id).await?;
@@ -98,6 +104,7 @@ pub async fn pay(karyawan: &User, last_day: Date, adjustment: Adjustment, seen_t
             deduction: adjustment.deduction,
             note: adjustment.note.clone(),
             total,
+            paid_by: user.id,
         })
         .await?;
         let paid = Shift::query().filter(Shift::id.is_in(work.shifts.iter().map(|shift| shift.id)));

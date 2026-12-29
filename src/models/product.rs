@@ -33,6 +33,26 @@ impl SellBy {
     pub fn cost_of(self, unit_cost: u32, quantity: u32) -> i64 {
         divide_rounded(i64::from(unit_cost) * i64::from(quantity), self.units_per_price())
     }
+
+    /// Like "1,25 kg" or "3 paket", for a `quantity` that isn't negative.
+    pub fn describe(self, quantity: i64) -> String {
+        match self {
+            SellBy::Berat => format!("{} kg", kilograms(quantity)),
+            SellBy::Paket => format!("{quantity} paket"),
+        }
+    }
+}
+
+/// Like "1,25", with the comma Indonesians write decimals with.
+fn kilograms(grams: i64) -> String {
+    let whole = grams / GRAMS_PER_KG;
+    let rest = grams % GRAMS_PER_KG;
+    if rest == 0 {
+        return whole.to_string();
+    }
+
+    let decimals = format!("{rest:03}");
+    format!("{whole},{}", decimals.trim_end_matches('0'))
 }
 
 /// The few fields a form needs to pick a product, without its prices or cost.

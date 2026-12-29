@@ -1,4 +1,5 @@
 mod cash_out;
+mod change_log;
 mod customer;
 mod debt_payment;
 mod expense;
@@ -15,6 +16,7 @@ mod supplier_payment;
 mod user;
 
 pub use cash_out::{CashOut, CashOutKind, CashOutPolicy};
+pub use change_log::{ChangeLog, ChangeSubject, rupiah};
 pub use customer::{
     BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, UnpaidBon, longest_unpaid_first,
 };

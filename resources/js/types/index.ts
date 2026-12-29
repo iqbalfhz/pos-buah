@@ -248,6 +248,20 @@ export type OrderItem = SaleItem & { product_id: number };
 /** An order in the list, with when it was picked up. */
 export type ListedOrder = Order & { picked_up_at: string | null };
 
+/** Something someone did, on the activity page. Ordinary sales aren't listed. */
+export type Activity = {
+    at: string;
+    /** `null` for wages paid before the payer was noted. */
+    user: string | null;
+    title: string;
+    /** Like a reason, or "Pajak: 10% → 11%". */
+    details: string[];
+    /** The money or stock value it moved, without a sign. */
+    amount: number | null;
+    /** The page it came from. */
+    href: string;
+};
+
 /** A sale in the history, with the name of who owes it when it is a bon. */
 export type ListedSale = Sale & { customer: string | null };
 

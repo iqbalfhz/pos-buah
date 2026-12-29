@@ -2,6 +2,7 @@ mod exports;
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
 
 use laravel::auth::policy;
 use laravel::db::{self, Condition};
@@ -88,9 +89,14 @@ impl StoreDays {
     where
         Timestamp: ComparableTo<T>,
     {
-        let end = self.last.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp();
+        let times = self.times()?;
 
-        Ok(time.ge(self.start()?) & time.lt(end))
+        Ok(time.ge(times.start) & time.lt(times.end))
+    }
+
+    /// From the first day's start up to, without, the start of the day after the last.
+    pub fn times(&self) -> laravel::Result<Range<Timestamp>> {
+        Ok(self.start()?..self.last.tomorrow()?.in_tz(STORE_TIMEZONE)?.timestamp())
     }
 
     /// For a column holding a store day rather than a time.

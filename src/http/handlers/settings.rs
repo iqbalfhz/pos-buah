@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{PaperWidth, Settings, SettingsPolicy, User};
+use crate::models::{ChangeLog, PaperWidth, Settings, SettingsPolicy, User};
 
 #[laravel::input]
 #[validate(authorize(SettingsPolicy::manage))]
@@ -37,8 +37,12 @@ pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Settings/Edit", props! { settings }))
 }
 
-pub async fn update(Valid(input): Valid<NewSettings>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewSettings>,
+) -> laravel::Result<Redirect> {
     let mut settings = Settings::current().await?;
+    let before = settings.clone();
 
     update!(settings {
         business_name: input.business_name,
@@ -53,6 +57,7 @@ pub async fn update(Valid(input): Valid<NewSettings>) -> laravel::Result<Redirec
         stock_reminder_days: input.stock_reminder_days,
     })
     .await?;
+    ChangeLog::settings(&user, &before, &settings).await?;
 
     Ok(redirect!(edit).with("status", "Pengaturan disimpan."))
 }

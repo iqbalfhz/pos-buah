@@ -56,13 +56,17 @@ pub async fn create(
     ))
 }
 
-pub async fn store(account: User, Valid(input): Valid<NewPayroll>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    account: User,
+    Valid(input): Valid<NewPayroll>,
+) -> laravel::Result<Redirect> {
     let adjustment = Adjustment {
         bonus: input.bonus.unwrap_or(0),
         deduction: input.deduction.unwrap_or(0),
         note: input.note,
     };
-    actions::payrolls::pay(&account, input.last_day, adjustment, input.total).await?;
+    actions::payrolls::pay(&user, &account, input.last_day, adjustment, input.total).await?;
 
     Ok(redirect!(payrolls::index).with("status", format!("Gaji {} dicatat sudah dibayar.", account.name)))
 }

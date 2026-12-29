@@ -4,7 +4,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::http::handlers::confirm_current_password;
-use crate::models::User;
+use crate::models::{ChangeLog, User};
 
 /// A blank password or PIN keeps the old one. Username and role stay with pemilik, on the Karyawan page.
 #[laravel::input]
@@ -30,6 +30,7 @@ pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     Valid(input): Valid<EditProfile>,
 ) -> laravel::Result<Redirect> {
+    let before = user.clone();
     if input.password.is_some() || input.pin.is_some() {
         confirm_current_password(&auth, &user, input.current_password.as_ref()).await?;
     }
@@ -43,6 +44,8 @@ pub async fn update(
         update = update.pin_hash(pin).pin_set_at(laravel::now());
     }
     update.await?;
+    user.refresh().await?;
+    ChangeLog::account(&user, &before, &user).await?;
 
     let status = match input.pin {
         Some(_) => "Profil disimpan. Ketik PIN baru sekali lagi di halaman Kasir supaya login offline tetap aktif.",

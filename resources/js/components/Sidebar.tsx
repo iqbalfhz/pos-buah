@@ -15,6 +15,7 @@ import {
     PackageX,
     ReceiptText,
     Scale,
+    ScrollText,
     Settings,
     ShoppingBasket,
     Tags,
@@ -132,6 +133,13 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 href: '/expenses',
                 icon: Landmark,
                 isCurrent: startsWith('/expenses'),
+                isOwnerOnly: true,
+            },
+            {
+                label: 'Aktivitas',
+                href: '/activities',
+                icon: ScrollText,
+                isCurrent: startsWith('/activities'),
                 isOwnerOnly: true,
             },
             {

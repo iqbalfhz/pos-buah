@@ -3,7 +3,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{PriceChange, Product, ProductPolicy, SellBy, User, store_now};
+use crate::models::{ChangeLog, ChangeSubject, PriceChange, Product, ProductPolicy, SellBy, User, store_now};
 use crate::reports::ProductStock;
 
 pub mod prices;
@@ -75,7 +75,8 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     db::transaction(async |_| {
         let product = create!(Product { ..input }).await?;
-        PriceChange::record(&user, &product, None).await
+        PriceChange::record(&user, &product, None).await?;
+        ChangeLog::added(&user, ChangeSubject::Produk, product.id, &product.name).await
     })
     .await?;
 
@@ -88,8 +89,14 @@ pub async fn edit(user: Authenticated<User>, product: Product) -> laravel::Resul
     Ok(inertia::render("Products/Edit", props! { product }))
 }
 
-pub async fn update(mut product: Product, Valid(input): Valid<EditProduct>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut product: Product,
+    Valid(input): Valid<EditProduct>,
+) -> laravel::Result<Redirect> {
+    let before = product.clone();
     update!(product { ..input }).await?;
+    ChangeLog::product(&user, &before, &product).await?;
 
     Ok(redirect!(index).with("status", "Produk disimpan."))
 }

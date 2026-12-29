@@ -136,6 +136,7 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 27. Biaya di luar laci: sewa, listrik, air, atau bensin yang dibayar pemilik dari rekening atau dompet, bukan dari laci, dicatat di halaman Biaya dengan tanggal bayarnya. Biayanya mengurangi laba bersih di Laporan. Aturannya di bagian 7. Selesai 28 Desember 2026.
 28. Unduh laporan: Laporan yang sedang dilihat pemilik bisa diunduh sebagai CSV per hari, CSV per transaksi, atau satu file Excel, dan dicetak atau disimpan sebagai PDF ukuran A4. Aturannya di bagian 7. Selesai 28 Desember 2026.
 29. Banding periode lalu: Penjualan, Transaksi, dan Laba di Laporan pemilik dibandingkan dengan periode sebelumnya, misalnya "Naik 12% dari 1–28 Nov 2026". Minggu dan bulan yang masih berjalan dibandingkan dengan hari yang sama di periode sebelumnya. Aturannya di bagian 7. Selesai 28 Desember 2026.
+30. Catatan aktivitas: Halaman Aktivitas untuk pemilik menampilkan siapa melakukan apa di toko pada satu hari, selain penjualan biasa, misalnya batal struk, kas keluar, stok masuk, ubah harga, dan perubahan pengaturan atau akun dengan isi sebelum dan sesudahnya. Aturannya di bagian 7. Selesai 29 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -212,6 +213,7 @@ Satu baris untuk setiap gaji yang dibayar. Angkanya disalin saat dibayar dan tid
 | bonus, deduction | Tambahan dan potongan dari pemilik |
 | note | Alasan bonus atau potongan. Wajib kalau salah satunya diisi |
 | total | Uang yang dibayar |
+| paid_by | Pemilik yang membayar. Kosong untuk gaji yang dibayar sebelum 29 Desember 2026 |
 | created_at | Kapan dibayar |
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau gaji sah |
 
@@ -478,6 +480,21 @@ Barang yang dikembalikan pembeli dari satu transaksi. Tidak bisa diubah atau dib
 | subtotal | Turunnya subtotal baris itu, tanpa pajak |
 | cost | Nilai modal saat terjual dari buah yang kembali |
 | discarded | Ya kalau buahnya dibuang, tidak kalau kembali ke stok |
+
+### change_logs
+
+Catatan perubahan pengaturan, akun, dan produk untuk halaman Aktivitas, mulai 29 Desember 2026. Satu baris untuk setiap akun atau produk baru dan setiap simpan yang mengubah sesuatu. Tidak pernah diubah atau dihapus.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| user_id | Yang mengubah |
+| subject | pengaturan, akun, atau produk |
+| subject_id | Baris pengaturan, akun, atau produk yang diubah |
+| subject_name | Namanya sesudah diubah (nama usaha untuk pengaturan) |
+| is_new | Ya untuk akun atau produk baru |
+| changes | Daftar perubahan yang sudah ditulis, misalnya "Pajak: 10% → 11%". Password dan PIN hanya "Password diganti" atau "PIN diganti", tanpa isinya |
+| created_at | Waktu diubah |
 
 ## 6. Aturan
 
@@ -843,6 +860,15 @@ Diputuskan 28 Desember 2026, banding periode lalu:
 - Minggu atau bulan yang memuat hari ini dibandingkan dengan hari yang sama di periode sebelumnya, supaya adil: minggu ini sampai Rabu dengan Senin sampai Rabu minggu lalu, dan 1 sampai 28 Desember dengan 1 sampai 28 November. Kalau bulan sebelumnya lebih pendek, dipotong di akhir bulannya (1 sampai 30 Maret dengan seluruh Februari). Periode yang sudah lewat dan yang belum dimulai dibandingkan penuh. Satu hari selalu dibandingkan dengan hari sebelumnya penuh, sama seperti Beranda.
 - Tulisannya di bawah setiap angka, dengan rentang pembandingnya: "Naik 12% dari 1–28 Nov 2026" hijau dengan panah naik, "Turun 5% dari 27 Des 2026" merah bata dengan panah turun, atau "Sama dengan ..." abu-abu. Persen dibulatkan ke angka bulat. Kalau periode sebelumnya nol, tertulis "Belum ada di ...".
 - Kalau laba periode sebelumnya rugi atau nol, persen menyesatkan, jadi yang ditulis selisih rupiahnya, misalnya "Naik Rp150.000 dari 1–28 Nov 2026". Laba di Beranda ikut aturan ini, dengan tulisan "dari kemarin".
+
+Diputuskan 29 Desember 2026, catatan aktivitas:
+- Halaman Aktivitas hanya untuk pemilik, di menu Toko. Karyawan tidak melihat menunya dan ditolak kalau membuka alamatnya.
+- Isinya satu hari toko (WIB), dipilih lewat tanggal seperti Riwayat, terbaru di atas. Tanggal yang belum tiba menampilkan hari ini. Bisa disaring ke satu orang, termasuk akun nonaktif. Setiap baris berisi jam, siapa, apa yang dilakukan, keterangan, dan uang atau nilai stoknya tanpa tanda minus, dengan tautan ke halaman asalnya.
+- Yang tercatat: batal struk, retur, pesanan (dibuat, diambil, dibatalkan), kas keluar, bayar bon, bayar pemasok, stok masuk (dengan "tempo" kalau belum dibayar), buah terbuang, packing, stok opname ("Kurang" atau "Lebih"), retur pemasok, ubah harga, bayar gaji, biaya di luar laci, buka dan tutup shift, serta pembatalan masing-masing dengan alasannya. Shift yang berakhir sendiri tanpa dihitung, karena shift berikutnya dibuka atau jamnya habis, tertulis "Shift berakhir" dengan keterangan "Belum dihitung", atas nama pemilik shift itu. Penjualan biasa tidak ikut, karena sudah ada di Riwayat. Login tidak dicatat.
+- Sesuatu yang dibuat di satu hari dan dibatalkan di hari lain tampil di dua hari itu: pembuatannya di hari pertama, pembatalannya di hari kedua. Biaya di luar laci tampil di hari dicatat, bukan hari bayarnya.
+- Pengaturan, akun karyawan (termasuk profil sendiri), dan produk dicatat mulai 29 Desember 2026 di tabel change_logs, dengan isi sebelum dan sesudah, misalnya "Upah per shift: Rp80.000 → Rp90.000" atau "Ingatkan stok: 3 hari → kosong". Akun dan produk baru hanya tertulis "Akun baru" atau "Produk baru". Simpan tanpa perubahan tidak dicatat. Password dan PIN tidak pernah disimpan, hanya "Password diganti" atau "PIN diganti".
+- Harga produk tetap dicatat di price_changes dan tampil sebagai "Ubah harga". Harga awal produk baru bukan perubahan, jadi tidak tampil sebagai "Ubah harga". Harga awal itu tetap ada di riwayat harga produknya.
+- Siapa yang membayar gaji dicatat mulai 29 Desember 2026 (payrolls.paid_by). Gaji yang lebih lama tertulis "Tidak tercatat".
 
 ## 8. Risiko
 
