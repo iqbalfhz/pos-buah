@@ -1,14 +1,15 @@
 //! A report's days and receipts as rows of a spreadsheet, written as CSV for any program or as an
 //! Excel workbook.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 use laravel::time::civil::Date;
 use rust_xlsxwriter::utility::cell_range;
 use rust_xlsxwriter::{Format, Formula, Workbook, Worksheet};
 
-use super::{Earnings, StoreDays, ValidSale, earnings_by_day, store_date};
+use super::{Earnings, StoreDays, SupplierPurchases, ValidSale, earnings_by_day, store_date};
 use crate::models::{
     Customer, Expense, Order, PaymentMethod, Payroll, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, User,
 };
@@ -23,9 +24,11 @@ const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 const RUPIAH_FORMAT: &str = "#,##0";
 const TIME_FORMAT: &str = "%Y-%m-%d %H:%M";
 const ITEM_SEPARATOR: &str = "; ";
+const MONTH_FORMAT: &str = "%Y-%m";
+const NO_SUPPLIER: &str = "Tanpa pemasok";
 
-const DAY_HEADERS: [&str; 14] = [
-    "Tanggal",
+/// After the day or the month each row adds up.
+const FIGURE_HEADERS: [&str; 13] = [
     "Transaksi",
     "Penjualan",
     "Retur",
@@ -54,6 +57,7 @@ const SALE_HEADERS: [&str; 12] = [
     "Retur",
     "Status",
 ];
+const SUPPLIER_HEADERS: [&str; 6] = ["Pemasok", "Stok masuk", "Dibeli", "Retur", "Bersih", "Belum lunas"];
 
 pub enum Cell {
     Text(String),
@@ -62,7 +66,7 @@ pub enum Cell {
 
 pub struct Sheet {
     name: &'static str,
-    headers: &'static [&'static str],
+    headers: Vec<&'static str>,
     rows: Vec<Vec<Cell>>,
     /// Whether Excel adds up its numbers in a last row.
     has_total: bool,
@@ -72,26 +76,53 @@ impl Sheet {
     /// Every day of `days`, quiet ones too, with the profit's breakdown as Rincian laba shows it, then
     /// the wages and the costs outside the drawer paid that day.
     pub async fn days(days: StoreDays) -> laravel::Result<Sheet> {
-        let sales = ValidSale::during(days, None).await?;
-        let earnings = earnings_by_day(days, &sales).await?;
-        let wages = wages_by_day(days).await?;
-        let expenses = expenses_by_day(days).await?;
-        let quiet = Earnings::default();
+        let figures = Figures::by_day(days).await?;
 
         let mut rows = Vec::new();
         let mut date = days.first;
         while date <= days.last {
-            let paid = Paid {
-                wages: wages.get(&date).copied().unwrap_or(0),
-                expenses: expenses.get(&date).copied().unwrap_or(0),
-            };
-            rows.push(day_row(date, earnings.get(&date).unwrap_or(&quiet), &paid));
+            rows.push(figures.row(date.to_string(), date));
             date = date.tomorrow()?;
         }
 
         Ok(Sheet {
             name: "Per hari",
-            headers: &DAY_HEADERS,
+            headers: figure_headers("Tanggal"),
+            rows,
+            has_total: true,
+        })
+    }
+
+    /// Every month of `days`, quiet ones too, adding up its days like `days` lists them.
+    pub async fn months(days: StoreDays) -> laravel::Result<Sheet> {
+        let figures = Figures::by_day(days).await?.by_month();
+
+        let mut rows = Vec::new();
+        let mut month = days.first.first_of_month();
+        while month <= days.last {
+            rows.push(figures.row(month.strftime(MONTH_FORMAT).to_string(), month));
+            month = month.checked_add(1.month())?;
+        }
+
+        Ok(Sheet {
+            name: "Per bulan",
+            headers: figure_headers("Bulan"),
+            rows,
+            has_total: true,
+        })
+    }
+
+    /// What was bought from each supplier during `days`, as Laporan shows it.
+    pub async fn suppliers(days: StoreDays) -> laravel::Result<Sheet> {
+        let rows = SupplierPurchases::during(days)
+            .await?
+            .iter()
+            .map(supplier_row)
+            .collect();
+
+        Ok(Sheet {
+            name: "Pemasok",
+            headers: SUPPLIER_HEADERS.to_vec(),
             rows,
             has_total: true,
         })
@@ -113,7 +144,7 @@ impl Sheet {
 
         Ok(Sheet {
             name: "Per transaksi",
-            headers: &SALE_HEADERS,
+            headers: SALE_HEADERS.to_vec(),
             rows,
             has_total: false,
         })
@@ -131,7 +162,7 @@ impl Sheet {
 
     fn write_to(&self, worksheet: &mut Worksheet, formats: &Formats) -> laravel::Result<()> {
         worksheet.set_name(self.name)?;
-        for (column, header) in (0..).zip(self.headers) {
+        for (column, header) in (0..).zip(&self.headers) {
             worksheet.write_string_with_format(0, column, *header, &formats.header)?;
         }
         worksheet.set_freeze_panes(1, 0)?;
@@ -146,7 +177,8 @@ impl Sheet {
                 };
             }
         }
-        if self.has_total {
+        // Nothing to add up in a sheet without rows, like a month nothing was bought.
+        if self.has_total && !self.rows.is_empty() {
             self.write_total(worksheet, formats)?;
         }
         worksheet.autofit();
@@ -214,15 +246,68 @@ impl Formats {
     }
 }
 
-/// What left the store's money on a day outside the profit.
+/// The day or the month a row adds up, then the figures.
+fn figure_headers(first: &'static str) -> Vec<&'static str> {
+    [first].into_iter().chain(FIGURE_HEADERS).collect()
+}
+
+/// A report's earnings and what left the store's money outside the profit, by day or by month.
+struct Figures {
+    earnings: BTreeMap<Date, Earnings>,
+    wages: HashMap<Date, i64>,
+    expenses: HashMap<Date, i64>,
+}
+
+impl Figures {
+    async fn by_day(days: StoreDays) -> laravel::Result<Figures> {
+        let sales = ValidSale::during(days, None).await?;
+
+        Ok(Figures {
+            earnings: earnings_by_day(days, &sales).await?,
+            wages: wages_by_day(days).await?,
+            expenses: expenses_by_day(days).await?,
+        })
+    }
+
+    /// Each month under its first day.
+    fn by_month(self) -> Figures {
+        Figures {
+            earnings: Earnings::by_month(&self.earnings),
+            wages: sum_by_month(&self.wages),
+            expenses: sum_by_month(&self.expenses),
+        }
+    }
+
+    /// The row of `date`, a quiet one when nothing happened then.
+    fn row(&self, label: String, date: Date) -> Vec<Cell> {
+        let quiet = Earnings::default();
+        let paid = Paid {
+            wages: self.wages.get(&date).copied().unwrap_or(0),
+            expenses: self.expenses.get(&date).copied().unwrap_or(0),
+        };
+
+        figure_row(label, self.earnings.get(&date).unwrap_or(&quiet), &paid)
+    }
+}
+
+fn sum_by_month(by_day: &HashMap<Date, i64>) -> HashMap<Date, i64> {
+    let mut by_month = HashMap::new();
+    for (date, amount) in by_day {
+        *by_month.entry(date.first_of_month()).or_default() += amount;
+    }
+
+    by_month
+}
+
+/// What left the store's money outside the profit.
 struct Paid {
     wages: i64,
     expenses: i64,
 }
 
-fn day_row(date: Date, earnings: &Earnings, paid: &Paid) -> Vec<Cell> {
+fn figure_row(label: String, earnings: &Earnings, paid: &Paid) -> Vec<Cell> {
     vec![
-        Cell::Text(date.to_string()),
+        Cell::Text(label),
         Cell::Number(i64::from(earnings.transactions)),
         Cell::Number(earnings.sales + earnings.returns),
         Cell::Number(earnings.returns),
@@ -236,6 +321,19 @@ fn day_row(date: Date, earnings: &Earnings, paid: &Paid) -> Vec<Cell> {
         Cell::Number(paid.wages),
         Cell::Number(paid.expenses),
         Cell::Number(earnings.profit - paid.wages - paid.expenses),
+    ]
+}
+
+fn supplier_row(purchases: &SupplierPurchases) -> Vec<Cell> {
+    let supplier = purchases.supplier_name.as_deref().unwrap_or(NO_SUPPLIER);
+
+    vec![
+        Cell::Text(supplier.to_owned()),
+        Cell::Number(i64::from(purchases.entries)),
+        Cell::Number(purchases.bought),
+        Cell::Number(purchases.returned),
+        Cell::Number(purchases.net),
+        Cell::Number(purchases.unpaid),
     ]
 }
 

@@ -6,7 +6,8 @@ use app::actions::payrolls::Adjustment;
 use app::actions::sale_returns::ReturnedLine;
 use app::actions::sales::SaleLine;
 use app::models::{
-    CashOutKind, Customer, PaymentMethod, Payroll, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User,
+    CashOutKind, Customer, PaymentMethod, Payroll, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind,
+    StockMovement, StockPayment, Supplier, User,
 };
 use laravel::model::{create, update};
 use laravel::str;
@@ -216,6 +217,23 @@ async fn a_report_downloads_as_an_excel_workbook(app: Application) -> laravel::R
         None,
     )
     .await?;
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let jeruk_id = sale.items().await?[0].product_id;
+    actions::stock::receive(&pemilik, jeruk_id, 10_000, 150_000, &budi, StockPayment::Tempo).await?;
+    let latest_entry = || {
+        StockMovement::query()
+            .order_by(StockMovement::id.desc())
+            .first_or_fail()
+    };
+    actions::stock::return_to_supplier(&pemilik, &latest_entry().await?, 2_000, "Busuk", Some(false)).await?;
+    actions::supplier_payments::record(&pemilik, None, &budi, 20_000).await?;
+    actions::stock::receive(&pemilik, jeruk_id, 1_000, 15_000, &budi, StockPayment::Lunas).await?;
+    let mut nameless = latest_entry().await?;
+    update!(nameless {
+        supplier_id: None::<u64>,
+        supplier_name: None::<String>,
+    })
+    .await?;
 
     let response = app
         .get("/report-workbook?period=bulan&date=2026-12-21")
@@ -230,6 +248,8 @@ async fn a_report_downloads_as_an_excel_workbook(app: Application) -> laravel::R
     let sheets = workbook_part(workbook, "xl/workbook.xml");
     assert!(sheets.contains(r#"<sheet name="Per hari" sheetId="1""#));
     assert!(sheets.contains(r#"<sheet name="Per transaksi" sheetId="2""#));
+    assert!(sheets.contains(r#"<sheet name="Pemasok" sheetId="3""#));
+    assert!(!sheets.contains("Per bulan"));
     let styles = workbook_part(workbook, "xl/styles.xml");
     assert!(styles.contains(r##"formatCode="#,##0""##));
     assert!(styles.contains(r#"<xf numFmtId="0" fontId="1""#));
@@ -252,6 +272,80 @@ async fn a_report_downloads_as_an_excel_workbook(app: Application) -> laravel::R
     let texts = workbook_part(workbook, "xl/sharedStrings.xml");
     assert!(texts.contains(&format!("<t>{}</t>", sale.number)));
     assert!(texts.contains("<t>Jeruk Medan 1 kg</t>"));
+
+    // What was bought from each supplier and what is still owed, entries without one last, with Excel's
+    // total under them.
+    let suppliers = workbook_part(workbook, "xl/worksheets/sheet3.xml");
+    assert!(texts.contains("<t>Pak Budi</t>"));
+    assert!(texts.contains("<t>Tanpa pemasok</t>"));
+    assert!(texts.contains("<t>Belum lunas</t>"));
+    assert!(suppliers.contains(r#"<c r="B2" s="2"><v>1</v></c>"#));
+    assert!(suppliers.contains(r#"<c r="C2" s="2"><v>150000</v></c>"#));
+    assert!(suppliers.contains(r#"<c r="D2" s="2"><v>30000</v></c>"#));
+    assert!(suppliers.contains(r#"<c r="E2" s="2"><v>120000</v></c>"#));
+    assert!(suppliers.contains(r#"<c r="F2" s="2"><v>100000</v></c>"#));
+    assert!(suppliers.contains(r#"<c r="C3" s="2"><v>15000</v></c>"#));
+    assert!(suppliers.contains(r#"<c r="F4" s="3"><f>SUM(F2:F3)</f><v>100000</v></c>"#));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_year_downloads_with_a_sheet_per_month(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    app.travel_to(civil::date(2026, 2, 10).at(9, 0, 0, 0).in_tz(STORE_TIMEZONE)?);
+    actions::expenses::record(&pemilik, civil::date(2026, 2, 10), 100_000, "Sewa").await?;
+    app.travel_to(store_time(21, 8, 0));
+    let rina = create!(User::factory() { shift_wage: 80_000_u32 }).await?;
+    let mut rina_shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    app.travel_to(store_time(21, 9, 0));
+    let shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    sell(
+        &pemilik,
+        &shift,
+        PaymentMethod::Cash,
+        &[(&fruit("Jeruk Medan").await?, 1_000, 0)],
+        None,
+    )
+    .await?;
+    app.travel_to(store_time(21, 14, 50));
+    actions::shifts::close(&mut rina_shift, Some(0)).await?;
+    pay_wages(&pemilik, &rina, 21, 80_000).await?;
+
+    let response = app
+        .get("/report-workbook?period=tahun&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await;
+
+    response
+        .assert_ok()
+        .assert_download("laporan-2026-01-01-2026-12-31.xlsx");
+    let workbook = response.bytes();
+    let sheets = workbook_part(workbook, "xl/workbook.xml");
+    assert!(sheets.contains(r#"<sheet name="Per hari" sheetId="1""#));
+    assert!(sheets.contains(r#"<sheet name="Per bulan" sheetId="2""#));
+    assert!(sheets.contains(r#"<sheet name="Per transaksi" sheetId="3""#));
+    assert!(sheets.contains(r#"<sheet name="Pemasok" sheetId="4""#));
+
+    // Every day of the year, then their total.
+    let days = workbook_part(workbook, "xl/worksheets/sheet1.xml");
+    assert!(days.contains(r#"<c r="C367" s="3"><f>SUM(C2:C366)</f><v>19500</v></c>"#));
+    // Every month, quiet ones too: February paid the rent, December sold and paid a wage.
+    let months = workbook_part(workbook, "xl/worksheets/sheet2.xml");
+    let texts = workbook_part(workbook, "xl/sharedStrings.xml");
+    assert!(texts.contains("<t>Bulan</t>"));
+    assert!(texts.contains("<t>2026-01</t>"));
+    assert!(texts.contains("<t>2026-12</t>"));
+    assert!(months.contains(r#"<c r="M3" s="2"><v>100000</v></c>"#));
+    assert!(months.contains(r#"<c r="N3" s="2"><v>-100000</v></c>"#));
+    assert!(months.contains(r#"<c r="C13" s="2"><v>19500</v></c>"#));
+    assert!(months.contains(r#"<c r="L13" s="2"><v>80000</v></c>"#));
+    assert!(months.contains(r#"<c r="C14" s="3"><f>SUM(C2:C13)</f><v>19500</v></c>"#));
+    assert!(!months.contains(r#"<row r="15""#));
+    // Nothing was bought, so the suppliers sheet holds only its header, without a total.
+    let suppliers = workbook_part(workbook, "xl/worksheets/sheet4.xml");
+    assert!(suppliers.contains(r#"<row r="1""#));
+    assert!(!suppliers.contains(r#"<row r="2""#));
 
     Ok(())
 }

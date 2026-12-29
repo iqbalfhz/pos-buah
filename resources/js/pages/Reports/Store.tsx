@@ -27,9 +27,14 @@ import {
     formatComparedDays,
     formatDay,
     formatDays,
+    formatMonth,
     MOVEMENT_LABELS,
     productQuantities,
+    purchaseCounts,
+    purchaseTotals,
     roundingOf,
+    supplierLabel,
+    type PurchaseTotals,
 } from '@/lib/reports';
 import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
 import { reportRecapText, whatsappShareLink } from '@/lib/whatsapp';
@@ -51,8 +56,10 @@ import type {
     SharedProps,
     ShiftSummary,
     StockNote,
+    SupplierPurchases,
 } from '@/types';
 
+const REPORT_PERIODS: Period[] = ['hari', 'minggu', 'bulan', 'tahun'];
 const WIDE_ONLY = 'hidden sm:table-cell';
 // Long names wrap on a phone, so the profit column still fits.
 const NAME_CELL = 'whitespace-normal sm:whitespace-nowrap';
@@ -70,7 +77,7 @@ interface Props {
     payments: Payments;
     /** Already taken off the sales. */
     discounts: number;
-    /** Keyed by store day, oldest first. */
+    /** Keyed by store day, oldest first. A year's are keyed by each month's first day. */
     earnings: Record<string, Earnings>;
     stock_notes: StockNote[];
     /** Most profitable first. */
@@ -78,6 +85,8 @@ interface Props {
     hourly: HourlySales;
     /** Biggest sales first. */
     cashiers: CashierSales[];
+    /** Biggest purchases first, entries without a supplier last. */
+    supplier_purchases: SupplierPurchases[];
     /** Oldest first, cancelled ones too. */
     cash_outs: CashOutEntry[];
     negative_stock: Product[];
@@ -94,6 +103,7 @@ interface Props {
     /** Waiting orders due today or late, whatever the period. */
     orders_due: Order[];
     today: string;
+    /** A year's are only those whose drawer came up short or over, or nobody counted. */
     shifts: ShiftSummary[];
 }
 
@@ -111,6 +121,7 @@ export default function ReportsStore(props: Props) {
         product_earnings,
         hourly,
         cashiers,
+        supplier_purchases,
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
@@ -141,7 +152,7 @@ export default function ReportsStore(props: Props) {
                         <ReportFiles period={period} date={date} recap={recap} />
                     </>
                 }
-                actions={<PeriodPicker path="/reports" period={period} date={date} />}
+                actions={<PeriodPicker path="/reports" period={period} date={date} periods={REPORT_PERIODS} />}
             />
 
             <div className="print:hidden">
@@ -194,7 +205,7 @@ export default function ReportsStore(props: Props) {
                 <ProductTable products={product_earnings} total={total} />
                 <HourlySection hourly={hourly} period={period} />
 
-                {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} />}
+                {period === 'hari' ? <StockNotes notes={stock_notes} /> : <Days earnings={earnings} period={period} />}
 
                 <Section title="Kas keluar">
                     {cash_outs.length === 0 ? (
@@ -204,16 +215,23 @@ export default function ReportsStore(props: Props) {
                     )}
                 </Section>
 
+                <SupplierTable purchases={supplier_purchases} />
                 <CashierTable cashiers={cashiers} />
 
-                <Section title="Shift">
+                <Section
+                    title="Shift"
+                    description={
+                        period === 'tahun' ? 'Hanya shift yang lacinya kurang, lebih, atau belum dihitung.' : undefined
+                    }
+                >
                     <ShiftTable shifts={shifts} />
                 </Section>
             </div>
 
             <PrintedReport range={range} breakdown={breakdown} payments={payments}>
+                <SupplierTable purchases={supplier_purchases} />
                 <CashierTable cashiers={cashiers} />
-                {period !== 'hari' && <Days earnings={earnings} />}
+                {period !== 'hari' && <Days earnings={earnings} period={period} />}
             </PrintedReport>
         </AppLayout>
     );
@@ -279,7 +297,7 @@ interface PrintedReportProps {
     range: string;
     breakdown: ReactNode;
     payments: Payments;
-    /** What follows the summary, like the cashiers and the days of a week or a month. */
+    /** What follows the summary, like the suppliers, the cashiers, and the days or months of a longer period. */
     children: ReactNode;
 }
 
@@ -564,6 +582,69 @@ function CashierTable({ cashiers }: { cashiers: CashierSales[] }) {
     );
 }
 
+function SupplierTable({ purchases }: { purchases: SupplierPurchases[] }) {
+    const totals = purchaseTotals(purchases);
+
+    return (
+        <Section
+            title="Per pemasok"
+            description="Stok masuk yang tidak dibatalkan, dan retur di hari returnya dicatat. Belum lunas: sisa tempo hari ini dari stok masuk periode ini."
+        >
+            {purchases.length === 0 ? (
+                <EmptyState>Tidak ada stok masuk atau retur ke pemasok.</EmptyState>
+            ) : (
+                <DataTable>
+                    <thead>
+                        <tr>
+                            <th>Pemasok</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Stok masuk</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Dibeli</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Retur</th>
+                            <th className="text-right">Bersih</th>
+                            <th className="text-right">Belum lunas</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {purchases.map((row) => (
+                            <tr key={row.supplier_id ?? 'none'} className="align-top">
+                                <td className={NAME_CELL}>
+                                    <span className={row.supplier_id === null ? 'text-ink/60' : 'font-medium'}>
+                                        {supplierLabel(row)}
+                                    </span>
+                                    <span className="block text-ink/60 sm:hidden">{purchaseCounts(row)}</span>
+                                </td>
+                                <PurchaseCells amounts={row} />
+                            </tr>
+                        ))}
+                    </tbody>
+                    {purchases.length > 1 && (
+                        <tfoot className="[&_tr]:border-t [&_tr]:border-ink/10">
+                            <tr className="font-medium">
+                                <td>Jumlah</td>
+                                <PurchaseCells amounts={totals} />
+                            </tr>
+                        </tfoot>
+                    )}
+                </DataTable>
+            )}
+        </Section>
+    );
+}
+
+function PurchaseCells({ amounts }: { amounts: PurchaseTotals }) {
+    return (
+        <>
+            <td className={`${WIDE_ONLY} text-right`}>{amounts.entries}</td>
+            <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(amounts.bought)}</td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                {amounts.returned > 0 ? formatRupiah(-amounts.returned) : '—'}
+            </td>
+            <td className="text-right">{formatRupiah(amounts.net)}</td>
+            <td className="text-right">{amounts.unpaid > 0 ? formatRupiah(amounts.unpaid) : '—'}</td>
+        </>
+    );
+}
+
 function CashierRow({ cashier }: { cashier: CashierSales }) {
     return (
         <tr className="align-top">
@@ -614,21 +695,23 @@ function DrawerNotes({ cashier }: { cashier: CashierSales }) {
     ));
 }
 
-function Days({ earnings }: { earnings: Record<string, Earnings> }) {
+/** Each day of a week or a month, or each month of a year, linking to its own report. */
+function Days({ earnings, period }: { earnings: Record<string, Earnings>; period: Period }) {
     const days = Object.entries(earnings);
+    const isYear = period === 'tahun';
     // Shown only for a range that had them, so the table stays narrow.
     const hasStockCount = days.some(([, amounts]) => amounts.stock_difference !== 0);
     const hasStoreCosts = days.some(([, amounts]) => amounts.store_costs > 0);
 
     return (
-        <Section title="Per hari">
+        <Section title={isYear ? 'Per bulan' : 'Per hari'}>
             {days.length === 0 ? (
                 <EmptyState>Belum ada penjualan.</EmptyState>
             ) : (
                 <DataTable>
                     <thead>
                         <tr>
-                            <th>Tanggal</th>
+                            <th>{isYear ? 'Bulan' : 'Tanggal'}</th>
                             <th className={`${WIDE_ONLY} text-right`}>Transaksi</th>
                             <th className="text-right">Penjualan</th>
                             <th className={`${WIDE_ONLY} text-right`}>Terbuang</th>
@@ -642,10 +725,10 @@ function Days({ earnings }: { earnings: Record<string, Earnings> }) {
                             <tr key={day}>
                                 <td className={NAME_CELL}>
                                     <Link
-                                        href={`/reports?period=hari&date=${day}`}
+                                        href={`/reports?period=${isYear ? 'bulan' : 'hari'}&date=${day}`}
                                         className="font-medium text-pine hover:underline"
                                     >
-                                        {formatDay(day)}
+                                        {isYear ? formatMonth(day) : formatDay(day)}
                                     </Link>
                                     <span className="block text-ink/60 sm:hidden">
                                         {amounts.transactions} transaksi

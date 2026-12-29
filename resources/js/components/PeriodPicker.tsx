@@ -3,6 +3,7 @@ import LinkPills from '@/components/LinkPills';
 import { PERIOD_LABELS } from '@/lib/reports';
 import type { Period } from '@/types';
 
+/** A year only where its numbers add up by month, like Laporan. */
 const PERIODS: Period[] = ['hari', 'minggu', 'bulan'];
 
 interface Props {
@@ -10,15 +11,16 @@ interface Props {
     path: string;
     period: Period;
     date: string;
+    periods?: Period[];
 }
 
-/** Picks a day, week, or month around a date. */
-export default function PeriodPicker({ path, period, date }: Props) {
+/** Picks a day, week, month, or year around a date. */
+export default function PeriodPicker({ path, period, date, periods = PERIODS }: Props) {
     return (
         <>
             <LinkPills
                 label="Rentang waktu"
-                options={PERIODS.map((option) => ({
+                options={periods.map((option) => ({
                     href: `${path}?period=${option}&date=${date}`,
                     label: PERIOD_LABELS[option],
                     isCurrent: option === period,

@@ -140,6 +140,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 31. Rekap ke WhatsApp: tombol di Laporan pemilik yang membuka WhatsApp berisi ringkasan periode yang sedang dilihat, lalu pemilik memilih sendiri chat tujuannya. Aturannya di bagian 7. Selesai 29 Desember 2026.
 32. Banding harga pemasok: halaman Harga menampilkan harga beli terakhir dari setiap pemasok dalam 30 hari terakhir untuk setiap buah, dengan yang termurah ditandai. Aturannya di bagian 7. Selesai 29 Desember 2026.
 33. Penjualan per kasir: bagian Per kasir di Laporan pemilik dan ringkasan PDF berisi transaksi, penjualan, struk batal, retur, dan selisih laci setiap orang yang berjualan. Aturannya di bagian 7. Selesai 29 Desember 2026.
+34. Struk tutup shift: ringkasan satu shift yang sudah ditutup, dicetak di kertas struk dari halaman shift, berisi penjualan per cara bayar, struk batal, retur, rincian laci sampai selisih, dan tempat tanda tangan untuk serah terima laci. Aturannya di bagian 7. Selesai 29 Desember 2026.
+35. Pembelian per pemasok: bagian Per pemasok di Laporan pemilik, ringkasan PDF, dan sheet Pemasok di Excel, berisi stok masuk, dibeli, retur, bersih, dan sisa tempo setiap pemasok di periode itu. Aturannya di bagian 7. Selesai 29 Desember 2026.
+36. Laporan tahunan: periode Tahun di Laporan pemilik, dengan tabel Per bulan, banding dengan tahun lalu, dan sheet Per bulan di Excel. Aturannya di bagian 7. Selesai 29 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -880,6 +883,15 @@ Diputuskan 29 Desember 2026, rekap WhatsApp, banding harga pemasok, dan penjuala
 - Per kasir berisi setiap orang yang membuat struk atau membuka shift di periode itu, termasuk pemilik, diurutkan dari penjualan terbesar. Penjualan adalah struk yang tidak dibatalkan dikurangi retur atas struk orang itu, jadi jumlah semua baris sama dengan Penjualan di Laporan.
 - Struk batal dan retur dihitung untuk kasir yang membuat struknya, siapa pun yang membatalkan atau mencatat returnya. Struk batal ikut di hari struknya dibuat, retur di hari returnya dicatat, sama seperti di Rincian laba.
 - Selisih laci dari shift yang dibuka di periode itu. Kurang dan lebih dijumlah terpisah supaya tidak saling menutupi, ditambah jumlah shift yang belum dihitung. Per kasir ikut di ringkasan PDF, tapi tidak di Excel dan CSV.
+
+Diputuskan 29 Desember 2026, struk tutup shift, pembelian per pemasok, dan laporan tahunan:
+- Struk tutup shift bisa dicetak dari halaman shift setelah shift ditutup, sudah dihitung atau belum. Karyawan hanya mencetak shift-nya sendiri, pemilik semua shift, dan struknya bisa dicetak ulang kapan saja. Shift 1 yang lewat jam 15.00 tapi belum ditutup belum bisa dicetak, karena lacinya masih bisa dihitung.
+- Isi struk: jumlah transaksi, uang yang diterima per cara bayar (tunai, QRIS, transfer, dan bon baru), struk batal, retur, rincian laci dari uang awal sampai seharusnya di laci, uang dihitung, selisih, dan tempat tanda tangan kasir dan pemilik. Pesanan yang diambil hanya dihitung sisanya, karena DP-nya masuk saat dipesan. Struk batal dan retur dihitung atas struk dari shift itu, juga yang dicatat setelah shift ditutup. Tidak ada modal atau laba di struk.
+- Per pemasok berisi stok masuk yang tidak dibatalkan di periode itu dan retur ke pemasok yang tidak dibatalkan, di hari returnya dicatat, walaupun stoknya dibeli sebelum periode itu. Belum lunas adalah sisa tempo hari ini dari stok masuk periode itu, dengan pembayaran melunasi stok masuk paling lama dulu seperti di halaman pemasok. Nama pemasok memakai namanya sekarang. Stok masuk lama tanpa pemasok menjadi satu baris "Tanpa pemasok" di paling bawah, pemasok lain diurutkan dari pembelian terbesar.
+- Per pemasok ada di halaman Laporan, ringkasan PDF, dan sheet Pemasok di Excel dengan total di baris terakhir, tapi tidak di CSV.
+- Tahun berjalan dari 1 Januari sampai 31 Desember. Tahun yang masih berjalan dibandingkan dengan tahun lalu sampai tanggal yang sama, dihitung dalam bulan dan hari supaya 29 Februari tidak menggeser tanggalnya.
+- Di periode Tahun, tabel Per hari diganti Per bulan di halaman dan PDF. Daftar shift hanya berisi shift yang lacinya kurang, lebih, atau belum dihitung, sedangkan Per kasir tetap menghitung semua shift. CSV per hari dan sheet Per hari di Excel tetap per hari, dan Excel mendapat sheet Per bulan. Kartu stok tetap hanya hari, minggu, dan bulan.
+- Laci semua shift di laporan dihitung sekaligus, bukan satu per satu, supaya setahun berisi sekitar 700 shift tetap terbuka dalam kurang dari satu detik.
 
 ## 8. Risiko
 

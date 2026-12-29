@@ -219,7 +219,7 @@ async fn karyawan_pay_cash_back_from_their_own_drawer(app: Application) -> larav
         .acting_as(&kasir)
         .await
         .assert_inertia()
-        .equals("refunded_returns", 100_000);
+        .equals("drawer.refunded_returns", 100_000);
 
     Ok(())
 }

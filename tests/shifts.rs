@@ -194,8 +194,8 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         .await
         .assert_inertia()
         .component("Shifts/Show")
-        .equals("expected_cash", 542_500)
-        .equals("cash_difference", -2_500);
+        .equals("drawer.expected_cash", 542_500)
+        .equals("drawer.cash_difference", -2_500);
 
     Ok(())
 }

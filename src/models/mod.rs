@@ -28,7 +28,7 @@ pub use price_change::PriceChange;
 pub use product::{CashierProduct, GRAMS_PER_KG, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
 pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, SaleReturn, SaleReturnItem, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
-pub use shift::{STORE_TIMEZONE, Shift, ShiftKind, ShiftPolicy, store_days_since, store_now};
+pub use shift::{STORE_TIMEZONE, Shift, ShiftDrawer, ShiftKind, ShiftPolicy, store_days_since, store_now};
 pub use stock_movement::{
     MovementKind, PackingPolicy, Returned, StockEntryPolicy, StockLossPolicy, StockMovement, StockPayment,
 };

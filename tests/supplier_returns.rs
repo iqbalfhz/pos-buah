@@ -217,9 +217,9 @@ async fn fruit_returned_from_paid_stock_brings_the_money_back_in_or_outside_the_
         .acting_as(&kasir)
         .await
         .assert_inertia()
-        .equals("refunded_by_suppliers", 20_000)
-        .equals("expected_cash", 120_000)
-        .equals("cash_difference", 0);
+        .equals("drawer.refunded_by_suppliers", 20_000)
+        .equals("drawer.expected_cash", 120_000)
+        .equals("drawer.cash_difference", 0);
 
     // With no shift running, there is no drawer to take the cash.
     give_back(&app, &pemilik, &entry, 1_000, "Busuk", Some(true))

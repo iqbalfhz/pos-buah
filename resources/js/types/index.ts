@@ -490,7 +490,7 @@ export type OpenLogin = Pick<OfflineLogin, 'user_id' | 'name' | 'role'> & {
     offline_pass: string;
 };
 
-export type Period = 'hari' | 'minggu' | 'bulan';
+export type Period = 'hari' | 'minggu' | 'bulan' | 'tahun';
 
 export type Earnings = {
     transactions: number;
@@ -553,6 +553,52 @@ export type CashierSales = {
     cash_short: number;
     cash_over: number;
     uncounted_shifts: number;
+};
+
+/** What was bought from one supplier during a report's days, and what of it is still owed today. */
+export type SupplierPurchases = {
+    /** `null` for stock entries typed before suppliers were kept. */
+    supplier_id: number | null;
+    supplier_name: string | null;
+    entries: number;
+    bought: number;
+    /** Given back on these days, whenever it was bought. */
+    returned: number;
+    net: number;
+    unpaid: number;
+};
+
+/** What one shift's receipts took in, and what of them was voided or returned since. */
+export type ShiftSales = {
+    transactions: number;
+    /** Less the deposits orders paid before they were picked up. */
+    cash: number;
+    qris: number;
+    transfer: number;
+    bon: number;
+    voids: number;
+    voided: number;
+    returns: number;
+    refunded: number;
+};
+
+/** Where a shift's drawer money came from and went, besides its opening cash and cash sales. */
+export type ShiftDrawer = {
+    /** Bon paid off in cash. */
+    debt_payments: number;
+    /** Order deposits paid in cash. */
+    deposits: number;
+    /** Cash suppliers paid back for fruit returned to them. */
+    refunded_by_suppliers: number;
+    /** Cash out of the drawer that wasn't cancelled. */
+    cash_taken_out: number;
+    /** Cash paid to suppliers out of the drawer that wasn't cancelled. */
+    paid_to_suppliers: number;
+    /** Deposits of cancelled orders paid back from the drawer. */
+    refunded_deposits: number;
+    refunded_returns: number;
+    expected_cash: number;
+    cash_difference: number | null;
 };
 
 /** What one product added to profit during a report's days. Quantities are grams or paket. */

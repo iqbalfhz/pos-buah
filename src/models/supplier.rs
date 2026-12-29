@@ -122,6 +122,16 @@ impl Supplier {
             .remove(&self.id)
             .unwrap_or_default())
     }
+
+    /// What is left to pay of every supplier's stock entries on credit, by entry.
+    pub async fn unpaid_by_entry() -> laravel::Result<HashMap<u64, i64>> {
+        Ok(unpaid_stock_in(None)
+            .await?
+            .into_values()
+            .flatten()
+            .map(|unpaid| (unpaid.stock_in.id, unpaid.remaining))
+            .collect())
+    }
 }
 
 /// What the store owes suppliers: stock bought on credit, less what of it went back to them, minus

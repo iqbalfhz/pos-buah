@@ -27,6 +27,10 @@ fn weeks_run_from_monday_to_sunday() -> laravel::Result<()> {
         StoreDays::around(civil::date(2027, 2, 14), Period::Bulan)?,
         days(civil::date(2027, 2, 1), civil::date(2027, 2, 28))
     );
+    assert_eq!(
+        StoreDays::around(civil::date(2027, 2, 14), Period::Tahun)?,
+        days(civil::date(2027, 1, 1), civil::date(2027, 12, 31))
+    );
 
     Ok(())
 }
@@ -70,6 +74,28 @@ fn the_period_before_stops_on_the_same_day_while_this_one_runs() -> laravel::Res
     // A month that hasn't started yet is held against the whole one before.
     let january = days(civil::date(2027, 1, 1), civil::date(2027, 1, 31));
     assert_eq!(before(january, Period::Bulan, date(12, 28))?, december);
+    // Up to 29 December of the year before, and all of 2024, a leap year.
+    let this_year = days(date(1, 1), date(12, 31));
+    assert_eq!(
+        before(this_year, Period::Tahun, date(12, 29))?,
+        days(civil::date(2025, 1, 1), civil::date(2025, 12, 29))
+    );
+    let last_year = days(civil::date(2025, 1, 1), civil::date(2025, 12, 31));
+    assert_eq!(
+        before(last_year, Period::Tahun, date(12, 29))?,
+        days(civil::date(2024, 1, 1), civil::date(2024, 12, 31))
+    );
+    // A leap day doesn't move the same date, before it or after it.
+    let leap_year = days(civil::date(2028, 1, 1), civil::date(2028, 12, 31));
+    assert_eq!(
+        before(leap_year, Period::Tahun, civil::date(2028, 12, 29))?,
+        days(civil::date(2027, 1, 1), civil::date(2027, 12, 29))
+    );
+    let after_leap_year = days(civil::date(2029, 1, 1), civil::date(2029, 12, 31));
+    assert_eq!(
+        before(after_leap_year, Period::Tahun, civil::date(2029, 3, 1))?,
+        days(civil::date(2028, 1, 1), civil::date(2028, 3, 1))
+    );
 
     Ok(())
 }
@@ -524,6 +550,168 @@ async fn reports_hold_their_numbers_against_the_same_days_before(app: Applicatio
 }
 
 #[laravel::test]
+async fn a_year_adds_up_by_month_and_lists_only_drawers_that_were_off(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;
+    let rina = create!(User::factory() { name: "Rina" }).await?;
+    let dewi = create!(User::factory() { name: "Dewi" }).await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+    let at = |year, month, day, hour| civil::date(year, month, day).at(hour, 0, 0, 0).in_tz(STORE_TIMEZONE);
+
+    // 30 December 2025 is past where 2026 is today.
+    app.travel_to(at(2025, 3, 10, 9)?);
+    let old_shift = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    sell(&pemilik, &old_shift, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+    app.travel_to(at(2025, 12, 30, 9)?);
+    sell(&pemilik, &old_shift, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+
+    // A drawer that came out right stays off the list, but its cashier still counts.
+    app.travel_to(at(2026, 1, 15, 8)?);
+    let mut exact = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    sell(&rina, &exact, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    actions::shifts::close(&mut exact, Some(75_000)).await?;
+    app.travel_to(at(2026, 1, 20, 8)?);
+    // Over is off too, even without a sale.
+    let mut over = actions::shifts::open(&dewi, ShiftKind::Shift1, 50_000).await?;
+    actions::shifts::close(&mut over, Some(51_000)).await?;
+    app.travel_to(at(2026, 3, 3, 8)?);
+    let mut short = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    sell(&rina, &short, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    sell(&rina, &short, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    actions::shifts::close(&mut short, Some(148_000)).await?;
+    app.travel_to(at(2026, 12, 21, 9)?);
+    let uncounted = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    sell(&pemilik, &uncounted, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+    // Still running today, so nothing to count yet.
+    app.travel_to(at(2026, 12, 22, 15)?);
+    actions::shifts::open(&rina, ShiftKind::Shift2, 0).await?;
+
+    app.travel_to(at(2026, 12, 29, 10)?);
+    app.get("/reports?period=tahun&date=2026-06-15")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("period", "tahun")
+        .equals("days", json!({ "first": "2026-01-01", "last": "2026-12-31" }))
+        .equals("previous_days", json!({ "first": "2025-01-01", "last": "2025-12-29" }))
+        .equals("previous_total.transactions", 1)
+        .equals("total.sales", 300_000)
+        .has_count("earnings", 3)
+        .equals("earnings.2026-01-01.sales", 75_000)
+        .equals("earnings.2026-03-01.transactions", 2)
+        .equals("earnings.2026-03-01.profit", 50_000)
+        .equals("earnings.2026-12-01.sales", 75_000)
+        .has_count("shifts", 3)
+        .equals("shifts.0.id", over.id)
+        .equals("shifts.1.id", short.id)
+        .equals("shifts.2.id", uncounted.id)
+        .has_count("cashiers", 3)
+        .equals("cashiers.0.cash_short", 2_000)
+        .equals("cashiers.1.uncounted_shifts", 1)
+        .equals("cashiers.2.name", "Dewi");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_see_what_was_bought_from_each_supplier(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let mut sri = create!(Supplier::factory() { name: "Bu Sri" }).await?;
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let joko = create!(Supplier::factory() { name: "Pak Joko" }).await?;
+    let agus = create!(Supplier::factory() { name: "Pak Agus" }).await?;
+    let jeruk = jeruk().await?;
+    let parsel = Product::factory().paket().create().await?;
+    let latest_entry = || {
+        StockMovement::query()
+            .order_by(StockMovement::id.desc())
+            .first_or_fail()
+    };
+
+    // Bought before the week, given back during it.
+    app.travel_to(store_time(18, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Tempo).await?;
+    let before_the_week = latest_entry().await?;
+    app.travel_to(store_time(21, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 80_000, &budi, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &budi, StockPayment::Lunas).await?;
+    app.travel_to(store_time(22, 9, 0));
+    actions::stock::return_to_supplier(&pemilik, &before_the_week, 2_000, "Busuk", None).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 170_000, &sri, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 50_000, &sri, StockPayment::Lunas).await?;
+    actions::stock::cancel_entry(&pemilik, &latest_entry().await?, "Salah harga").await?;
+    // As much as Pak Budi bought, so the name puts him first.
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 110_000, &agus, StockPayment::Lunas).await?;
+    // Entries typed before suppliers were kept have none, and come last however much they cost.
+    app.travel_to(store_time(23, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 20_000, 500_000, &budi, StockPayment::Lunas).await?;
+    let mut nameless = latest_entry().await?;
+    update!(nameless {
+        supplier_id: None::<u64>,
+        supplier_name: None::<String>,
+    })
+    .await?;
+    // Paying pays the oldest entry off first: Rp120.000 left of it after the return, then Rp10.000.
+    app.travel_to(store_time(24, 9, 0));
+    actions::supplier_payments::record(&pemilik, None, &budi, 130_000).await?;
+    update!(sri { name: "Bu Sri Rahayu" }).await?;
+    app.travel_to(store_time(28, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 100_000, &joko, StockPayment::Lunas).await?;
+
+    app.get("/reports?period=minggu&date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals(
+            "supplier_purchases",
+            json!([
+                {
+                    "supplier_id": sri.id,
+                    "supplier_name": "Bu Sri Rahayu",
+                    "entries": 2,
+                    "bought": 370_000,
+                    "returned": 0,
+                    "net": 370_000,
+                    "unpaid": 170_000,
+                },
+                {
+                    "supplier_id": agus.id,
+                    "supplier_name": "Pak Agus",
+                    "entries": 1,
+                    "bought": 110_000,
+                    "returned": 0,
+                    "net": 110_000,
+                    "unpaid": 0,
+                },
+                {
+                    "supplier_id": budi.id,
+                    "supplier_name": "Pak Budi",
+                    "entries": 2,
+                    "bought": 110_000,
+                    "returned": 30_000,
+                    "net": 80_000,
+                    "unpaid": 70_000,
+                },
+                {
+                    "supplier_id": null,
+                    "supplier_name": null,
+                    "entries": 1,
+                    "bought": 500_000,
+                    "returned": 0,
+                    "net": 500_000,
+                    "unpaid": 0,
+                },
+            ]),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn sales_add_up_by_the_store_hour_they_were_made_in(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     // With tax, each sale is Rp82.500, counted whole like the report's sales.
@@ -902,6 +1090,7 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
         .missing("product_earnings")
         .missing("hourly")
         .missing("cashiers")
+        .missing("supplier_purchases")
         .missing("negative_stock");
 
     Ok(())

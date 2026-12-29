@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import type { ShiftKind } from '@/types';
+import { formatRupiah } from '@/lib/products';
+import type { ShiftDrawer, ShiftKind, ShiftSales } from '@/types';
 
 export const STORE_TIME_ZONE = 'Asia/Jakarta';
 const CLOCK_TICK_MS = 30_000;
@@ -63,4 +64,40 @@ export function formatStoreTimes(first: string, last: string): string {
     const end = formatStoreClock(last);
 
     return formatStoreClock(first) === end ? formatStoreTime(first) : `${formatStoreTime(first)}–${end}`;
+}
+
+export interface ReceiptLine {
+    label: string;
+    amount: number;
+}
+
+/** A shift receipt's drawer: its opening cash and cash sales, then only the money that moved in or out. */
+export function drawerLines(openingCash: number, sales: ShiftSales, drawer: ShiftDrawer): ReceiptLine[] {
+    const moves = [
+        { label: 'Pelunasan bon', amount: drawer.debt_payments },
+        { label: 'DP pesanan', amount: drawer.deposits },
+        { label: 'Retur pemasok', amount: drawer.refunded_by_suppliers },
+        { label: 'Kas keluar', amount: -drawer.cash_taken_out },
+        { label: 'Bayar pemasok', amount: -drawer.paid_to_suppliers },
+        { label: 'DP dikembalikan', amount: -drawer.refunded_deposits },
+        { label: 'Uang retur', amount: -drawer.refunded_returns },
+    ];
+
+    return [
+        { label: 'Uang awal', amount: openingCash },
+        { label: 'Penjualan tunai', amount: sales.cash },
+        ...moves.filter((move) => move.amount !== 0),
+    ];
+}
+
+/** Like "Kurang Rp2.000", or "Belum dihitung" when nobody counted the drawer. */
+export function describeCashDifference(difference: number | null): string {
+    if (difference === null) {
+        return 'Belum dihitung';
+    }
+    if (difference === 0) {
+        return 'Pas';
+    }
+
+    return difference < 0 ? `Kurang ${formatRupiah(-difference)}` : `Lebih ${formatRupiah(difference)}`;
 }

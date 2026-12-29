@@ -4,27 +4,20 @@ import type { ReactNode } from 'react';
 import PageHeader from '@/components/PageHeader';
 import Panel from '@/components/Panel';
 import SubmitButton from '@/components/SubmitButton';
+import TextLink from '@/components/TextLink';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
-import type { SharedProps, Shift, User } from '@/types';
+import type { SharedProps, Shift, ShiftDrawer, User } from '@/types';
 
 interface Props {
     /** The shared `shift` is the user's open one, maybe another. */
     shown_shift: Shift;
-    expected_cash: number;
-    /** Cash out of the drawer that wasn't cancelled. */
-    cash_taken_out: number;
-    /** Cash paid to suppliers out of the drawer that wasn't cancelled. */
-    paid_to_suppliers: number;
-    /** Deposits of cancelled orders paid back from the drawer. */
-    refunded_deposits: number;
-    refunded_returns: number;
-    /** Cash suppliers paid back into the drawer for fruit returned to them. */
-    refunded_by_suppliers: number;
-    cash_difference: number | null;
+    drawer: ShiftDrawer;
+    /** Once the shift is closed, by its cashier or pemilik. */
+    can_print: boolean;
     cashier: string;
     /** `null` while running or uncounted. */
     overtime_minutes: number | null;
@@ -35,8 +28,7 @@ interface Props {
 }
 
 export default function ShiftsShow(props: Props) {
-    const { shown_shift: shift, expected_cash, cash_taken_out, paid_to_suppliers, cash_difference, cashier } = props;
-    const { refunded_deposits, refunded_returns, refunded_by_suppliers, can_review, can_review_overtime } = props;
+    const { shown_shift: shift, drawer, can_print, cashier, can_review, can_review_overtime } = props;
     const { user } = usePage<SharedProps & { user: User }>().props;
 
     return (
@@ -54,22 +46,38 @@ export default function ShiftsShow(props: Props) {
                 </div>
             )}
 
-            <Panel title="Uang laci" className="max-w-md">
-                <CashDifference amount={cash_difference} />
+            <Panel
+                title="Uang laci"
+                className="max-w-md"
+                action={
+                    can_print && (
+                        <TextLink href={`/shifts/${shift.id}/receipt`} icon>
+                            Cetak struk shift
+                        </TextLink>
+                    )
+                }
+            >
+                <CashDifference amount={drawer.cash_difference} />
 
                 <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-8 gap-y-3 border-t border-ink/10 pt-5 text-sm">
                     <Row label="Ditutup">
                         {shift.closed_at === null ? 'Masih berjalan' : formatStoreTime(shift.closed_at)}
                     </Row>
                     <Row label="Uang awal">{formatRupiah(shift.opening_cash)}</Row>
-                    {refunded_by_suppliers > 0 && (
-                        <Row label="Retur pemasok">{formatRupiah(refunded_by_suppliers)}</Row>
+                    {drawer.refunded_by_suppliers > 0 && (
+                        <Row label="Retur pemasok">{formatRupiah(drawer.refunded_by_suppliers)}</Row>
                     )}
-                    {cash_taken_out > 0 && <Row label="Kas keluar">{formatRupiah(-cash_taken_out)}</Row>}
-                    {paid_to_suppliers > 0 && <Row label="Bayar pemasok">{formatRupiah(-paid_to_suppliers)}</Row>}
-                    {refunded_deposits > 0 && <Row label="DP dikembalikan">{formatRupiah(-refunded_deposits)}</Row>}
-                    {refunded_returns > 0 && <Row label="Uang retur">{formatRupiah(-refunded_returns)}</Row>}
-                    <Row label="Seharusnya di laci">{formatRupiah(expected_cash)}</Row>
+                    {drawer.cash_taken_out > 0 && <Row label="Kas keluar">{formatRupiah(-drawer.cash_taken_out)}</Row>}
+                    {drawer.paid_to_suppliers > 0 && (
+                        <Row label="Bayar pemasok">{formatRupiah(-drawer.paid_to_suppliers)}</Row>
+                    )}
+                    {drawer.refunded_deposits > 0 && (
+                        <Row label="DP dikembalikan">{formatRupiah(-drawer.refunded_deposits)}</Row>
+                    )}
+                    {drawer.refunded_returns > 0 && (
+                        <Row label="Uang retur">{formatRupiah(-drawer.refunded_returns)}</Row>
+                    )}
+                    <Row label="Seharusnya di laci">{formatRupiah(drawer.expected_cash)}</Row>
                     <Row label="Uang dihitung">
                         {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}
                     </Row>
@@ -155,7 +163,7 @@ function OvertimeNotice({ shown_shift: shift, cashier, overtime_minutes }: Props
 
 function DecisionNotice({ title, description, children }: { title: string; description: string; children: ReactNode }) {
     return (
-        <section className="rounded-xl bg-brick/[0.06] p-5 text-sm ring-1 ring-brick/20">
+        <section className="rounded-xl bg-brick/6 p-5 text-sm ring-1 ring-brick/20">
             <h2 className="font-medium text-brick">{title}</h2>
             <p className="mt-1 text-ink/70">{description}</p>
             {children}

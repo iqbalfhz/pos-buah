@@ -1,4 +1,5 @@
 pub mod overtime_approvals;
+pub mod receipt;
 pub mod reviews;
 
 use laravel::inertia::{self, Page, props};
@@ -7,7 +8,7 @@ use laravel::validation::invalid;
 
 use crate::actions;
 use crate::http::handlers::{dashboard, sales};
-use crate::models::{Shift, ShiftKind, ShiftPolicy, User, store_now};
+use crate::models::{Shift, ShiftDrawer, ShiftKind, ShiftPolicy, User, store_now};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -55,13 +56,6 @@ pub async fn store(
 pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Page> {
     user.authorize(ShiftPolicy::view, &shift).await?;
 
-    let expected_cash = shift.expected_cash().await?;
-    let cash_difference = shift.cash_difference(expected_cash);
-    let cash_taken_out = shift.cash_taken_out().await?;
-    let paid_to_suppliers = shift.paid_to_suppliers().await?;
-    let refunded_deposits = shift.refunded_deposits().await?;
-    let refunded_returns = shift.refunded_returns().await?;
-    let refunded_by_suppliers = shift.refunded_by_suppliers().await?;
     let cashier = User::find_or_fail(shift.user_id).await?;
     let overtime_minutes = shift.overtime_minutes()?;
     let may_review = user.can(ShiftPolicy::review, &shift).await?;
@@ -73,14 +67,9 @@ pub async fn show(user: Authenticated<User>, shift: Shift) -> laravel::Result<Pa
     Ok(inertia::render(
         "Shifts/Show",
         props! {
+            drawer => ShiftDrawer::of(&shift).await?,
+            can_print => user.can(ShiftPolicy::print, &shift).await?,
             shown_shift => shift,
-            expected_cash,
-            cash_taken_out,
-            paid_to_suppliers,
-            refunded_deposits,
-            refunded_returns,
-            refunded_by_suppliers,
-            cash_difference,
             cashier => cashier.name,
             overtime_minutes,
             can_review,

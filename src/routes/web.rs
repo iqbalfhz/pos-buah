@@ -39,6 +39,10 @@ pub fn routes(route: &mut Router) {
                 Action::Store,
                 Action::Show,
             ]);
+            // Printed right after closing, when the cashier has no open shift anymore.
+            resource!(shifts::receipt::{show})
+                .single()
+                .without_middleware_for::<require_open_shift>([Action::Show]);
             resource!(shifts::reviews::{store});
             resource!(shifts::overtime_approvals::{store});
             resource!(sales::{index, create, store, show});

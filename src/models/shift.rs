@@ -1,6 +1,10 @@
+use std::collections::HashMap;
+use std::slice;
+
 use laravel::Enum;
 use laravel::auth::policy;
-use laravel::model::model;
+use laravel::db;
+use laravel::model::{Column, ComparableTo, model};
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
@@ -123,92 +127,7 @@ impl Shift {
     /// returned fruit. Minus the cash taken out, paid to suppliers, and paid back for cancelled orders
     /// and returns.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
-        let cash_sales = || {
-            Sale::query()
-                .filter(Sale::shift_id.eq(self.id))
-                .filter(Sale::payment_method.eq(PaymentMethod::Cash))
-                .filter(Sale::voided_at.is_null())
-        };
-        let sold: Option<i64> = cash_sales().sum(Sale::total).await?;
-        let paid_before: Option<i64> = cash_sales().sum(Sale::deposit).await?;
-        let cash_payments: Option<i64> = DebtPayment::query()
-            .filter(DebtPayment::shift_id.eq(self.id))
-            .filter(DebtPayment::payment_method.eq(PaymentMethod::Cash))
-            .filter(DebtPayment::cancelled_at.is_null())
-            .sum(DebtPayment::amount)
-            .await?;
-        // Only cash deposits name the shift that took them.
-        let deposits: Option<i64> = Order::query()
-            .filter(Order::shift_id.eq(self.id))
-            .sum(Order::deposit)
-            .await?;
-
-        let cash_in = sold.unwrap_or(0) - paid_before.unwrap_or(0)
-            + cash_payments.unwrap_or(0)
-            + deposits.unwrap_or(0)
-            + self.refunded_by_suppliers().await?;
-
-        let cash_out = self.cash_taken_out().await?
-            + self.paid_to_suppliers().await?
-            + self.refunded_deposits().await?
-            + self.refunded_returns().await?;
-
-        Ok(i64::from(self.opening_cash) + cash_in - cash_out)
-    }
-
-    /// Cash suppliers paid back into the drawer for fruit returned to them, leaving out cancelled
-    /// returns.
-    pub async fn refunded_by_suppliers(&self) -> laravel::Result<i64> {
-        let returned: Option<i64> = StockMovement::query()
-            .filter(StockMovement::shift_id.eq(self.id))
-            .filter(StockMovement::kind.eq(MovementKind::ReturPemasok))
-            .filter(StockMovement::cancelled_at.is_null())
-            .sum(StockMovement::cost)
-            .await?;
-
-        Ok(-returned.unwrap_or(0))
-    }
-
-    /// Cash paid back from the drawer for fruit customers returned.
-    pub async fn refunded_returns(&self) -> laravel::Result<i64> {
-        let refunded: Option<i64> = SaleReturn::query()
-            .filter(SaleReturn::shift_id.eq(self.id))
-            .sum(SaleReturn::refund)
-            .await?;
-
-        Ok(refunded.unwrap_or(0))
-    }
-
-    /// Deposits of cancelled orders paid back from the drawer.
-    pub async fn refunded_deposits(&self) -> laravel::Result<i64> {
-        let refunded: Option<i64> = Order::query()
-            .filter(Order::refund_shift_id.eq(self.id))
-            .sum(Order::deposit)
-            .await?;
-
-        Ok(refunded.unwrap_or(0))
-    }
-
-    /// Cash paid to suppliers out of the drawer, leaving out cancelled payments.
-    pub async fn paid_to_suppliers(&self) -> laravel::Result<i64> {
-        let paid: Option<i64> = SupplierPayment::query()
-            .filter(SupplierPayment::shift_id.eq(self.id))
-            .filter(SupplierPayment::cancelled_at.is_null())
-            .sum(SupplierPayment::amount)
-            .await?;
-
-        Ok(paid.unwrap_or(0))
-    }
-
-    /// Cash out of the drawer that wasn't cancelled.
-    pub async fn cash_taken_out(&self) -> laravel::Result<i64> {
-        let taken: Option<i64> = CashOut::query()
-            .filter(CashOut::shift_id.eq(self.id))
-            .filter(CashOut::cancelled_at.is_null())
-            .sum(CashOut::amount)
-            .await?;
-
-        Ok(taken.unwrap_or(0))
+        Ok(ShiftDrawer::of(self).await?.expected_cash)
     }
 
     /// Minus means cash is missing from the drawer. `None` while uncounted.
@@ -261,6 +180,152 @@ impl Shift {
     }
 }
 
+/// Where a shift's drawer money came from and went, besides its opening cash and cash sales, and
+/// what that leaves.
+#[derive(Serialize)]
+pub struct ShiftDrawer {
+    pub debt_payments: i64,
+    pub deposits: i64,
+    pub refunded_by_suppliers: i64,
+    pub cash_taken_out: i64,
+    pub paid_to_suppliers: i64,
+    pub refunded_deposits: i64,
+    pub refunded_returns: i64,
+    pub expected_cash: i64,
+    pub cash_difference: Option<i64>,
+}
+
+impl ShiftDrawer {
+    pub async fn of(shift: &Shift) -> laravel::Result<ShiftDrawer> {
+        Ok(DrawerTotals::of(slice::from_ref(shift)).await?.drawer(shift))
+    }
+
+    /// By shift id, in the same few queries however many shifts there are.
+    pub async fn of_each(shifts: &[Shift]) -> laravel::Result<HashMap<u64, ShiftDrawer>> {
+        let totals = DrawerTotals::of(shifts).await?;
+
+        Ok(shifts.iter().map(|shift| (shift.id, totals.drawer(shift))).collect())
+    }
+}
+
+/// The sums behind drawers, by shift id. A shift with nothing for one is left out of it.
+struct DrawerTotals {
+    /// Cash sales that weren't voided.
+    cash_sold: HashMap<u64, i64>,
+    /// What deposits paid before on those sales, since the deposit's shift took that cash.
+    paid_before: HashMap<u64, i64>,
+    /// Bon paid off in cash, leaving out cancelled payments.
+    debt_payments: HashMap<u64, i64>,
+    /// Only cash deposits name the shift that took them.
+    deposits: HashMap<u64, i64>,
+    /// Minus, like the stock that went back, leaving out cancelled returns.
+    returned_to_suppliers: HashMap<u64, i64>,
+    cash_taken_out: HashMap<u64, i64>,
+    paid_to_suppliers: HashMap<u64, i64>,
+    /// Deposits of cancelled orders paid back from the drawer.
+    refunded_deposits: HashMap<u64, i64>,
+    /// Cash paid back for fruit customers returned.
+    refunded_returns: HashMap<u64, i64>,
+}
+
+impl DrawerTotals {
+    async fn of(shifts: &[Shift]) -> laravel::Result<DrawerTotals> {
+        let ids: Vec<u64> = shifts.iter().map(|shift| shift.id).collect();
+        let cash_sales = || {
+            db::table("sales")
+                .filter(Sale::payment_method.eq(PaymentMethod::Cash))
+                .filter(Sale::voided_at.is_null())
+        };
+        let cash_debt_payments = db::table("debt_payments")
+            .filter(DebtPayment::payment_method.eq(PaymentMethod::Cash))
+            .filter(DebtPayment::cancelled_at.is_null());
+        let supplier_returns = db::table("stock_movements")
+            .filter(StockMovement::kind.eq(MovementKind::ReturPemasok))
+            .filter(StockMovement::cancelled_at.is_null());
+        let supplier_payments = db::table("supplier_payments").filter(SupplierPayment::cancelled_at.is_null());
+        let cash_outs = db::table("cash_outs").filter(CashOut::cancelled_at.is_null());
+
+        Ok(DrawerTotals {
+            cash_sold: sum_by_shift(cash_sales(), Sale::shift_id, Sale::total, &ids).await?,
+            paid_before: sum_by_shift(cash_sales(), Sale::shift_id, Sale::deposit, &ids).await?,
+            debt_payments: sum_by_shift(cash_debt_payments, DebtPayment::shift_id, DebtPayment::amount, &ids).await?,
+            deposits: sum_by_shift(db::table("orders"), Order::shift_id, Order::deposit, &ids).await?,
+            returned_to_suppliers: sum_by_shift(supplier_returns, StockMovement::shift_id, StockMovement::cost, &ids)
+                .await?,
+            cash_taken_out: sum_by_shift(cash_outs, CashOut::shift_id, CashOut::amount, &ids).await?,
+            paid_to_suppliers: sum_by_shift(
+                supplier_payments,
+                SupplierPayment::shift_id,
+                SupplierPayment::amount,
+                &ids,
+            )
+            .await?,
+            refunded_deposits: sum_by_shift(db::table("orders"), Order::refund_shift_id, Order::deposit, &ids).await?,
+            refunded_returns: sum_by_shift(
+                db::table("sale_returns"),
+                SaleReturn::shift_id,
+                SaleReturn::refund,
+                &ids,
+            )
+            .await?,
+        })
+    }
+
+    fn drawer(&self, shift: &Shift) -> ShiftDrawer {
+        let of_shift = |totals: &HashMap<u64, i64>| totals.get(&shift.id).copied().unwrap_or(0);
+        let debt_payments = of_shift(&self.debt_payments);
+        let deposits = of_shift(&self.deposits);
+        let refunded_by_suppliers = -of_shift(&self.returned_to_suppliers);
+        let cash_taken_out = of_shift(&self.cash_taken_out);
+        let paid_to_suppliers = of_shift(&self.paid_to_suppliers);
+        let refunded_deposits = of_shift(&self.refunded_deposits);
+        let refunded_returns = of_shift(&self.refunded_returns);
+
+        let cash_in =
+            of_shift(&self.cash_sold) - of_shift(&self.paid_before) + debt_payments + deposits + refunded_by_suppliers;
+        let cash_out = cash_taken_out + paid_to_suppliers + refunded_deposits + refunded_returns;
+        let expected_cash = i64::from(shift.opening_cash) + cash_in - cash_out;
+
+        ShiftDrawer {
+            debt_payments,
+            deposits,
+            refunded_by_suppliers,
+            cash_taken_out,
+            paid_to_suppliers,
+            refunded_deposits,
+            refunded_returns,
+            cash_difference: shift.cash_difference(expected_cash),
+            expected_cash,
+        }
+    }
+}
+
+#[derive(db::FromRow)]
+struct ShiftTotal {
+    shift_id: u64,
+    total: i64,
+}
+
+/// Sums `amount` over the `rows` of these shifts, by the shift in `shift`.
+async fn sum_by_shift<M, T, A>(
+    rows: db::Builder,
+    shift: Column<M, T>,
+    amount: Column<M, A>,
+    shift_ids: &[u64],
+) -> laravel::Result<HashMap<u64, i64>>
+where
+    u64: ComparableTo<T>,
+{
+    let totals: Vec<ShiftTotal> = rows
+        .filter(shift.is_in(shift_ids.iter().copied()))
+        .select([shift.expr().alias("shift_id"), amount.sum().alias("total")])
+        .group_by([shift])
+        .get()
+        .await?;
+
+    Ok(totals.into_iter().map(|row| (row.shift_id, row.total)).collect())
+}
+
 pub fn store_now() -> laravel::Result<ZonedDateTime> {
     Ok(laravel::now().in_tz(STORE_TIMEZONE)?)
 }
@@ -275,7 +340,7 @@ pub struct ShiftPolicy;
 #[policy]
 impl ShiftPolicy {
     pub fn view(user: &User, shift: &Shift) -> bool {
-        user.id == shift.user_id || user.is_pemilik()
+        Self::sees(user, shift)
     }
 
     pub fn close(user: &User, shift: &Shift) -> bool {
@@ -285,5 +350,16 @@ impl ShiftPolicy {
     /// Pemilik may change their mind until a payment covers the shift.
     pub fn review(user: &User, shift: &Shift) -> bool {
         user.is_pemilik() && shift.payroll_id.is_none()
+    }
+
+    /// Its receipt sums up a drawer that's done, counted or not.
+    pub fn print(user: &User, shift: &Shift) -> bool {
+        Self::sees(user, shift) && shift.closed_at.is_some()
+    }
+}
+
+impl ShiftPolicy {
+    fn sees(user: &User, shift: &Shift) -> bool {
+        user.id == shift.user_id || user.is_pemilik()
     }
 }

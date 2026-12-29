@@ -234,9 +234,9 @@ async fn pemilik_pay_suppliers_from_the_drawer_or_outside_it(app: Application) -
         .acting_as(&kasir)
         .await
         .assert_inertia()
-        .equals("paid_to_suppliers", 60_000)
-        .equals("expected_cash", 40_000)
-        .equals("cash_difference", 0);
+        .equals("drawer.paid_to_suppliers", 60_000)
+        .equals("drawer.expected_cash", 40_000)
+        .equals("drawer.cash_difference", 0);
     app.get(format!("/suppliers/{}", darto.id))
         .acting_as(&pemilik)
         .await

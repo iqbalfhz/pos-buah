@@ -1,5 +1,7 @@
 mod cashiers;
 mod exports;
+mod shift_sales;
+mod supplier_purchases;
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -10,17 +12,19 @@ use laravel::db::{self, Condition};
 use laravel::model::{Column, ComparableTo};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::{Timestamp, ToSpan, Unit};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
     CashOut, CashOutKind, DebtPayment, DepositOutcome, Expense, GRAMS_PER_KG, MovementKind, Order, PaymentMethod,
     Payroll, Product, Role, STORE_TIMEZONE, Sale, SaleItem, SaleReturn, SaleReturnItem, SellBy, Settings, Shift,
-    StockMovement, Supplier, User, store_days_since,
+    ShiftDrawer, StockMovement, Supplier, User, store_days_since,
 };
 
 pub use cashiers::CashierSales;
 pub use exports::{Sheet, file_name, workbook};
+pub use shift_sales::ShiftSales;
+pub use supplier_purchases::SupplierPurchases;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -29,6 +33,7 @@ pub enum Period {
     Hari,
     Minggu,
     Bulan,
+    Tahun,
 }
 
 /// Store days (WIB) from `first` to `last`, both included.
@@ -46,7 +51,7 @@ impl StoreDays {
         }
     }
 
-    /// The day, week, or month that holds `date`. Weeks run from Monday to Sunday.
+    /// The day, week, month, or year that holds `date`. Weeks run from Monday to Sunday.
     pub fn around(date: Date, period: Period) -> laravel::Result<StoreDays> {
         match period {
             Period::Hari => Ok(StoreDays::single(date)),
@@ -62,23 +67,29 @@ impl StoreDays {
                 first: date.first_of_month(),
                 last: date.last_of_month(),
             }),
+            Period::Tahun => Ok(StoreDays {
+                first: date.first_of_year(),
+                last: date.last_of_year(),
+            }),
         }
     }
 
-    /// The day, week, or month before. While these days still run, it stops on the same day, so half a
-    /// month isn't held against a whole one.
+    /// The day, week, month, or year before. While these days still run, it stops on the same date, so
+    /// half a month isn't held against a whole one.
     pub fn previous(&self, period: Period, today: Date) -> laravel::Result<StoreDays> {
         let first = match period {
             Period::Hari => self.first.yesterday()?,
             Period::Minggu => self.first.checked_sub(1.week())?,
             Period::Bulan => self.first.checked_sub(1.month())?,
+            Period::Tahun => self.first.checked_sub(1.year())?,
         };
         let whole = StoreDays::around(first, period)?;
         if !(self.first..=self.last).contains(&today) {
             return Ok(whole);
         }
 
-        let same_day = first.checked_add(self.first.until(today)?)?;
+        // In months and days, so a leap day doesn't move a year's same date.
+        let same_day = first.checked_add(self.first.until((Unit::Month, today))?)?;
 
         Ok(StoreDays {
             first,
@@ -114,7 +125,7 @@ impl StoreDays {
     }
 }
 
-/// The day, week, or month a page shows. Without a date, pages show the one holding today.
+/// The day, week, month, or year a page shows. Without a date, pages show the one holding today.
 #[laravel::query]
 pub struct PeriodFilters {
     #[default]
@@ -318,21 +329,34 @@ pub struct Earnings {
 impl Earnings {
     pub fn total(days: &BTreeMap<Date, Earnings>) -> Earnings {
         let mut total = Earnings::default();
-
         for day in days.values() {
-            total.transactions += day.transactions;
-            total.sales += day.sales;
-            total.returns += day.returns;
-            total.tax += day.tax;
-            total.cost += day.cost;
-            total.discarded += day.discarded;
-            total.stock_difference += day.stock_difference;
-            total.store_costs += day.store_costs;
-            total.forfeited_deposits += day.forfeited_deposits;
-            total.profit += day.profit;
+            total.add(day);
         }
 
         total
+    }
+
+    /// The days' earnings added up by month, each under the month's first day.
+    pub fn by_month(days: &BTreeMap<Date, Earnings>) -> BTreeMap<Date, Earnings> {
+        let mut months: BTreeMap<Date, Earnings> = BTreeMap::new();
+        for (date, day) in days {
+            months.entry(date.first_of_month()).or_default().add(day);
+        }
+
+        months
+    }
+
+    fn add(&mut self, other: &Earnings) {
+        self.transactions += other.transactions;
+        self.sales += other.sales;
+        self.returns += other.returns;
+        self.tax += other.tax;
+        self.cost += other.cost;
+        self.discarded += other.discarded;
+        self.stock_difference += other.stock_difference;
+        self.store_costs += other.store_costs;
+        self.forfeited_deposits += other.forfeited_deposits;
+        self.profit += other.profit;
     }
 
     fn add_sale(&mut self, sale: &ValidSale) {
@@ -1785,6 +1809,11 @@ pub struct ShiftSummary {
 }
 
 impl ShiftSummary {
+    /// Whether its drawer came up short or over, or nobody counted it.
+    pub fn is_off(&self) -> bool {
+        self.is_uncounted || self.cash_difference.is_some_and(|difference| difference != 0)
+    }
+
     /// Shifts opened on these days.
     pub async fn during(days: StoreDays, cashier: Option<&User>) -> laravel::Result<Vec<ShiftSummary>> {
         let shifts = Shift::query()
@@ -1841,6 +1870,7 @@ impl ShiftSummary {
     pub async fn of(shifts: Vec<Shift>) -> laravel::Result<Vec<ShiftSummary>> {
         let users = User::query().get().await?;
         let cashiers: HashMap<u64, &User> = users.iter().map(|user| (user.id, user)).collect();
+        let drawers = ShiftDrawer::of_each(&shifts).await?;
         let mut summaries = Vec::with_capacity(shifts.len());
 
         for shift in shifts {
@@ -1848,7 +1878,7 @@ impl ShiftSummary {
             summaries.push(ShiftSummary {
                 cashier: cashier.name.clone(),
                 is_uncounted: shift.is_uncounted()?,
-                cash_difference: shift.cash_difference(shift.expected_cash().await?),
+                cash_difference: drawers[&shift.id].cash_difference,
                 overtime_minutes: shift.overtime_minutes()?,
                 overtime_waits: shift.overtime_waits(cashier)?,
                 shift,

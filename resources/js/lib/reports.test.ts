@@ -13,10 +13,13 @@ import {
     formatShortDay,
     hoursPerDay,
     productQuantities,
+    purchaseCounts,
+    purchaseTotals,
     roundingOf,
     salesOf,
+    supplierLabel,
 } from '@/lib/reports';
-import type { CashierSales, Earnings, StockLine, StockNote } from '@/types';
+import type { CashierSales, Earnings, StockLine, StockNote, SupplierPurchases } from '@/types';
 
 describe('salesOf', () => {
     test('counts new bon as sales but not bon paid off', () => {
@@ -250,5 +253,48 @@ describe('cashiers', () => {
             { text: 'Lebih Rp500', isShort: false },
             { text: '1 shift belum dihitung', isShort: false },
         ]);
+    });
+});
+
+describe('supplier purchases', () => {
+    const budi: SupplierPurchases = {
+        supplier_id: 3,
+        supplier_name: 'Pak Budi',
+        entries: 2,
+        bought: 110_000,
+        returned: 0,
+        net: 110_000,
+        unpaid: 70_000,
+    };
+    const nameless: SupplierPurchases = {
+        ...budi,
+        supplier_id: null,
+        supplier_name: null,
+        entries: 1,
+        bought: 500_000,
+        returned: 30_000,
+        net: 470_000,
+        unpaid: 0,
+    };
+
+    test('name entries without a supplier for what they are', () => {
+        expect(supplierLabel(budi)).toBe('Pak Budi');
+        expect(supplierLabel(nameless)).toBe('Tanpa pemasok');
+    });
+
+    test('count entries under the name, and returns only when there are some', () => {
+        expect(purchaseCounts(budi)).toBe('2 stok masuk');
+        expect(purchaseCounts(nameless)).toBe('1 stok masuk · retur Rp30.000');
+    });
+
+    test('add every supplier up', () => {
+        expect(purchaseTotals([])).toEqual({ entries: 0, bought: 0, returned: 0, net: 0, unpaid: 0 });
+        expect(purchaseTotals([budi, nameless])).toEqual({
+            entries: 3,
+            bought: 610_000,
+            returned: 30_000,
+            net: 580_000,
+            unpaid: 70_000,
+        });
     });
 });

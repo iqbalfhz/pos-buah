@@ -44,9 +44,9 @@ async fn cash_taken_from_the_drawer_comes_off_what_it_should_hold(app: Applicati
         .acting_as(&kasir)
         .await
         .assert_inertia()
-        .equals("expected_cash", 30_000)
-        .equals("cash_taken_out", 70_000)
-        .equals("cash_difference", 0);
+        .equals("drawer.expected_cash", 30_000)
+        .equals("drawer.cash_taken_out", 70_000)
+        .equals("drawer.cash_difference", 0);
 
     Ok(())
 }

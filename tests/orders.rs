@@ -330,7 +330,7 @@ async fn pemilik_cancel_an_order_and_pay_its_deposit_back_from_the_drawer(app: A
         .acting_as(&pemilik)
         .await
         .assert_inertia()
-        .equals("refunded_deposits", 60_000);
+        .equals("drawer.refunded_deposits", 60_000);
     cancel(&app, &pemilik, &order, refund.clone())
         .await
         .assert_invalid(&["order"]);

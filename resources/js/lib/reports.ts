@@ -10,9 +10,13 @@ import type {
     ProductEarnings,
     StockLine,
     StockNote,
+    SupplierPurchases,
 } from '@/types';
 
 const MINUTES_PER_HOUR = 60;
+const NO_SUPPLIER = 'Tanpa pemasok';
+
+export type PurchaseTotals = Omit<SupplierPurchases, 'supplier_id' | 'supplier_name'>;
 
 export interface DrawerNote {
     text: string;
@@ -30,6 +34,7 @@ export const PERIOD_LABELS: Record<Period, string> = {
     hari: 'Hari',
     minggu: 'Minggu',
     bulan: 'Bulan',
+    tahun: 'Tahun',
 };
 
 export const MOVEMENT_LABELS: Record<MovementKind, string> = {
@@ -176,4 +181,33 @@ export function drawerNotes(cashier: CashierSales): DrawerNote[] {
     ];
 
     return notes.filter((note) => note !== false);
+}
+
+/** The supplier's name, or what stands for stock entries typed before suppliers were kept. */
+export function supplierLabel(purchases: SupplierPurchases): string {
+    return purchases.supplier_name ?? NO_SUPPLIER;
+}
+
+/** Under a supplier's name where the columns don't fit, like "2 stok masuk · retur Rp30.000". */
+export function purchaseCounts(purchases: SupplierPurchases): string {
+    const counts = [
+        `${purchases.entries} stok masuk`,
+        purchases.returned > 0 && `retur ${formatRupiah(purchases.returned)}`,
+    ];
+
+    return counts.filter((count) => count !== false).join(' · ');
+}
+
+/** Every supplier added up, for the table's last row. */
+export function purchaseTotals(rows: SupplierPurchases[]): PurchaseTotals {
+    const totals: PurchaseTotals = { entries: 0, bought: 0, returned: 0, net: 0, unpaid: 0 };
+    for (const row of rows) {
+        totals.entries += row.entries;
+        totals.bought += row.bought;
+        totals.returned += row.returned;
+        totals.net += row.net;
+        totals.unpaid += row.unpaid;
+    }
+
+    return totals;
 }
