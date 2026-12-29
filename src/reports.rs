@@ -1,3 +1,4 @@
+mod cashiers;
 mod exports;
 
 use std::cmp::Reverse;
@@ -18,6 +19,7 @@ use crate::models::{
     StockMovement, Supplier, User, store_days_since,
 };
 
+pub use cashiers::CashierSales;
 pub use exports::{Sheet, file_name, workbook};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -141,6 +143,8 @@ impl ReportPolicy {
 #[derive(db::FromRow)]
 pub struct ValidSale {
     created_at: Timestamp,
+    /// Who made it.
+    user_id: u64,
     payment_method: PaymentMethod,
     tax: u32,
     total: u32,
@@ -160,6 +164,7 @@ impl ValidSale {
             .when_some(cashier, |query, cashier| query.filter(Sale::user_id.eq(cashier.id)))
             .select([
                 "sales.created_at",
+                "sales.user_id",
                 "sales.payment_method",
                 "sales.tax",
                 "sales.total",
@@ -176,6 +181,8 @@ impl ValidSale {
 #[derive(db::FromRow)]
 struct Refund {
     created_at: Timestamp,
+    /// Who made the sale it took back from.
+    sold_by: u64,
     payment_method: PaymentMethod,
     refund: u32,
     tax: u32,
@@ -196,6 +203,7 @@ impl Refund {
             })
             .select([
                 "sale_returns.created_at",
+                "sales.user_id as sold_by",
                 "sales.payment_method",
                 "sale_returns.refund",
                 "sale_returns.tax",
@@ -616,17 +624,30 @@ impl ProductCost {
     }
 }
 
-/// A product, and what its last stock in cost per kg or paket. Market prices change by the day, so
-/// pemilik price against it as well as against the average cost.
+/// Store days, today included, whose stock in pemilik compare suppliers by. Older prices say little
+/// about today's market.
+const SUPPLIER_PRICE_DAYS: i64 = 30;
+
+/// A product, what its last stock in cost per kg or paket, and what each supplier asked lately. Market
+/// prices change by the day, so pemilik price against them as well as against the average cost.
 #[derive(Serialize)]
 pub struct PricedProduct {
     #[serde(flatten)]
     product: Product,
     last_purchase: Option<LastPurchase>,
+    /// Each supplier's latest price of those days, cheapest first.
+    supplier_prices: Vec<SupplierPrice>,
 }
 
 #[derive(Serialize)]
 pub struct LastPurchase {
+    unit_cost: i64,
+    bought_at: Timestamp,
+}
+
+#[derive(Serialize)]
+pub struct SupplierPrice {
+    supplier_name: String,
     unit_cost: i64,
     bought_at: Timestamp,
 }
@@ -637,8 +658,9 @@ struct LatestStockIn {
 }
 
 impl PricedProduct {
-    pub async fn of(products: Vec<Product>) -> laravel::Result<Vec<PricedProduct>> {
+    pub async fn of(products: Vec<Product>, today: Date) -> laravel::Result<Vec<PricedProduct>> {
         let mut last_stock_in = last_stock_in().await?;
+        let mut supplier_stock_in = supplier_stock_in(today).await?;
 
         Ok(products
             .into_iter()
@@ -647,9 +669,31 @@ impl PricedProduct {
                     unit_cost: product.unit_cost_of(movement.cost, movement.quantity),
                     bought_at: movement.created_at,
                 }),
+                supplier_prices: SupplierPrice::of(&product, supplier_stock_in.remove(&product.id).unwrap_or_default()),
                 product,
             })
             .collect())
+    }
+}
+
+impl SupplierPrice {
+    fn of(product: &Product, entries: Vec<StockMovement>) -> Vec<SupplierPrice> {
+        let mut prices: Vec<SupplierPrice> = entries
+            .into_iter()
+            .map(|entry| SupplierPrice {
+                supplier_name: entry.supplier_name.expect("a stock entry keeps its supplier's name"),
+                unit_cost: product.unit_cost_of(entry.cost, entry.quantity),
+                bought_at: entry.created_at,
+            })
+            .collect();
+        prices.sort_by(|first, second| {
+            first
+                .unit_cost
+                .cmp(&second.unit_cost)
+                .then_with(|| first.supplier_name.cmp(&second.supplier_name))
+        });
+
+        prices
     }
 }
 
@@ -671,6 +715,35 @@ async fn last_stock_in() -> laravel::Result<HashMap<u64, StockMovement>> {
         .into_iter()
         .map(|movement| (movement.product_id, movement))
         .collect())
+}
+
+/// Each supplier's latest stock in of each product that wasn't cancelled, during the last
+/// `SUPPLIER_PRICE_DAYS`, by product.
+async fn supplier_stock_in(today: Date) -> laravel::Result<HashMap<u64, Vec<StockMovement>>> {
+    let days = StoreDays {
+        first: today.checked_sub((SUPPLIER_PRICE_DAYS - 1).days())?,
+        last: today,
+    };
+    let latest: Vec<LatestStockIn> = db::table("stock_movements")
+        .filter(StockMovement::kind.eq(MovementKind::Masuk))
+        .filter(StockMovement::cancelled_at.is_null())
+        .filter(StockMovement::supplier_id.is_not_null())
+        .filter(days.include(StockMovement::created_at)?)
+        .select([StockMovement::id.max().alias("id")])
+        .group_by(["product_id", "supplier_id"])
+        .get()
+        .await?;
+    let movements = StockMovement::query()
+        .filter(StockMovement::id.is_in(latest.iter().map(|row| row.id)))
+        .get()
+        .await?;
+    let mut by_product: HashMap<u64, Vec<StockMovement>> = HashMap::new();
+
+    for movement in movements {
+        by_product.entry(movement.product_id).or_default().push(movement);
+    }
+
+    Ok(by_product)
 }
 
 /// Full store days whose sales and packing set the pace a product's stock runs out at.

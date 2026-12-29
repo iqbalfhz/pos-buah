@@ -13,7 +13,10 @@ import TableNumberInput from '@/components/TableNumberInput';
 import AppLayout from '@/layouts/AppLayout';
 import { describeProfit, formatRupiah, PRICE_UNITS } from '@/lib/products';
 import { formatStoreDay } from '@/lib/shifts';
-import type { PricedProduct } from '@/types';
+import type { PricedProduct, SupplierPrice } from '@/types';
+
+/** As many store days, today included, as the server compares suppliers over. */
+const SUPPLIER_PRICE_DAYS = 30;
 
 interface Props {
     products: PricedProduct[];
@@ -161,6 +164,8 @@ function CostNotes({ product }: { product: PricedProduct }) {
                     Beli terakhir {formatRupiah(purchase.unit_cost)}/{unit}, {formatStoreDay(purchase.bought_at)}
                 </span>
             )}
+            {/* One supplier has nothing to compare with, and the line above already shows their price. */}
+            {product.supplier_prices.length > 1 && <SupplierPrices prices={product.supplier_prices} unit={unit} />}
             {/* A new tab, so prices typed but not saved yet stay. */}
             <a
                 href={`/products/${product.id}/prices`}
@@ -170,6 +175,30 @@ function CostNotes({ product }: { product: PricedProduct }) {
             >
                 Riwayat harga
             </a>
+        </span>
+    );
+}
+
+/** Cheapest first, as the server sends them. */
+function SupplierPrices({ prices, unit }: { prices: SupplierPrice[]; unit: string }) {
+    const cheapest = prices[0].unit_cost;
+
+    return (
+        <span className="mt-1 block">
+            <span className="block text-ink/50">Pemasok {SUPPLIER_PRICE_DAYS} hari terakhir</span>
+            {prices.map((price) => (
+                // The darker name starts each supplier, where a phone wraps the line.
+                <span key={`${price.supplier_name}-${price.bought_at}`} className="block">
+                    <span className="text-ink">{price.supplier_name}</span>{' '}
+                    <span className="whitespace-nowrap">
+                        {formatRupiah(price.unit_cost)}/{unit},
+                    </span>{' '}
+                    <span className="whitespace-nowrap">{formatStoreDay(price.bought_at)}</span>
+                    {price.unit_cost === cheapest && (
+                        <span className="font-medium whitespace-nowrap text-pine"> · termurah</span>
+                    )}
+                </span>
+            ))}
         </span>
     );
 }

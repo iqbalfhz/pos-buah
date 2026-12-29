@@ -1,6 +1,6 @@
 use app::actions;
 use app::models::{PriceChange, Product, STORE_TIMEZONE, StockMovement, StockPayment, Supplier, User};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::{ZonedDateTime, civil};
 use serde_json::Value;
@@ -169,6 +169,87 @@ async fn a_cancelled_stock_entry_is_not_the_last_purchase(app: Application) -> l
         .await
         .assert_inertia()
         .equals("products.0.last_purchase.unit_cost", 15_000);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_price_page_compares_suppliers_of_the_last_30_days(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let sri = create!(Supplier::factory() { name: "Bu Sri" }).await?;
+    let joko = create!(Supplier::factory() { name: "Pak Joko" }).await?;
+    let lama = create!(Supplier::factory() { name: "Toko Lama" }).await?;
+    let toko_parsel = create!(Supplier::factory() { name: "Toko Parsel" }).await?;
+    let ani = create!(Supplier::factory() { name: "Bu Ani" }).await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = create!(Product::factory() { name: "Jeruk Medan" }).await?;
+    let parsel = create!(Product::factory().paket() { name: "Parsel Buah" }).await?;
+    create!(Product::factory() { name: "Semangka" }).await?;
+
+    // The 31st compares 2 to 31 December, so the cheapest price, on the 1st, is too old.
+    app.travel_to(store_time(1, 21, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, &lama, StockPayment::Lunas).await?;
+    app.travel_to(store_time(2, 8, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, &joko, StockPayment::Lunas).await?;
+    // Each supplier's latest price counts, and a cancelled one doesn't.
+    app.travel_to(store_time(10, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 170_000, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &toko_parsel, StockPayment::Lunas).await?;
+    // The same price puts names in order.
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &ani, StockPayment::Lunas).await?;
+    // Entries typed before suppliers were kept may have none to compare.
+    app.travel_to(store_time(15, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 90_000, &budi, StockPayment::Lunas).await?;
+    let mut nameless = StockMovement::query()
+        .order_by(StockMovement::id.desc())
+        .first_or_fail()
+        .await?;
+    update!(nameless {
+        supplier_id: None::<u64>,
+        supplier_name: None::<String>,
+    })
+    .await?;
+    app.travel_to(store_time(20, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 80_000, &sri, StockPayment::Tempo).await?;
+    // Giving some back later is no newer price.
+    let sri_entry = StockMovement::query()
+        .order_by(StockMovement::id.desc())
+        .first_or_fail()
+        .await?;
+    app.travel_to(store_time(22, 9, 0));
+    actions::stock::return_to_supplier(&pemilik, &sri_entry, 1_000, "Busuk", None).await?;
+    app.travel_to(store_time(28, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 36_000, &budi, StockPayment::Lunas).await?;
+    app.travel_to(store_time(30, 9, 0));
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 120_000, &budi, StockPayment::Lunas).await?;
+    let mistake = StockMovement::query()
+        .order_by(StockMovement::id.desc())
+        .first_or_fail()
+        .await?;
+    actions::stock::cancel_entry(&pemilik, &mistake, "Salah harga").await?;
+
+    app.travel_to(store_time(31, 9, 0));
+    app.get("/prices/edit")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals(
+            "products.0.supplier_prices",
+            json!([
+                { "supplier_name": "Bu Sri", "unit_cost": 16_000, "bought_at": store_time(20, 9, 0).timestamp() },
+                { "supplier_name": "Pak Budi", "unit_cost": 18_000, "bought_at": store_time(28, 9, 0).timestamp() },
+                { "supplier_name": "Pak Joko", "unit_cost": 20_000, "bought_at": store_time(2, 8, 0).timestamp() },
+            ]),
+        )
+        .equals(
+            "products.1.supplier_prices",
+            json!([
+                { "supplier_name": "Bu Ani", "unit_cost": 66_667, "bought_at": store_time(10, 9, 0).timestamp() },
+                { "supplier_name": "Toko Parsel", "unit_cost": 66_667, "bought_at": store_time(10, 9, 0).timestamp() },
+            ]),
+        )
+        .equals("products.2.supplier_prices", json!([]));
 
     Ok(())
 }

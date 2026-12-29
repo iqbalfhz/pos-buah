@@ -1,5 +1,6 @@
 use app::actions;
 use app::actions::payrolls::Adjustment;
+use app::actions::sale_returns::ReturnedLine;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
@@ -900,7 +901,101 @@ async fn karyawan_see_only_their_own_sales_today(app: Application) -> laravel::R
         .missing("stock_notes")
         .missing("product_earnings")
         .missing("hourly")
+        .missing("cashiers")
         .missing("negative_stock");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pemilik_see_what_each_cashier_sold(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;
+    let rina = create!(User::factory() { name: "Rina" }).await?;
+    let budi = create!(User::factory() { name: "Budi" }).await?;
+    let dewi = create!(User::factory() { name: "Dewi" }).await?;
+    // Nobody who neither sold nor opened a shift gets a row.
+    User::factory().create().await?;
+    let jeruk = jeruk().await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 75_000_u32,
+        stock: 10,
+        avg_cost: 50_000_u32,
+    })
+    .await?;
+
+    // A sale voided the day before belongs to that day.
+    app.travel_to(store_time(20, 9, 0));
+    let yesterday = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    let mistake = sell(&rina, &yesterday, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+    actions::sales::void(&rina, &mistake, "Salah buah").await?;
+    // Dewi opened a shift and sold nothing, as little as Rina kept, so the names set the order.
+    app.travel_to(store_time(20, 10, 0));
+    actions::shifts::open(&dewi, ShiftKind::Shift1, 0).await?;
+
+    app.travel_to(store_time(21, 8, 0));
+    let mut morning = actions::shifts::open(&rina, ShiftKind::Shift1, 100_000).await?;
+    sell(&rina, &morning, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+    let returned = sell(&rina, &morning, PaymentMethod::Qris, &[(&jeruk, 2_000)]).await?;
+    let voided = sell(&rina, &morning, PaymentMethod::Qris, &[(&parsel, 1)]).await?;
+    // Pemilik undid and took back, but the receipts are still Rina's.
+    actions::sales::void(&pemilik, &voided, "Salah buah").await?;
+    let line = ReturnedLine {
+        sale_item_id: returned.items().await?[0].id,
+        quantity: 1_000,
+        discarded: false,
+    };
+    actions::sale_returns::record(&pemilik, &returned, &[line], "Busuk", None).await?;
+    // Rp119.500 should be in the drawer.
+    app.travel_to(store_time(21, 14, 50));
+    actions::shifts::close(&mut morning, Some(117_500)).await?;
+
+    app.travel_to(store_time(21, 15, 0));
+    let mut afternoon = actions::shifts::open(&budi, ShiftKind::Shift2, 50_000).await?;
+    sell(&budi, &afternoon, PaymentMethod::Cash, &[(&parsel, 1)]).await?;
+    app.travel_to(store_time(21, 16, 0));
+    actions::shifts::close(&mut afternoon, Some(126_000)).await?;
+    app.travel_to(store_time(21, 16, 30));
+    actions::shifts::open(&budi, ShiftKind::Shift2, 0).await?;
+    // Opening the drawer again ends Budi's second shift before anyone counted it.
+    app.travel_to(store_time(21, 18, 0));
+    let evening = actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    sell(&pemilik, &evening, PaymentMethod::Cash, &[(&jeruk, 1_000)]).await?;
+
+    app.get("/reports?date=2026-12-21")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.sales", 75_000 + 39_000 + 19_500)
+        .equals(
+            "cashiers",
+            json!([
+                {
+                    "user_id": budi.id, "name": "Budi", "transactions": 1, "sales": 75_000,
+                    "voids": 0, "voided": 0, "returns": 0, "refunded": 0,
+                    "cash_short": 0, "cash_over": 1_000, "uncounted_shifts": 1,
+                },
+                {
+                    "user_id": rina.id, "name": "Rina", "transactions": 2, "sales": 19_500 + 39_000 - 19_500,
+                    "voids": 1, "voided": 75_000, "returns": 1, "refunded": 19_500,
+                    "cash_short": 2_000, "cash_over": 0, "uncounted_shifts": 0,
+                },
+                {
+                    "user_id": pemilik.id, "name": "Iqbal", "transactions": 1, "sales": 19_500,
+                    "voids": 0, "voided": 0, "returns": 0, "refunded": 0,
+                    "cash_short": 0, "cash_over": 0, "uncounted_shifts": 0,
+                },
+            ]),
+        );
+    app.get("/reports?date=2026-12-20")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("cashiers", 2)
+        .equals("cashiers.0.name", "Dewi")
+        .equals("cashiers.1.name", "Rina")
+        .equals("cashiers.1.sales", 0)
+        .equals("cashiers.1.voids", 1)
+        .equals("cashiers.1.voided", 19_500);
 
     Ok(())
 }

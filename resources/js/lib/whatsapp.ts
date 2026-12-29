@@ -1,11 +1,32 @@
-// Turns a receipt, a debt reminder, an order slip, or an order for a supplier into a WhatsApp chat sent by
-// hand. The number typed never reaches the server.
+// Turns a receipt, a debt reminder, an order slip, an order for a supplier, or a report recap into a WhatsApp
+// chat sent by hand. The number typed never reaches the server.
+import { type Change, changeFrom, describeChange } from '@/lib/dashboard';
 import { formatPickupDay, itemsTotal } from '@/lib/orders';
 import { formatRupiah } from '@/lib/products';
-import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
+import {
+    amountBeforeDiscount,
+    formatItemPrice,
+    formatRounding,
+    MONEY_OPTIONS,
+    PAYMENT_LABELS,
+    roundingOf,
+} from '@/lib/sales';
 import { formatKilograms, type OrderLine } from '@/lib/shopping';
 import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
-import type { BonReceipt, Order, OrderItem, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
+import type {
+    BonReceipt,
+    CashierSales,
+    CashOutEntry,
+    Earnings,
+    NetProfit,
+    Order,
+    OrderItem,
+    Payments,
+    ReceiptSale,
+    SaleItem,
+    Settings,
+    UnpaidBon,
+} from '@/types';
 
 const INDONESIA = '62';
 const WHATSAPP_CHAT = 'https://wa.me/';
@@ -29,6 +50,20 @@ export interface ReceiptContent {
     cashier: string;
     settings: Settings;
     bon?: BonReceipt | null;
+}
+
+export interface ReportRecap {
+    store: string;
+    /** Like "Senin, 21 Des 2026" or "1–31 Des 2026". */
+    range: string;
+    /** The period before, like "20 Des 2026". */
+    before: string;
+    total: Earnings;
+    previousTotal: Earnings;
+    payments: Payments;
+    netProfit: NetProfit;
+    cashOuts: CashOutEntry[];
+    cashiers: CashierSales[];
 }
 
 export interface OrderSlip {
@@ -108,6 +143,70 @@ export function orderText(store: string, supplier: string | null, lines: OrderLi
     ];
 
     return sections.map((lines) => lines.join('\n')).join('\n\n');
+}
+
+/** A report's period in a few lines. What came to nothing, like no fruit thrown away, stays out. */
+export function reportRecapText(recap: ReportRecap): string {
+    const { total, previousTotal, before } = recap;
+    const sections = [
+        [`*Rekap ${recap.store}*`, recap.range],
+        [
+            `Penjualan: *${formatRupiah(total.sales)}*`,
+            changeLine(changeFrom(previousTotal.sales, total.sales), before),
+            `Transaksi: ${total.transactions}`,
+            changeLine(changeFrom(previousTotal.transactions, total.transactions), before),
+            `Laba bersih: ${formatRupiah(recap.netProfit.net)}`,
+        ],
+        moneyInLines(recap.payments),
+        drawerLines(recap),
+    ];
+
+    return sections
+        .filter((lines) => lines.length > 0)
+        .map((lines) => lines.join('\n'))
+        .join('\n\n');
+}
+
+/** A chat without a number, so pemilik pick who gets the message in WhatsApp itself. */
+export function whatsappShareLink(message: string): string {
+    return `${WHATSAPP_CHAT}?text=${encodeURIComponent(message)}`;
+}
+
+function changeLine(change: Change, before: string): string {
+    return change === null ? `Belum ada di ${before}` : `${describeChange(change)} ${before}`;
+}
+
+function moneyInLines(payments: Payments): string[] {
+    const lines = [
+        'Uang masuk',
+        ...MONEY_OPTIONS.map(({ value, label }) => `${label}: ${formatRupiah(payments[value])}`),
+    ];
+
+    return payments.bon > 0 ? [...lines, `Bon baru, belum dibayar: ${formatRupiah(payments.bon)}`] : lines;
+}
+
+/** Money that left the drawer or the stock, and drawers that didn't match, added up over every cashier. */
+function drawerLines({ total, cashOuts, cashiers }: ReportRecap): string[] {
+    const cashOut = sumOf(
+        cashOuts.filter((entry) => entry.cancelled_at === null),
+        (entry) => entry.amount,
+    );
+    const short = sumOf(cashiers, (cashier) => cashier.cash_short);
+    const over = sumOf(cashiers, (cashier) => cashier.cash_over);
+    const uncounted = sumOf(cashiers, (cashier) => cashier.uncounted_shifts);
+    const lines = [
+        cashOut > 0 && `Kas keluar: ${formatRupiah(cashOut)}`,
+        total.discarded > 0 && `Buah terbuang: ${formatRupiah(total.discarded)}`,
+        short > 0 && `Laci kurang: ${formatRupiah(short)}`,
+        over > 0 && `Laci lebih: ${formatRupiah(over)}`,
+        uncounted > 0 && `Shift belum dihitung: ${uncounted}`,
+    ];
+
+    return lines.filter((line): line is string => line !== false);
+}
+
+function sumOf<T>(rows: T[], amount: (row: T) => number): number {
+    return rows.reduce((sum, row) => sum + amount(row), 0);
 }
 
 function storeLines(settings: Settings): string[] {

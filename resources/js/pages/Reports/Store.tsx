@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { FileSpreadsheet, FileText, Printer } from 'lucide-react';
+import { FileSpreadsheet, FileText, Printer, Send } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import ChangeLine from '@/components/ChangeLine';
@@ -21,7 +21,9 @@ import AppLayout from '@/layouts/AppLayout';
 import { changeFrom, profitChangeFrom } from '@/lib/dashboard';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import {
+    cashierCounts,
     describeNote,
+    drawerNotes,
     formatComparedDays,
     formatDay,
     formatDays,
@@ -30,8 +32,10 @@ import {
     roundingOf,
 } from '@/lib/reports';
 import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
+import { reportRecapText, whatsappShareLink } from '@/lib/whatsapp';
 import type {
     AgingProduct,
+    CashierSales,
     CashOutEntry,
     CustomerWithDebt,
     Earnings,
@@ -72,6 +76,8 @@ interface Props {
     /** Most profitable first. */
     product_earnings: ProductEarnings[];
     hourly: HourlySales;
+    /** Biggest sales first. */
+    cashiers: CashierSales[];
     /** Oldest first, cancelled ones too. */
     cash_outs: CashOutEntry[];
     negative_stock: Product[];
@@ -104,6 +110,7 @@ export default function ReportsStore(props: Props) {
         stock_notes,
         product_earnings,
         hourly,
+        cashiers,
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
@@ -112,6 +119,17 @@ export default function ReportsStore(props: Props) {
     const before = formatComparedDays(previous_days.first, previous_days.last);
     const sinceBefore = { from: before, missing: `Belum ada di ${before}` };
     const breakdown = <ProfitBreakdown total={total} netProfit={net_profit} discounts={discounts} date={date} />;
+    const recap = reportRecapText({
+        store: usePage<SharedProps>().props.name,
+        range,
+        before,
+        total,
+        previousTotal: previous_total,
+        payments,
+        netProfit: net_profit,
+        cashOuts: cash_outs,
+        cashiers,
+    });
 
     return (
         <AppLayout title="Laporan" wide>
@@ -120,7 +138,7 @@ export default function ReportsStore(props: Props) {
                 description={
                     <>
                         <p>{range}</p>
-                        <ReportFiles period={period} date={date} />
+                        <ReportFiles period={period} date={date} recap={recap} />
                     </>
                 }
                 actions={<PeriodPicker path="/reports" period={period} date={date} />}
@@ -186,20 +204,23 @@ export default function ReportsStore(props: Props) {
                     )}
                 </Section>
 
+                <CashierTable cashiers={cashiers} />
+
                 <Section title="Shift">
                     <ShiftTable shifts={shifts} />
                 </Section>
             </div>
 
             <PrintedReport range={range} breakdown={breakdown} payments={payments}>
+                <CashierTable cashiers={cashiers} />
                 {period !== 'hari' && <Days earnings={earnings} />}
             </PrintedReport>
         </AppLayout>
     );
 }
 
-/** Files of the period shown, for a spreadsheet or for paper. */
-function ReportFiles({ period, date }: { period: Period; date: string }) {
+/** Files of the period shown, for a spreadsheet or for paper, and its recap for a chat. */
+function ReportFiles({ period, date, recap }: { period: Period; date: string; recap: string }) {
     const query = `period=${period}&date=${date}`;
 
     return (
@@ -220,6 +241,14 @@ function ReportFiles({ period, date }: { period: Period; date: string }) {
             <button type="button" onClick={() => window.print()} className={FILE_LINK}>
                 <Printer size={15} aria-hidden />
                 Cetak / PDF
+            </button>
+            <button
+                type="button"
+                onClick={() => window.open(whatsappShareLink(recap), '_blank', 'noopener,noreferrer')}
+                className={FILE_LINK}
+            >
+                <Send size={15} aria-hidden />
+                Rekap ke WhatsApp
             </button>
         </p>
     );
@@ -250,7 +279,7 @@ interface PrintedReportProps {
     range: string;
     breakdown: ReactNode;
     payments: Payments;
-    /** The days of a week or a month. */
+    /** What follows the summary, like the cashiers and the days of a week or a month. */
     children: ReactNode;
 }
 
@@ -502,6 +531,87 @@ function ProductRow({ product, hasStockCount }: { product: ProductEarnings; hasS
             </td>
         </tr>
     );
+}
+
+function CashierTable({ cashiers }: { cashiers: CashierSales[] }) {
+    return (
+        <Section
+            title="Per kasir"
+            description="Penjualan sudah dikurangi retur. Struk batal dan retur dihitung untuk kasir yang membuat struknya. Laci dari shift yang dibuka di periode ini."
+        >
+            {cashiers.length === 0 ? (
+                <EmptyState>Belum ada yang berjualan atau membuka shift.</EmptyState>
+            ) : (
+                <DataTable>
+                    <thead>
+                        <tr>
+                            <th>Kasir</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Transaksi</th>
+                            <th className="text-right">Penjualan</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Struk batal</th>
+                            <th className={`${WIDE_ONLY} text-right`}>Retur</th>
+                            <th className="text-right">Laci</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {cashiers.map((cashier) => (
+                            <CashierRow key={cashier.user_id} cashier={cashier} />
+                        ))}
+                    </tbody>
+                </DataTable>
+            )}
+        </Section>
+    );
+}
+
+function CashierRow({ cashier }: { cashier: CashierSales }) {
+    return (
+        <tr className="align-top">
+            <td className={NAME_CELL}>
+                <span className="font-medium">{cashier.name}</span>
+                <span className="block text-ink/60 sm:hidden">{cashierCounts(cashier)}</span>
+            </td>
+            <td className={`${WIDE_ONLY} text-right`}>{cashier.transactions}</td>
+            <td className="text-right">{formatRupiah(cashier.sales)}</td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                <CountedAmount count={cashier.voids} amount={cashier.voided} unit="struk" />
+            </td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                <CountedAmount count={cashier.returns} amount={cashier.refunded} unit="retur" />
+            </td>
+            <td className="text-right whitespace-normal sm:whitespace-nowrap">
+                <DrawerNotes cashier={cashier} />
+            </td>
+        </tr>
+    );
+}
+
+function CountedAmount({ count, amount, unit }: { count: number; amount: number; unit: string }) {
+    if (count === 0) {
+        return '—';
+    }
+
+    return (
+        <>
+            {formatRupiah(amount)}
+            <span className="block text-ink/60">
+                {count} {unit}
+            </span>
+        </>
+    );
+}
+
+function DrawerNotes({ cashier }: { cashier: CashierSales }) {
+    const notes = drawerNotes(cashier);
+    if (notes.length === 0) {
+        return '—';
+    }
+
+    return notes.map((note) => (
+        <span key={note.text} className={`block ${note.isShort ? 'text-brick' : ''}`}>
+            {note.text}
+        </span>
+    ));
 }
 
 function Days({ earnings }: { earnings: Record<string, Earnings> }) {

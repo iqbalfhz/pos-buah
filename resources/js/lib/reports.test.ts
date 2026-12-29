@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import {
+    cashierCounts,
     describeLine,
     describeNote,
+    drawerNotes,
     formatComparedDays,
     formatCount,
     formatHour,
@@ -14,7 +16,7 @@ import {
     roundingOf,
     salesOf,
 } from '@/lib/reports';
-import type { Earnings, StockLine, StockNote } from '@/types';
+import type { CashierSales, Earnings, StockLine, StockNote } from '@/types';
 
 describe('salesOf', () => {
     test('counts new bon as sales but not bon paid off', () => {
@@ -218,5 +220,35 @@ describe('store days', () => {
         expect(formatComparedDays('2026-12-27', '2026-12-27')).toBe('27 Des 2026');
         expect(formatComparedDays('2026-11-01', '2026-11-28')).toBe('1–28 Nov 2026');
         expect(formatComparedDays('2026-11-30', '2026-12-02')).toBe('30 Nov\u2009–\u20092 Des 2026');
+    });
+});
+
+describe('cashiers', () => {
+    const quiet: CashierSales = {
+        user_id: 2,
+        name: 'Rina',
+        transactions: 3,
+        sales: 58_500,
+        voids: 0,
+        voided: 0,
+        returns: 0,
+        refunded: 0,
+        cash_short: 0,
+        cash_over: 0,
+        uncounted_shifts: 0,
+    };
+
+    test('count voids and returns under the name only when there are some', () => {
+        expect(cashierCounts(quiet)).toBe('3 transaksi');
+        expect(cashierCounts({ ...quiet, voids: 1, returns: 2 })).toBe('3 transaksi · 1 batal · 2 retur');
+    });
+
+    test('note drawers short, over, and never counted, short first', () => {
+        expect(drawerNotes(quiet)).toEqual([]);
+        expect(drawerNotes({ ...quiet, cash_short: 2_000, cash_over: 500, uncounted_shifts: 1 })).toEqual([
+            { text: 'Kurang Rp2.000', isShort: true },
+            { text: 'Lebih Rp500', isShort: false },
+            { text: '1 shift belum dihitung', isShort: false },
+        ]);
     });
 });

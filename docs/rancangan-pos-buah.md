@@ -137,6 +137,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 28. Unduh laporan: Laporan yang sedang dilihat pemilik bisa diunduh sebagai CSV per hari, CSV per transaksi, atau satu file Excel, dan dicetak atau disimpan sebagai PDF ukuran A4. Aturannya di bagian 7. Selesai 28 Desember 2026.
 29. Banding periode lalu: Penjualan, Transaksi, dan Laba di Laporan pemilik dibandingkan dengan periode sebelumnya, misalnya "Naik 12% dari 1–28 Nov 2026". Minggu dan bulan yang masih berjalan dibandingkan dengan hari yang sama di periode sebelumnya. Aturannya di bagian 7. Selesai 28 Desember 2026.
 30. Catatan aktivitas: Halaman Aktivitas untuk pemilik menampilkan siapa melakukan apa di toko pada satu hari, selain penjualan biasa, misalnya batal struk, kas keluar, stok masuk, ubah harga, dan perubahan pengaturan atau akun dengan isi sebelum dan sesudahnya. Aturannya di bagian 7. Selesai 29 Desember 2026.
+31. Rekap ke WhatsApp: tombol di Laporan pemilik yang membuka WhatsApp berisi ringkasan periode yang sedang dilihat, lalu pemilik memilih sendiri chat tujuannya. Aturannya di bagian 7. Selesai 29 Desember 2026.
+32. Banding harga pemasok: halaman Harga menampilkan harga beli terakhir dari setiap pemasok dalam 30 hari terakhir untuk setiap buah, dengan yang termurah ditandai. Aturannya di bagian 7. Selesai 29 Desember 2026.
+33. Penjualan per kasir: bagian Per kasir di Laporan pemilik dan ringkasan PDF berisi transaksi, penjualan, struk batal, retur, dan selisih laci setiap orang yang berjualan. Aturannya di bagian 7. Selesai 29 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -869,6 +872,14 @@ Diputuskan 29 Desember 2026, catatan aktivitas:
 - Pengaturan, akun karyawan (termasuk profil sendiri), dan produk dicatat mulai 29 Desember 2026 di tabel change_logs, dengan isi sebelum dan sesudah, misalnya "Upah per shift: Rp80.000 → Rp90.000" atau "Ingatkan stok: 3 hari → kosong". Akun dan produk baru hanya tertulis "Akun baru" atau "Produk baru". Simpan tanpa perubahan tidak dicatat. Password dan PIN tidak pernah disimpan, hanya "Password diganti" atau "PIN diganti".
 - Harga produk tetap dicatat di price_changes dan tampil sebagai "Ubah harga". Harga awal produk baru bukan perubahan, jadi tidak tampil sebagai "Ubah harga". Harga awal itu tetap ada di riwayat harga produknya.
 - Siapa yang membayar gaji dicatat mulai 29 Desember 2026 (payrolls.paid_by). Gaji yang lebih lama tertulis "Tidak tercatat".
+
+Diputuskan 29 Desember 2026, rekap WhatsApp, banding harga pemasok, dan penjualan per kasir:
+- Rekap ke WhatsApp hanya ada di Laporan pemilik, untuk hari, minggu, atau bulan yang sedang dilihat. Tombolnya membuka WhatsApp tanpa nomor, jadi pemilik memilih chatnya sendiri. Tidak ada nomor yang disimpan, dan teksnya dibuat di browser dari angka yang sudah ada di halaman.
+- Isi rekap: penjualan dan transaksi beserta naik atau turunnya dari periode sebelumnya, laba bersih, uang masuk tunai, QRIS, dan transfer, bon baru yang belum dibayar, kas keluar yang tidak dibatalkan (biaya toko dan diambil pemilik), buah terbuang, laci kurang, laci lebih, dan shift belum dihitung. Baris yang nilainya nol tidak ditulis, kecuali penjualan, transaksi, laba bersih, dan uang masuk.
+- Banding harga pemasok hanya di halaman Harga (pemilik). Untuk setiap buah diambil stok masuk terakhir dari setiap pemasok selama 30 hari toko terakhir, hari ini ikut, tanpa stok masuk yang dibatalkan dan tanpa stok masuk lama yang tidak punya pemasok (dicatat sebelum daftar pemasok ada). Harganya per kg atau per paket, termurah di atas, dengan nama pemasok seperti di kartu stok dan tanggal belinya. Daftar ini baru tampil kalau ada 2 pemasok atau lebih. Satu pemasok saja tidak punya pembanding, dan harganya sudah ada di baris "Beli terakhir". Semua harga yang sama dengan yang termurah ditandai "termurah".
+- Per kasir berisi setiap orang yang membuat struk atau membuka shift di periode itu, termasuk pemilik, diurutkan dari penjualan terbesar. Penjualan adalah struk yang tidak dibatalkan dikurangi retur atas struk orang itu, jadi jumlah semua baris sama dengan Penjualan di Laporan.
+- Struk batal dan retur dihitung untuk kasir yang membuat struknya, siapa pun yang membatalkan atau mencatat returnya. Struk batal ikut di hari struknya dibuat, retur di hari returnya dicatat, sama seperti di Rincian laba.
+- Selisih laci dari shift yang dibuka di periode itu. Kurang dan lebih dijumlah terpisah supaya tidak saling menutupi, ditambah jumlah shift yang belum dihitung. Per kasir ikut di ringkasan PDF, tapi tidak di Excel dan CSV.
 
 ## 8. Risiko
 

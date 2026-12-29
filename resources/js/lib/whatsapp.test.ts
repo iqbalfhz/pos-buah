@@ -1,7 +1,26 @@
 import { expect, test } from 'vite-plus/test';
 
-import { debtReminderText, orderSlipText, orderText, receiptText, whatsappLink, whatsappNumber } from '@/lib/whatsapp';
-import type { Order, ReceiptSale, SaleItem, Settings, UnpaidBon } from '@/types';
+import {
+    debtReminderText,
+    orderSlipText,
+    orderText,
+    receiptText,
+    reportRecapText,
+    whatsappLink,
+    whatsappNumber,
+    whatsappShareLink,
+} from '@/lib/whatsapp';
+import type {
+    CashierSales,
+    CashOutEntry,
+    Earnings,
+    Order,
+    Payments,
+    ReceiptSale,
+    SaleItem,
+    Settings,
+    UnpaidBon,
+} from '@/types';
 
 const sale: ReceiptSale = {
     number: '22-12-26-1030-0003',
@@ -235,4 +254,141 @@ test('an order slip says when to pick it up and what is left to pay', () => {
             'Terima kasih',
         ].join('\n'),
     );
+});
+
+const noEarnings: Earnings = {
+    transactions: 0,
+    sales: 0,
+    returns: 0,
+    tax: 0,
+    cost: 0,
+    discarded: 0,
+    stock_difference: 0,
+    store_costs: 0,
+    forfeited_deposits: 0,
+    profit: 0,
+};
+
+const noPayments: Payments = {
+    cash: 0,
+    qris: 0,
+    transfer: 0,
+    bon: 0,
+    bon_paid: 0,
+    deposits: 0,
+    deposits_used: 0,
+    refunds: 0,
+};
+
+function cashOut(amount: number, cancelledAt: string | null = null): CashOutEntry {
+    return {
+        id: amount,
+        shift_id: 1,
+        kind: 'biaya_toko',
+        amount,
+        note: 'Plastik',
+        cancelled_at: cancelledAt,
+        cancel_reason: cancelledAt && 'Tidak jadi',
+        created_at: '2026-12-21T03:00:00Z',
+        user_name: 'Rina',
+    };
+}
+
+function cashier(name: string, drawer: Partial<CashierSales> = {}): CashierSales {
+    return {
+        user_id: name.length,
+        name,
+        transactions: 1,
+        sales: 19_500,
+        voids: 0,
+        voided: 0,
+        returns: 0,
+        refunded: 0,
+        cash_short: 0,
+        cash_over: 0,
+        uncounted_shifts: 0,
+        ...drawer,
+    };
+}
+
+test('a report recap sums up the period, its drawers adding up across cashiers', () => {
+    const text = reportRecapText({
+        store: 'Buah Bang Iqbal',
+        range: 'Senin, 21 Des 2026',
+        before: '20 Des 2026',
+        total: { ...noEarnings, transactions: 4, sales: 133_500, discarded: 7_500 },
+        previousTotal: { ...noEarnings, transactions: 4, sales: 120_000 },
+        payments: { ...noPayments, cash: 114_000, qris: 19_500, bon: 25_000 },
+        netProfit: { wages: 0, expenses: 10_000, net: 40_000 },
+        cashOuts: [cashOut(3_000), cashOut(100_000), cashOut(2_000, '2026-12-21T04:00:00Z')],
+        cashiers: [
+            cashier('Budi', { cash_over: 1_000, uncounted_shifts: 1 }),
+            cashier('Rina', { cash_short: 2_000, uncounted_shifts: 1 }),
+            cashier('Iqbal', { cash_short: 500 }),
+        ],
+    });
+
+    expect(text).toBe(
+        [
+            '*Rekap Buah Bang Iqbal*',
+            'Senin, 21 Des 2026',
+            '',
+            'Penjualan: *Rp133.500*',
+            'Naik 11% dari 20 Des 2026',
+            'Transaksi: 4',
+            'Sama dengan 20 Des 2026',
+            'Laba bersih: Rp40.000',
+            '',
+            'Uang masuk',
+            'Tunai: Rp114.000',
+            'QRIS: Rp19.500',
+            'Transfer: Rp0',
+            'Bon baru, belum dibayar: Rp25.000',
+            '',
+            'Kas keluar: Rp103.000',
+            'Buah terbuang: Rp7.500',
+            'Laci kurang: Rp2.500',
+            'Laci lebih: Rp1.000',
+            'Shift belum dihitung: 2',
+        ].join('\n'),
+    );
+});
+
+test('a quiet recap leaves out what was nothing, and says when there is nothing to compare with', () => {
+    const text = reportRecapText({
+        store: 'Buah Bang Iqbal',
+        range: '1–31 Des 2026',
+        before: '1–30 Nov 2026',
+        total: { ...noEarnings, transactions: 1, sales: 19_500 },
+        previousTotal: noEarnings,
+        payments: { ...noPayments, cash: 19_500 },
+        netProfit: { wages: 50_000, expenses: 0, net: -45_500 },
+        cashOuts: [cashOut(2_000, '2026-12-21T04:00:00Z')],
+        cashiers: [cashier('Rina')],
+    });
+
+    expect(text).toBe(
+        [
+            '*Rekap Buah Bang Iqbal*',
+            '1–31 Des 2026',
+            '',
+            'Penjualan: *Rp19.500*',
+            'Belum ada di 1–30 Nov 2026',
+            'Transaksi: 1',
+            'Belum ada di 1–30 Nov 2026',
+            'Laba bersih: −Rp45.500',
+            '',
+            'Uang masuk',
+            'Tunai: Rp19.500',
+            'QRIS: Rp0',
+            'Transfer: Rp0',
+        ].join('\n'),
+    );
+});
+
+test('a share link leaves the chat for pemilik to pick in WhatsApp', () => {
+    const link = new URL(whatsappShareLink('*Rekap*\nPenjualan & laba'));
+
+    expect(`${link.origin}${link.pathname}`).toBe('https://wa.me/');
+    expect(link.searchParams.get('text')).toBe('*Rekap*\nPenjualan & laba');
 });

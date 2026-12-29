@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::models::{PriceChange, Product, ProductPolicy, SellBy, Settings, User};
+use crate::models::{PriceChange, Product, ProductPolicy, SellBy, Settings, User, store_now};
 use crate::reports::PricedProduct;
 
 #[laravel::input]
@@ -36,7 +36,7 @@ pub struct NewPrice {
 pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(ProductPolicy::manage, ()).await?;
 
-    let products = PricedProduct::of(Product::active().await?).await?;
+    let products = PricedProduct::of(Product::active().await?, store_now()?.date()).await?;
 
     Ok(inertia::render("Prices/Edit", props! { products }))
 }

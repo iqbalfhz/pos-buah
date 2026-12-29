@@ -136,6 +136,14 @@ export type ShoppingGroup = {
 /** A product, and what its last stock in cost per kg or paket. `null` before any stock came in. */
 export type PricedProduct = Product & {
     last_purchase: { unit_cost: number; bought_at: string } | null;
+    /** Each supplier's latest price of the last 30 store days, cheapest first. */
+    supplier_prices: SupplierPrice[];
+};
+
+export type SupplierPrice = {
+    supplier_name: string;
+    unit_cost: number;
+    bought_at: string;
 };
 
 /** A product's saved prices, and whether they changed today so its label needs printing again. */
@@ -529,6 +537,22 @@ export type NetProfit = {
     wages: number;
     expenses: number;
     net: number;
+};
+
+/** One person's sales during a report's days. Voids and returns count against whoever made the sale. */
+export type CashierSales = {
+    user_id: number;
+    name: string;
+    transactions: number;
+    /** Already less the returns. */
+    sales: number;
+    voids: number;
+    voided: number;
+    returns: number;
+    refunded: number;
+    cash_short: number;
+    cash_over: number;
+    uncounted_shifts: number;
 };
 
 /** What one product added to profit during a report's days. Quantities are grams or paket. */

@@ -1,5 +1,6 @@
-import { formatQuantity } from '@/lib/products';
+import { formatQuantity, formatRupiah } from '@/lib/products';
 import type {
+    CashierSales,
     Earnings,
     HourlySales,
     HourSales,
@@ -12,6 +13,11 @@ import type {
 } from '@/types';
 
 const MINUTES_PER_HOUR = 60;
+
+export interface DrawerNote {
+    text: string;
+    isShort: boolean;
+}
 
 // Store days arrive as plain dates, which JavaScript reads as midnight UTC.
 const dayFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeZone: 'UTC' });
@@ -148,4 +154,26 @@ export function formatHourRange(hour: number): string {
 /** Like "3", or "1,5" for an average. */
 export function formatCount(count: number): string {
     return countFormat.format(count);
+}
+
+/** Under a cashier's name where the columns don't fit, like "3 transaksi · 1 batal · 2 retur". */
+export function cashierCounts(cashier: CashierSales): string {
+    const counts = [
+        `${cashier.transactions} transaksi`,
+        cashier.voids > 0 && `${cashier.voids} batal`,
+        cashier.returns > 0 && `${cashier.returns} retur`,
+    ];
+
+    return counts.filter((count) => count !== false).join(' · ');
+}
+
+/** How a cashier's drawers came out, short first. None when every counted drawer matched. */
+export function drawerNotes(cashier: CashierSales): DrawerNote[] {
+    const notes = [
+        cashier.cash_short > 0 && { text: `Kurang ${formatRupiah(cashier.cash_short)}`, isShort: true },
+        cashier.cash_over > 0 && { text: `Lebih ${formatRupiah(cashier.cash_over)}`, isShort: false },
+        cashier.uncounted_shifts > 0 && { text: `${cashier.uncounted_shifts} shift belum dihitung`, isShort: false },
+    ];
+
+    return notes.filter((note) => note !== false);
 }
