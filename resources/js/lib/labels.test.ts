@@ -7,6 +7,7 @@ function label(id: number, changes: Partial<PriceLabel> = {}): PriceLabel {
     return {
         id,
         name: 'Jeruk Medan',
+        code: null,
         sell_by: 'berat',
         price: 30_000,
         wholesale_price: null,

@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { formatRupiah } from '@/lib/products';
 import { PAYMENT_LABELS } from '@/lib/sales';
-import { describeCashDifference, drawerLines, formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
+import { cashCountLines, describeCashDifference, drawerLines, formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { Settings, Shift, ShiftDrawer, ShiftSales } from '@/types';
 
 const SECTION = 'mt-2 border-t border-dashed border-black/60 pt-1.5';
@@ -98,6 +98,12 @@ function DrawerLines({ shift, sales, drawer }: { shift: Shift; sales: ShiftSales
             <ReceiptRow label="Dihitung">
                 {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}
             </ReceiptRow>
+            {shift.cash_count !== null &&
+                cashCountLines(shift.cash_count).map((line) => (
+                    <ReceiptRow key={line.label} label={line.label}>
+                        {formatRupiah(line.amount)}
+                    </ReceiptRow>
+                ))}
             {shift.counted_cash !== null && (
                 <ReceiptRow label="Selisih">{describeCashDifference(drawer.cash_difference)}</ReceiptRow>
             )}

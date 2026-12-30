@@ -15,6 +15,7 @@ async fn pemilik_print_price_labels_with_todays_changes_ticked(app: Application)
     let jeruk = Product::query().first_or_fail().await?;
     let apel = create!(Product::factory() {
         name: "Apel Fuji",
+        code: 3_u16,
         wholesale_price: 27_000,
         wholesale_min_gram: 5_000,
     })
@@ -42,6 +43,7 @@ async fn pemilik_print_price_labels_with_todays_changes_ticked(app: Application)
         .equals("paper_width", "58")
         .has_count("products", 3)
         .equals("products.0.id", apel.id)
+        .equals("products.0.code", 3)
         .equals("products.0.price", 31_000)
         .equals("products.0.wholesale_price", 28_000)
         .equals("products.0.wholesale_min_gram", 5_000)

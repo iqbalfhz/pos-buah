@@ -11,10 +11,10 @@ use serde::Serialize;
 
 use crate::models::{
     Advance, CashOut, CashOutKind, ChangeLog, ChangeSubject, Customer, DebtPayment, Expense, Markdown, MovementKind,
-    Order, Payroll, PriceChange, Product, Sale, SaleReturn, Shift, ShiftKind, StockMovement, Supplier, SupplierPayment,
-    User, rupiah,
+    Order, PaymentCheck, Payroll, PriceChange, Product, Sale, SaleReturn, Shift, ShiftKind, StockMovement, Supplier,
+    SupplierPayment, User, rupiah,
 };
-use crate::reports::StoreDays;
+use crate::reports::{BankPayment, StoreDays};
 
 /// One thing someone did. Its amount is the money or stock value it moved, without a sign.
 #[derive(Serialize)]
@@ -48,6 +48,7 @@ impl Activity {
         activities.extend(orders(day).await?);
         activities.extend(cash_outs(day).await?);
         activities.extend(debt_payments(day).await?);
+        activities.extend(payment_checks(day).await?);
         activities.extend(supplier_payments(day).await?);
         activities.extend(stock_movements(day).await?);
         activities.extend(price_changes(day).await?);
@@ -277,6 +278,32 @@ async fn debt_payments(day: StoreDays) -> laravel::Result<Vec<Activity>> {
             .amount(payment.amount)
             .and_cancellation(payment.cancelled_at, payment.cancelled_by, payment.cancel_reason)
         })
+        .collect())
+}
+
+/// Payments pemilik ticked off on the day, or took the tick back from.
+async fn payment_checks(day: StoreDays) -> laravel::Result<Vec<Activity>> {
+    let checks = PaymentCheck::query()
+        .filter(day.include(PaymentCheck::created_at)? | day.include(PaymentCheck::unchecked_at)?)
+        .get()
+        .await?;
+    let payments = BankPayment::checked(&checks).await?;
+
+    Ok(checks
+        .into_iter()
+        .filter_map(|check| {
+            let payment = &payments[&check.payment()?];
+            let activity = Activity::new(
+                check.created_at,
+                check.checked_by,
+                format!("Cek uang masuk · {}", payment.description),
+                payment.href.clone(),
+            )
+            .amount(payment.amount);
+
+            Some(activity.and_cancellation(check.unchecked_at, check.unchecked_by, None))
+        })
+        .flatten()
         .collect())
 }
 

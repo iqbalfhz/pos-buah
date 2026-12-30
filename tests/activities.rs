@@ -4,8 +4,8 @@ use app::actions::sale_returns::ReturnedLine;
 use app::actions::sales::SaleLine;
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
-    CashOutKind, ChangeLog, Customer, DepositOutcome, MovementKind, PaperWidth, PaymentMethod, Payroll, Product,
-    STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockMovement, StockPayment, Supplier, User,
+    CashOutKind, ChangeLog, Customer, DepositOutcome, MovementKind, PaperWidth, PaymentKind, PaymentMethod, Payroll,
+    Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, StockMovement, StockPayment, Supplier, User,
 };
 use laravel::model::{create, update};
 use laravel::str;
@@ -523,6 +523,51 @@ async fn obral_notes_who_started_and_ended_it(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn payment_checks_note_who_ticked_and_took_them_back(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;
+    let rina = create!(User::factory() { name: "Rina" }).await?;
+    let mangga = fruit("Mangga").await?;
+    app.travel_to(store_time(28, 8, 0));
+    let shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    let sale = sell(&rina, &shift, &mangga, 1_000, PaymentMethod::Qris, None).await?;
+    let order = actions::orders::record(&rina, Some(&shift), &order_of(&mangga, "Pak Darto", 10_000)).await?;
+    // Ticked one day and taken back the next, so the next day lists only taking it back.
+    app.travel_to(store_time(28, 20, 0));
+    let mark = actions::payment_checks::check(&pemilik, PaymentKind::Sale, sale.id).await?;
+    app.travel_to(store_time(29, 9, 30));
+    actions::payment_checks::check(&pemilik, PaymentKind::Deposit, order.id).await?;
+    app.travel_to(store_time(29, 10, 0));
+    actions::payment_checks::uncheck(&pemilik, &mark).await?;
+    // Voided later, but what pemilik did stays on record.
+    app.travel_to(store_time(30, 8, 0));
+    actions::sales::void(&rina, &sale, "Salah barang").await?;
+
+    let receipt = format!("Struk {}", sale.number);
+    let sale_href = format!("/sales/{}", sale.id);
+    assert_eq!(
+        activities(&app, &pemilik, "?date=2026-12-29").await,
+        [
+            listed(
+                &format!("Batal cek uang masuk · {receipt}"),
+                &pemilik,
+                &[],
+                Some(20_000),
+                &sale_href
+            ),
+            listed(
+                "Cek uang masuk · DP pesanan Pak Darto",
+                &pemilik,
+                &[],
+                Some(10_000),
+                &format!("/orders/{}", order.id)
+            ),
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn changed_settings_are_listed_before_and_after(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(29, 9, 0));
     let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;
@@ -743,7 +788,7 @@ async fn products_list_what_changed_and_new_prices(app: Application) -> laravel:
     app.travel_to(store_time(29, 10, 0));
     app.put(format!("/products/{}", mangga.id))
         .acting_as(&pemilik)
-        .json(json!({ "name": "Mangga Harum", "is_active": false }))
+        .json(json!({ "name": "Mangga Harum", "is_active": false, "code": 5 }))
         .await
         .assert_redirect_to("/products");
 
@@ -777,6 +822,7 @@ async fn products_list_what_changed_and_new_prices(app: Application) -> laravel:
                 &pemilik,
                 &[
                     "Nama: Mangga → Mangga Harum",
+                    "Kode: kosong → 5",
                     "Tahan: 5 hari → kosong",
                     "Aktif dijual: ya → tidak"
                 ],

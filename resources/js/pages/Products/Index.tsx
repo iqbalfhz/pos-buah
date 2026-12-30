@@ -79,6 +79,7 @@ function ProductRow({ product }: { product: ProductStock }) {
                     <span className="font-medium">{product.name}</span>
                     {!product.is_active && <Badge>Nonaktif</Badge>}
                 </span>
+                {product.code !== null && <span className="block text-sm text-ink/60">Kode {product.code}</span>}
             </td>
             <td className={EXTRA_WIDE_ONLY}>{SELL_BY_LABELS[product.sell_by]}</td>
             <td className={`${WIDE_ONLY} text-right`}>

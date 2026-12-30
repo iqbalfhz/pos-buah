@@ -6,6 +6,7 @@ import {
     describeAging,
     describeRunningOut,
     describeWholesale,
+    findProducts,
     formatDaysLeft,
     formatQuantity,
     formatRupiah,
@@ -165,5 +166,31 @@ describe('describeWholesale', () => {
 
     test('says when fruit is not sold wholesale', () => {
         expect(describeWholesale(null, null)).toBe('Tidak ada');
+    });
+});
+
+describe('findProducts', () => {
+    const jeruk = { name: 'Jeruk Medan', code: 12 };
+    const parsel = { name: 'Parsel 12', code: null };
+    const apel = { name: 'Apel Fuji', code: 1 };
+    const products = [apel, jeruk, parsel];
+
+    test('finds names holding the search, whatever its case', () => {
+        expect(findProducts(products, '  JERUK ')).toEqual([jeruk]);
+        expect(findProducts(products, '')).toEqual(products);
+        expect(findProducts(products, 'salak')).toEqual([]);
+    });
+
+    test('puts the product with that quick code first, so Enter adds it', () => {
+        expect(findProducts(products, '12')).toEqual([jeruk, parsel]);
+        expect(findProducts(products, ' 1 ')).toEqual([apel, parsel]);
+        expect(findProducts(products, '012')).toEqual([]);
+        expect(findProducts([jeruk, parsel], '1')).toEqual([parsel]);
+    });
+
+    test('lists a product once when its name holds its own code', () => {
+        const rujak = { name: 'Rujak 5', code: 5 };
+
+        expect(findProducts([rujak, jeruk], '5')).toEqual([rujak]);
     });
 });

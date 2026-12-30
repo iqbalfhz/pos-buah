@@ -2,7 +2,8 @@
 import { CASHIER, OFFLINE_SHIFTS, readAll, useStored, write } from '@/lib/database';
 import { KNOWN_SHIFT } from '@/lib/offlineCashier';
 import { storeDay, storeHour } from '@/lib/receipts';
-import type { KnownShift, OfflineShift, OpenLogin, Role, ShiftKind } from '@/types';
+import { cashTotal } from '@/lib/shifts';
+import type { CashCount, KnownShift, OfflineShift, OpenLogin, Role, ShiftKind } from '@/types';
 
 const SHIFT_CHANGE_HOUR = 15;
 const STORE_UTC_OFFSET = '+07:00';
@@ -61,7 +62,7 @@ export async function openShift(
     });
 }
 
-export async function closeShift(cashier: OpenLogin, shift: KnownShift, countedCash: number): Promise<void> {
+export async function closeShift(cashier: OpenLogin, shift: KnownShift, count: CashCount): Promise<void> {
     const waiting: OfflineShift = {
         uuid: shift.uuid,
         kind: shift.kind,
@@ -69,7 +70,8 @@ export async function closeShift(cashier: OpenLogin, shift: KnownShift, countedC
         opened_at: shift.opened_at,
         offline_pass: cashier.offline_pass,
         closed_at: new Date().toISOString(),
-        counted_cash: countedCash,
+        counted_cash: cashTotal(count),
+        cash_count: count,
         rejection: null,
     };
 

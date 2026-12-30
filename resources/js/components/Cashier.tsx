@@ -15,7 +15,7 @@ import {
 } from '@/lib/customerDisplay';
 import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
-import { formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
+import { findProducts, formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
 import { buttonClass } from '@/lib/buttons';
 import { CASHIER_SCREEN, formatRounding, MONEY_OPTIONS, PAYMENT_LABELS } from '@/lib/sales';
 import type {
@@ -88,8 +88,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     const searchInput = useRef<HTMLInputElement>(null);
     const nextKey = useRef(0);
 
-    const keyword = search.trim().toLowerCase();
-    const matches = products.filter((product) => product.name.toLowerCase().includes(keyword));
+    const matches = findProducts(products, search);
     const cartLines = lines.map((line) => ({
         product: line.product,
         quantity: Number(line.quantity),
@@ -119,7 +118,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     }
 
     function addFirstMatch(event: KeyboardEvent<HTMLInputElement>) {
-        if (event.key === 'Enter' && keyword !== '' && matches.length > 0) {
+        if (event.key === 'Enter' && search.trim() !== '' && matches.length > 0) {
             addLine(matches[0]);
         }
     }
@@ -199,14 +198,14 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     onKeyDown={addFirstMatch}
-                    placeholder="Cari buah atau paket, Enter untuk menambah"
+                    placeholder="Ketik nama atau kode, lalu Enter"
                     aria-label="Cari produk"
                     className="mt-6 w-full rounded-md bg-ink/[0.06] px-4 py-3 outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
                     autoFocus
                 />
 
                 {matches.length === 0 ? (
-                    <p className="mt-6 text-ink/60">Tidak ada produk aktif bernama "{search.trim()}".</p>
+                    <p className="mt-6 text-ink/60">Tidak ada produk aktif dengan nama atau kode "{search.trim()}".</p>
                 ) : (
                     <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
                         {matches.map((product) => (
@@ -216,7 +215,12 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                                     onClick={() => addLine(product)}
                                     className="w-full rounded-md border border-ink/10 px-3 py-3 text-left transition-colors hover:border-pine/40 hover:bg-pine/5"
                                 >
-                                    <span className="block font-medium">{product.name}</span>
+                                    <span className="flex items-baseline justify-between gap-2">
+                                        <span className="font-medium">{product.name}</span>
+                                        {product.code !== null && (
+                                            <span className="text-sm text-ink/50 tabular-nums">{product.code}</span>
+                                        )}
+                                    </span>
                                     <ProductPrice product={product} />
                                 </button>
                             </li>

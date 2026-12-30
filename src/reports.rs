@@ -1,3 +1,4 @@
+mod bank_payments;
 mod cashiers;
 mod exports;
 mod shift_sales;
@@ -21,6 +22,7 @@ use crate::models::{
     ShiftDrawer, StockMovement, Supplier, User, store_days_since,
 };
 
+pub use bank_payments::{BankPayment, UncheckedDay};
 pub use cashiers::CashierSales;
 pub use exports::{Sheet, file_name, workbook};
 pub use shift_sales::ShiftSales;

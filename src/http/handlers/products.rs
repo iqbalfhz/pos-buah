@@ -28,6 +28,12 @@ pub struct NewProduct {
     sell_by: SellBy,
     #[validate(required, min_value(1))]
     price: u32,
+    #[validate(
+        min_value(1).message("Kode 1 sampai 9999."),
+        max_value(9999).message("Kode 1 sampai 9999."),
+        unique(Product::code).message("Kode sudah dipakai produk lain.")
+    )]
+    code: Option<u16>,
     #[validate(min_value(1), max_value(90))]
     shelf_life_days: Option<u32>,
 }
@@ -43,6 +49,12 @@ pub struct EditProduct {
     name: String,
     #[serde(default)]
     is_active: bool,
+    #[validate(
+        min_value(1).message("Kode 1 sampai 9999."),
+        max_value(9999).message("Kode 1 sampai 9999."),
+        unique(Product::code, ignore = route).message("Kode sudah dipakai produk lain.")
+    )]
+    code: Option<u16>,
     #[validate(min_value(1), max_value(90))]
     shelf_life_days: Option<u32>,
 }

@@ -180,7 +180,7 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         .assert_ok();
     app.put(&shift_url)
         .acting_as(&karyawan)
-        .json(json!({ "counted_cash": 540_000 }))
+        .json(json!({ "cash_count": { "100000": 5, "20000": 2, "500": 0 } }))
         .await
         .assert_redirect_to(&shift_url);
 
@@ -194,6 +194,7 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         .await
         .assert_inertia()
         .component("Shifts/Show")
+        .equals("shown_shift.cash_count", json!({ "100000": 5, "20000": 2, "500": 0 }))
         .equals("drawer.expected_cash", 542_500)
         .equals("drawer.cash_difference", -2_500);
 
@@ -209,7 +210,7 @@ async fn cashiers_close_only_their_own_open_shift(app: Application) -> laravel::
 
     app.put(&shift_url)
         .acting_as(&other)
-        .json(json!({ "counted_cash": 0 }))
+        .json(json!({ "cash_count": { "100": 0 } }))
         .await
         .assert_forbidden();
 
@@ -217,9 +218,31 @@ async fn cashiers_close_only_their_own_open_shift(app: Application) -> laravel::
     actions::shifts::open(&karyawan, ShiftKind::Shift2, 500_000).await?;
     app.put(&shift_url)
         .acting_as(&karyawan)
-        .json(json!({ "counted_cash": 0 }))
+        .json(json!({ "cash_count": { "100": 0 } }))
         .await
         .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_drawer_is_counted_in_notes_and_coins_rupiah_has(app: Application) -> laravel::Result<()> {
+    let karyawan = User::factory().create().await?;
+    let shift = actions::shifts::open(&karyawan, ShiftKind::Shift2, 500_000).await?;
+    let shift_url = format!("/shifts/{}", shift.id);
+
+    for (closing, field) in [
+        (json!({ "counted_cash": 500_000 }), "cash_count"),
+        (json!({ "cash_count": { "7000": 1 } }), "cash_count"),
+        (json!({ "cash_count": { "100000": 10_001 } }), "cash_count.100000"),
+    ] {
+        app.put(&shift_url)
+            .acting_as(&karyawan)
+            .json(closing)
+            .await
+            .assert_invalid(&[field]);
+    }
+    assert_eq!(Shift::find_or_fail(shift.id).await?.closed_at, None);
 
     Ok(())
 }

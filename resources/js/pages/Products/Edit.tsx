@@ -3,6 +3,7 @@ import { Form } from '@inertiajs/react';
 import CheckboxField from '@/components/CheckboxField';
 import Field from '@/components/Field';
 import PageHeader from '@/components/PageHeader';
+import QuickCodeField from '@/components/QuickCodeField';
 import ShelfLifeField from '@/components/ShelfLifeField';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
@@ -26,6 +27,7 @@ export default function ProductsEdit({ product }: Props) {
                 {({ errors, processing }) => (
                     <>
                         <Field label="Nama" name="name" defaultValue={product.name} error={errors.name} required />
+                        <QuickCodeField defaultValue={product.code} error={errors.code} />
                         <ShelfLifeField defaultValue={product.shelf_life_days} error={errors.shelf_life_days} />
                         <CheckboxField
                             name="is_active"

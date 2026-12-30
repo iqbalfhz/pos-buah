@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { formatRupiah } from '@/lib/products';
-import type { ShiftDrawer, ShiftKind, ShiftSales } from '@/types';
+import type { CashCount, ShiftDrawer, ShiftKind, ShiftSales } from '@/types';
 
 export const STORE_TIME_ZONE = 'Asia/Jakarta';
 const CLOCK_TICK_MS = 30_000;
@@ -89,6 +89,27 @@ export function drawerLines(openingCash: number, sales: ShiftSales, drawer: Shif
         { label: 'Penjualan tunai', amount: sales.cash },
         ...moves.filter((move) => move.amount !== 0),
     ];
+}
+
+/** Rupiah notes and coins a drawer may hold, the same as the server knows. */
+export const DENOMINATIONS = [100_000, 50_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500, 200, 100];
+
+/** Every note and coin with the pieces typed for it, an empty field as none. */
+export function cashCount(typed: Record<number, string>): CashCount {
+    return Object.fromEntries(DENOMINATIONS.map((value) => [value, Number(typed[value] || 0)]));
+}
+
+export function cashTotal(count: CashCount): number {
+    return Object.entries(count).reduce((total, [value, pieces]) => total + Number(value) * pieces, 0);
+}
+
+/** Like "5 × Rp100.000", the biggest first, leaving out what the drawer held none of. */
+export function cashCountLines(count: CashCount): ReceiptLine[] {
+    return Object.entries(count)
+        .map(([value, pieces]) => ({ value: Number(value), pieces }))
+        .filter(({ pieces }) => pieces > 0)
+        .sort((first, second) => second.value - first.value)
+        .map(({ value, pieces }) => ({ label: `${pieces} × ${formatRupiah(value)}`, amount: value * pieces }));
 }
 
 /** Like "Kurang Rp2.000", or "Belum dihitung" when nobody counted the drawer. */

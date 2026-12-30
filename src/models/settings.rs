@@ -33,6 +33,8 @@ pub struct Settings {
     pub debt_reminder_days: Option<u32>,
     /// Stock that lasts fewer days than this goes to Perlu dicek. `None` turns the reminder off.
     pub stock_reminder_days: Option<u32>,
+    /// QRIS and transfers taken before this were never ticked off. Empty when the store ticked them from the start.
+    pub payment_checks_from: Option<Timestamp>,
     pub updated_at: Timestamp,
 }
 

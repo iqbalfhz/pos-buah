@@ -142,6 +142,9 @@ function LabelRow({ product, isPicked, onToggle }: LabelRowProps) {
             <td className="whitespace-normal sm:whitespace-nowrap">
                 <label htmlFor={checkbox} className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-medium">{product.name}</span>
+                    {product.code !== null && (
+                        <span className="text-sm text-ink/60 tabular-nums">Kode {product.code}</span>
+                    )}
                     {product.changed_today && <Badge tone="good">Berubah hari ini</Badge>}
                 </label>
                 {wholesale && <span className="block text-xs text-ink/60 sm:hidden">{wholesale}</span>}
@@ -175,7 +178,12 @@ function LabelSlip({ labels, paperWidth }: SlipProps) {
                         key={label.id}
                         className="break-inside-avoid border-b border-dashed border-black/60 px-[3mm] py-[4mm]"
                     >
-                        <p className="font-serif text-lg leading-tight break-words">{label.name}</p>
+                        <p className="flex items-baseline justify-between gap-2">
+                            <span className="min-w-0 font-serif text-lg leading-tight break-words">{label.name}</span>
+                            {label.code !== null && (
+                                <span className="text-sm font-bold tabular-nums">{label.code}</span>
+                            )}
+                        </p>
                         <p className="mt-1 leading-none">
                             <span className="text-3xl font-bold tabular-nums">
                                 {formatRupiah(label.markdown_price ?? label.price)}

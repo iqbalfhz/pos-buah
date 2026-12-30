@@ -8,6 +8,7 @@ import {
     HandCoins,
     House,
     Landmark,
+    ListChecks,
     LogOut,
     type LucideIcon,
     Package,
@@ -133,6 +134,13 @@ const MENU: { label: string; items: MenuItem[] }[] = [
                 href: '/expenses',
                 icon: Landmark,
                 isCurrent: startsWith('/expenses'),
+                isOwnerOnly: true,
+            },
+            {
+                label: 'Cek pembayaran',
+                href: '/payment-checks',
+                icon: ListChecks,
+                isCurrent: startsWith('/payment-checks'),
                 isOwnerOnly: true,
             },
             {

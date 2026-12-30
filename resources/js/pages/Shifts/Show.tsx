@@ -1,5 +1,5 @@
 import { Form, Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import PageHeader from '@/components/PageHeader';
 import Panel from '@/components/Panel';
@@ -9,7 +9,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
-import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
+import { cashCountLines, formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { SharedProps, Shift, ShiftDrawer, User } from '@/types';
 
 interface Props {
@@ -82,6 +82,13 @@ export default function ShiftsShow(props: Props) {
                     <Row label="Uang dihitung">
                         {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}
                     </Row>
+                    {shift.cash_count !== null &&
+                        cashCountLines(shift.cash_count).map((line) => (
+                            <Fragment key={line.label}>
+                                <dt className="pl-4 text-ink/50">{line.label}</dt>
+                                <dd className="text-right text-ink/60 tabular-nums">{formatRupiah(line.amount)}</dd>
+                            </Fragment>
+                        ))}
                 </dl>
                 <p className="mt-4 text-sm text-ink/60">
                     Seharusnya di laci = uang awal + penjualan tunai + pelunasan bon tunai + DP pesanan tunai + uang

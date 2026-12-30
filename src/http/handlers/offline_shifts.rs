@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -6,7 +8,7 @@ use laravel::validation::invalid;
 
 use crate::actions;
 use crate::actions::shifts::{OfflineClosing, OfflineShift};
-use crate::models::{OfflinePass, STORE_TIMEZONE, Shift, ShiftKind, User};
+use crate::models::{OfflinePass, STORE_TIMEZONE, Shift, ShiftKind, User, cash_total};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -23,6 +25,8 @@ pub struct NewOfflineShift {
     opened_at: Timestamp,
     closed_at: Option<Timestamp>,
     counted_cash: Option<u32>,
+    #[validate(each(max_value(10_000)))]
+    cash_count: Option<BTreeMap<u32, u32>>,
 }
 
 /// Takes in a shift the cashier's browser opened or closed while offline. The browser forgets it only after a 204.
@@ -39,10 +43,16 @@ pub async fn store(Valid(input): Valid<NewOfflineShift>) -> laravel::Result<NoCo
 
     // A PC clock that runs ahead can't push a shift into the future.
     let now = laravel::now().timestamp();
-    let closing = match (input.closed_at, input.counted_cash) {
+    // Older cashier screens counted the drawer as one sum.
+    let counted_cash = match &input.cash_count {
+        Some(count) => Some(cash_total(count)?),
+        None => input.counted_cash,
+    };
+    let closing = match (input.closed_at, counted_cash) {
         (Some(closed_at), Some(counted_cash)) => Some(OfflineClosing {
             closed_at: closed_at.min(now),
             counted_cash,
+            cash_count: input.cash_count,
         }),
         _ => None,
     };

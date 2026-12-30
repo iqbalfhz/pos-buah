@@ -58,6 +58,7 @@ import type {
     ShiftSummary,
     StockNote,
     SupplierPurchases,
+    UncheckedDay,
 } from '@/types';
 
 const REPORT_PERIODS: Period[] = ['hari', 'minggu', 'bulan', 'tahun'];
@@ -103,6 +104,8 @@ interface Props {
     aging: AgingProduct[];
     /** Waiting orders due today or late, whatever the period. */
     orders_due: Order[];
+    /** Store days with QRIS or transfers nobody found in the account two days on, whatever the period. */
+    unchecked_payments: UncheckedDay[];
     today: string;
     /** A year's are only those whose drawer came up short or over, or nobody counted. */
     shifts: ShiftSummary[];
@@ -126,7 +129,7 @@ export default function ReportsStore(props: Props) {
         cash_outs,
     } = props;
     const { negative_stock, running_out, sales_to_review, shifts_to_review, overdue_customers, shifts } = props;
-    const { aging, orders_due, today, previous_days, previous_total } = props;
+    const { aging, orders_due, unchecked_payments, today, previous_days, previous_total } = props;
     const range = formatDays(days.first, days.last);
     const before = formatComparedDays(previous_days.first, previous_days.last);
     const sinceBefore = { from: before, missing: `Belum ada di ${before}` };
@@ -199,6 +202,7 @@ export default function ReportsStore(props: Props) {
                         shiftsToReview={shifts_to_review}
                         overdueCustomers={overdue_customers}
                         ordersDue={orders_due}
+                        uncheckedPayments={unchecked_payments}
                         today={today}
                     />
                 </div>

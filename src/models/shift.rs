@@ -1,19 +1,23 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::slice;
 
 use laravel::Enum;
 use laravel::auth::policy;
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::model::{Column, ComparableTo, model};
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
+use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
     Advance, CashOut, DebtPayment, MovementKind, Order, PaymentMethod, Sale, SaleReturn, StockMovement,
     SupplierPayment, User,
 };
+
+/// Rupiah notes and coins a drawer may hold.
+const DENOMINATIONS: [u32; 10] = [100_000, 50_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500, 200, 100];
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
 pub const STORE_TIMEZONE: &str = "Asia/Jakarta";
@@ -49,6 +53,18 @@ impl ShiftKind {
     }
 }
 
+/// How many pieces of each note and coin, by its value in rupiah.
+pub type CashCount = BTreeMap<u32, u32>;
+
+/// The rupiah in `count`, which may hold only notes and coins rupiah has.
+pub fn cash_total(count: &CashCount) -> laravel::Result<u32> {
+    if count.keys().any(|value| !DENOMINATIONS.contains(value)) {
+        invalid!(cash_count => "Ada pecahan uang yang tidak dikenal. Muat ulang halaman, lalu hitung lagi.");
+    }
+
+    Ok(count.iter().map(|(value, pieces)| value * pieces).sum())
+}
+
 #[model]
 pub struct Shift {
     pub id: u64,
@@ -62,6 +78,8 @@ pub struct Shift {
     /// Closed without `counted_cash` means "belum dihitung".
     pub closed_at: Option<Timestamp>,
     pub counted_cash: Option<u32>,
+    /// How many of each note and coin `counted_cash` was. Empty for a drawer counted as one sum.
+    pub cash_count: Option<Json<CashCount>>,
     /// Opened or closed while the connection was down, so its times come from the cashier PC's clock.
     #[default]
     pub is_offline: bool,

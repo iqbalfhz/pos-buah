@@ -115,6 +115,11 @@ impl ChangeLog {
         let mut changes = Changes::default();
         changes.field("Nama", before.name.clone(), after.name.clone());
         changes.field(
+            "Kode",
+            or_empty(before.code, |code| code.to_string()),
+            or_empty(after.code, |code| code.to_string()),
+        );
+        changes.field(
             "Tahan",
             or_empty(before.shelf_life_days, days),
             or_empty(after.shelf_life_days, days),

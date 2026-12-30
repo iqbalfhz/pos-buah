@@ -6,6 +6,7 @@ mod debt_payment;
 mod expense;
 mod markdown;
 mod order;
+mod payment_check;
 mod payroll;
 mod price_change;
 mod product;
@@ -27,12 +28,15 @@ pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
 pub use expense::{DAYS_BACK, Expense, ExpensePolicy};
 pub use markdown::Markdown;
 pub use order::{DepositOutcome, Order, OrderItem, OrderPolicy};
+pub use payment_check::{PaymentCheck, PaymentCheckPolicy, PaymentKind};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use price_change::PriceChange;
 pub use product::{CashierProduct, GRAMS_PER_KG, Product, ProductFactory, ProductOption, ProductPolicy, SellBy};
 pub use sale::{PaymentMethod, Sale, SaleItem, SalePolicy, SaleReturn, SaleReturnItem, round_total};
 pub use settings::{PaperWidth, Settings, SettingsPolicy};
-pub use shift::{STORE_TIMEZONE, Shift, ShiftDrawer, ShiftKind, ShiftPolicy, store_days_since, store_now};
+pub use shift::{
+    CashCount, STORE_TIMEZONE, Shift, ShiftDrawer, ShiftKind, ShiftPolicy, cash_total, store_days_since, store_now,
+};
 pub use stock_movement::{
     MovementKind, PackingPolicy, Returned, StockEntryPolicy, StockLossPolicy, StockMovement, StockPayment,
 };

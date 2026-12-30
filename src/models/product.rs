@@ -70,6 +70,7 @@ pub struct ProductOption {
 pub struct CashierProduct {
     pub id: u64,
     pub name: String,
+    pub code: Option<u16>,
     pub sell_by: SellBy,
     pub price: u32,
     pub wholesale_price: Option<u32>,
@@ -82,6 +83,9 @@ pub struct CashierProduct {
 pub struct Product {
     pub id: u64,
     pub name: String,
+    /// Up to four digits typed at the cashier to add the product. Kept while it is off sale, so its labels never
+    /// point at another fruit.
+    pub code: Option<u16>,
     pub sell_by: SellBy,
     pub price: u32,
     pub wholesale_price: Option<u32>,
@@ -121,6 +125,7 @@ impl Product {
             .map(|product| CashierProduct {
                 markdown_price: markdowns.get(&product.id).copied(),
                 id: product.id,
+                code: product.code,
                 name: product.name,
                 sell_by: product.sell_by,
                 price: product.price,

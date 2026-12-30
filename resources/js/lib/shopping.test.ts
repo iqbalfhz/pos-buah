@@ -7,6 +7,7 @@ function fruit(id: number, name: string, kilograms: number): ShoppingItem {
     return {
         id,
         name,
+        code: null,
         sell_by: 'berat',
         price: 20_000,
         wholesale_price: null,

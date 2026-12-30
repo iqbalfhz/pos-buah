@@ -158,3 +158,12 @@ export function describeProfit(price: number, cost: number, unit: string): Profi
 export function describePackedFruit(fruits: PackedFruit[]): string {
     return fruits.map((fruit) => `${fruit.product_name} ${formatQuantity(fruit.sell_by, -fruit.quantity)}`).join(', ');
 }
+
+/** Products whose name holds `search`, whatever its case. The one with `search` as its code comes first, so Enter adds it. */
+export function findProducts<T extends Pick<Product, 'name' | 'code'>>(products: T[], search: string): T[] {
+    const keyword = search.trim().toLowerCase();
+    const coded = products.find((product) => product.code !== null && String(product.code) === keyword);
+    const named = products.filter((product) => product !== coded && product.name.toLowerCase().includes(keyword));
+
+    return coded === undefined ? named : [coded, ...named];
+}

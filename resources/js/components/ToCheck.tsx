@@ -4,6 +4,7 @@ import {
     Clock,
     HandCoins,
     Hourglass,
+    ListChecks,
     type LucideIcon,
     PackageMinus,
     PackageX,
@@ -14,10 +15,20 @@ import type { ReactNode } from 'react';
 
 import TextLink from '@/components/TextLink';
 import { describeDueOrder } from '@/lib/orders';
+import { describeUncheckedDay } from '@/lib/paymentChecks';
 import { describeAging, describeRunningOut, formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDuration } from '@/lib/reports';
 import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
-import type { AgingProduct, CustomerWithDebt, Order, Product, ProductStock, Sale, ShiftSummary } from '@/types';
+import type {
+    AgingProduct,
+    CustomerWithDebt,
+    Order,
+    Product,
+    ProductStock,
+    Sale,
+    ShiftSummary,
+    UncheckedDay,
+} from '@/types';
 
 interface Props {
     negativeStock: Product[];
@@ -34,13 +45,15 @@ interface Props {
     overdueCustomers: CustomerWithDebt[];
     /** Waiting orders due today or late, the longest late first. */
     ordersDue: Order[];
+    /** Store days with QRIS or transfers nobody found in the account two days on, the oldest first. */
+    uncheckedPayments: UncheckedDay[];
     today: string;
 }
 
 export default function ToCheck(props: Props) {
     const { negativeStock, runningOut, aging, salesToReview, uncountedShifts, shiftsToReview, overdueCustomers } =
         props;
-    const { ordersDue, today } = props;
+    const { ordersDue, uncheckedPayments, today } = props;
     const count =
         negativeStock.length +
         runningOut.length +
@@ -49,7 +62,8 @@ export default function ToCheck(props: Props) {
         uncountedShifts.length +
         shiftsToReview.length +
         overdueCustomers.length +
-        ordersDue.length;
+        ordersDue.length +
+        uncheckedPayments.length;
 
     return (
         <section className="rounded-xl bg-white/70 p-5 ring-1 ring-ink/10 sm:p-6">
@@ -146,6 +160,16 @@ export default function ToCheck(props: Props) {
                             action="Buka pesanan"
                         >
                             {describeDueOrder(order.customer_name, order.pickup_on, today)}
+                        </CheckItem>
+                    ))}
+                    {uncheckedPayments.map((day) => (
+                        <CheckItem
+                            key={`payments-${day.date}`}
+                            icon={ListChecks}
+                            href={`/payment-checks?date=${day.date}`}
+                            action="Cek pembayaran"
+                        >
+                            {describeUncheckedDay(day)}
                         </CheckItem>
                     ))}
                     {overdueCustomers.map((customer) => (

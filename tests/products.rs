@@ -147,3 +147,49 @@ async fn products_keep_one_to_ninety_days_their_fruit_stays_fresh_or_none(app: A
 
     Ok(())
 }
+
+#[laravel::test]
+async fn products_take_a_quick_code_of_up_to_four_digits_no_other_product_has(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    create!(Product::factory() { name: "Jeruk", code: 12_u16 }).await?;
+    // A product taken off sale keeps its code, so its labels never point at another fruit.
+    create!(Product::factory().inactive() { name: "Salak", code: 30_u16 }).await?;
+    let add = |code: &'static str| {
+        app.post("/products").acting_as(&pemilik).form([
+            ("name", "Pisang"),
+            ("sell_by", "berat"),
+            ("price", "24000"),
+            ("code", code),
+        ])
+    };
+
+    for taken_or_wrong in ["0", "10000", "12", "30"] {
+        add(taken_or_wrong).await.assert_invalid(&["code"]);
+    }
+    add("7").await.assert_redirect_to("/products");
+    let pisang = Product::first_where(Product::name.eq("Pisang"))
+        .await?
+        .expect("the product should be created");
+    assert_eq!(pisang.code, Some(7));
+    app.get("/products?search=pisang")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("products.0.code", 7);
+
+    let url = format!("/products/{}", pisang.id);
+    let save = |code: &'static str| {
+        app.put(&url)
+            .acting_as(&pemilik)
+            .json(json!({ "name": "Pisang", "is_active": true, "code": code }))
+    };
+    save("0").await.assert_invalid(&["code"]);
+    save("12").await.assert_invalid(&["code"]);
+    save("7").await.assert_redirect_to("/products");
+    save("9999").await.assert_redirect_to("/products");
+    assert_eq!(Product::find_or_fail(pisang.id).await?.code, Some(9999));
+    save("").await.assert_redirect_to("/products");
+    assert_eq!(Product::find_or_fail(pisang.id).await?.code, None);
+
+    Ok(())
+}

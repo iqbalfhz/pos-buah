@@ -7,6 +7,7 @@ function weighed(id: number, price: number, wholesale?: { price: number; minGram
     return {
         id,
         name: `Buah ${id}`,
+        code: null,
         sell_by: 'berat',
         price,
         wholesale_price: wholesale?.price ?? null,

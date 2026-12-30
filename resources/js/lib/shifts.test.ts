@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { describeCashDifference, drawerLines, formatStoreClock, formatStoreTime, formatStoreTimes } from '@/lib/shifts';
+import {
+    cashCount,
+    cashCountLines,
+    cashTotal,
+    describeCashDifference,
+    drawerLines,
+    formatStoreClock,
+    formatStoreTime,
+    formatStoreTimes,
+} from '@/lib/shifts';
 import type { ShiftDrawer, ShiftSales } from '@/types';
 
 describe('formatStoreTimes', () => {
@@ -78,5 +87,22 @@ describe('shift receipts', () => {
         expect(describeCashDifference(0)).toBe('Pas');
         expect(describeCashDifference(-2_000)).toBe('Kurang Rp2.000');
         expect(describeCashDifference(500)).toBe('Lebih Rp500');
+    });
+});
+
+describe('counting the drawer', () => {
+    test('every note and coin goes to the server, an empty field as none', () => {
+        const count = cashCount({ 100_000: '5', 20_000: '2', 500: '' });
+
+        expect(Object.keys(count)).toHaveLength(10);
+        expect(count).toMatchObject({ 100_000: 5, 20_000: 2, 500: 0, 100: 0 });
+        expect(cashTotal(count)).toBe(540_000);
+    });
+
+    test('the count prints the biggest notes first, without the ones the drawer had none of', () => {
+        expect(cashCountLines({ '500': 3, '100000': 2, '2000': 0 })).toEqual([
+            { label: '2 × Rp100.000', amount: 200_000 },
+            { label: '3 × Rp500', amount: 1_500 },
+        ]);
     });
 });

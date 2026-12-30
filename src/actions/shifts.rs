@@ -4,7 +4,7 @@ use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
-use crate::models::{Settings, Shift, ShiftKind, User};
+use crate::models::{CashCount, Settings, Shift, ShiftKind, User, cash_total};
 
 /// A shift as the cashier PC knows it, after opening or closing it while the connection was down.
 pub struct OfflineShift {
@@ -19,6 +19,8 @@ pub struct OfflineShift {
 pub struct OfflineClosing {
     pub closed_at: Timestamp,
     pub counted_cash: u32,
+    /// Empty from a cashier PC that counted the drawer as one sum, before it counted note by note.
+    pub cash_count: Option<CashCount>,
 }
 
 pub async fn open(user: &User, kind: ShiftKind, opening_cash: u32) -> laravel::Result<Shift> {
@@ -54,6 +56,19 @@ pub async fn close(shift: &mut Shift, counted_cash: Option<u32>) -> laravel::Res
     Ok(())
 }
 
+/// Closes the shift with its drawer counted note by note and coin by coin.
+pub async fn close_counted(shift: &mut Shift, cash_count: &CashCount) -> laravel::Result<()> {
+    let counted_cash = cash_total(cash_count)?;
+    update!(shift {
+        closed_at: laravel::now(),
+        counted_cash,
+        cash_count,
+    })
+    .await?;
+
+    Ok(())
+}
+
 /// Brings the server up to date with the cashier PC. Sending the same shift again changes nothing.
 pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::Result<()> {
     db::transaction(async |_| {
@@ -75,6 +90,7 @@ pub async fn record_offline(cashier: &User, offline: &OfflineShift) -> laravel::
             update!(shift {
                 closed_at: closing_time(&shift, closing.closed_at),
                 counted_cash: closing.counted_cash,
+                cash_count: closing.cash_count.as_ref(),
                 is_offline: true,
                 needs_review: needs_review(cashier, shift.payroll_id),
             })

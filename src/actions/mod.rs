@@ -5,6 +5,7 @@ pub mod debt_payments;
 pub mod expenses;
 pub mod markdowns;
 pub mod orders;
+pub mod payment_checks;
 pub mod payrolls;
 pub mod sale_returns;
 pub mod sales;

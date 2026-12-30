@@ -5,8 +5,8 @@ use laravel::time::civil::Date;
 
 use crate::models::{Customer, Order, Product, Sale, User, store_now};
 use crate::reports::{
-    BestSeller, DayEarnings, PaymentTotals, ProductStock, ShiftSummary, StoreDays, ValidSale, negative_stock,
-    sales_to_review,
+    BestSeller, DayEarnings, PaymentTotals, ProductStock, ShiftSummary, StoreDays, UncheckedDay, ValidSale,
+    negative_stock, sales_to_review,
 };
 
 const CHART_DAYS: i64 = 7;
@@ -52,6 +52,7 @@ async fn store_dashboard(today: Date) -> laravel::Result<Page> {
             running_out => ProductStock::running_out(today).await?,
             aging => ProductStock::aging(today).await?,
             orders_due => Order::due(today).await?,
+            unchecked_payments => UncheckedDay::until(today).await?,
             stock => ProductStock::of(active_products, today).await?,
         },
     ))

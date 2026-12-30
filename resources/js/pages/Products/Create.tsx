@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Field from '@/components/Field';
 import PageHeader from '@/components/PageHeader';
 import RadioPills from '@/components/RadioPills';
+import QuickCodeField from '@/components/QuickCodeField';
 import ShelfLifeField from '@/components/ShelfLifeField';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
@@ -52,6 +53,7 @@ export default function ProductsCreate() {
                             <p className="text-sm text-ink/60">Harga grosir bisa diisi nanti di halaman Harga.</p>
                         )}
 
+                        <QuickCodeField error={errors.code} />
                         <ShelfLifeField error={errors.shelf_life_days} />
 
                         <SubmitButton processing={processing}>Simpan produk</SubmitButton>

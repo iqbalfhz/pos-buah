@@ -27,6 +27,7 @@ import type {
     Sale,
     SharedProps,
     ShiftSummary,
+    UncheckedDay,
     User,
 } from '@/types';
 
@@ -51,6 +52,8 @@ interface StoreProps {
     aging: AgingProduct[];
     /** Waiting orders due today or late, the longest late first. */
     orders_due: Order[];
+    /** Store days with QRIS or transfers nobody found in the account two days on, the oldest first. */
+    unchecked_payments: UncheckedDay[];
     stock: ProductStock[];
 }
 
@@ -88,7 +91,7 @@ function Greeting({ user, today }: { user: User; today: string }) {
 
 function StoreDashboard(props: StoreProps) {
     const { days, payments, best_sellers, negative_stock, sales_to_review, uncounted_shifts, shifts_to_review } = props;
-    const { overdue_customers, running_out, aging, orders_due, stock } = props;
+    const { overdue_customers, running_out, aging, orders_due, unchecked_payments, stock } = props;
     const today = days[days.length - 1];
     const yesterday = days[days.length - 2];
 
@@ -131,6 +134,7 @@ function StoreDashboard(props: StoreProps) {
                     shiftsToReview={shifts_to_review}
                     overdueCustomers={overdue_customers}
                     ordersDue={orders_due}
+                    uncheckedPayments={unchecked_payments}
                     today={props.today}
                 />
             </div>

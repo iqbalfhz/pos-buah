@@ -1,10 +1,10 @@
 import { type FormEvent, useState } from 'react';
 
 import PageHeader from '@/components/PageHeader';
-import { CountedCashField, OpeningFields } from '@/components/ShiftFields';
+import { CashCountFields, OpeningFields } from '@/components/ShiftFields';
 import SubmitButton from '@/components/SubmitButton';
 import { closeShift, openShift, shiftKindsAt } from '@/lib/offlineShifts';
-import { formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
+import { cashCount, formatStoreTime, SHIFT_LABELS } from '@/lib/shifts';
 import type { KnownShift, OpenLogin, ShiftKind } from '@/types';
 
 const STORAGE_PROBLEM = 'Belum tersimpan, karena penyimpanan di PC ini bermasalah. Coba lagi.';
@@ -62,16 +62,16 @@ interface CloseShiftFormProps {
 
 /** Closes the shift on this PC. The drawer's difference waits for the server, which knows every sale. */
 export function CloseShiftForm({ cashier, shift, onClosed, onCancel }: CloseShiftFormProps) {
+    const [typed, setTyped] = useState<Record<number, string>>({});
     const [error, setError] = useState<string>();
     const [isSaving, setIsSaving] = useState(false);
 
     async function close(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        const countedCash = Number(new FormData(event.currentTarget).get('counted_cash'));
         setIsSaving(true);
         try {
-            await closeShift(cashier, shift, countedCash);
+            await closeShift(cashier, shift, cashCount(typed));
             onClosed();
         } catch {
             setError(STORAGE_PROBLEM);
@@ -83,10 +83,10 @@ export function CloseShiftForm({ cashier, shift, onClosed, onCancel }: CloseShif
         <section className="max-w-md">
             <PageHeader
                 title={`Tutup ${SHIFT_LABELS[shift.kind]}`}
-                description={`Dibuka ${formatStoreTime(shift.opened_at)}. Hitung semua uang tunai di laci, termasuk uang awal, lalu tulis jumlahnya. Selisihnya tampil di Laporan setelah internet kembali.`}
+                description={`Dibuka ${formatStoreTime(shift.opened_at)}. Hitung semua uang tunai di laci per pecahan. Selisihnya tampil di Laporan setelah internet kembali.`}
             />
             <form onSubmit={(event) => void close(event)} className="flex flex-col gap-5">
-                <CountedCashField error={error} />
+                <CashCountFields typed={typed} onChange={setTyped} errors={{ cash_count: error }} />
                 <SubmitButton processing={isSaving}>Tutup shift</SubmitButton>
                 <button type="button" onClick={onCancel} className="text-sm font-medium text-pine hover:underline">
                     Kembali ke kasir

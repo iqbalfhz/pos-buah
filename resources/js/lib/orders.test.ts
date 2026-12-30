@@ -32,6 +32,7 @@ describe('cartOf', () => {
     const jeruk: CashierProduct = {
         id: 1,
         name: 'Jeruk',
+        code: null,
         sell_by: 'berat',
         price: 20_000,
         wholesale_price: null,

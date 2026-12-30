@@ -146,6 +146,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 37. Kasbon karyawan: pemilik mencatat uang yang diambil karyawan lebih dulu, dari laci atau di luar laci. Sisa kasbon otomatis dipotong saat gajinya dibayar dan bisa dicicil. Kasbon bisa dibatalkan pemilik. Aturannya di bagian 7. Selesai 29 Desember 2026.
 38. Harga obral: pemilik memasang harga lebih murah untuk satu produk sampai hari itu selesai, atau mengakhirinya lebih cepat. Kasir memakai yang lebih murah antara obral dan harga biasanya. Obral tertulis di layar kasir, struk, label harga, dan Laporan per produk. Aturannya di bagian 7. Selesai 29 Desember 2026.
 39. Layar pelanggan: jendela kedua dari layar kasir yang menghadap pembeli, berisi belanjaan dan totalnya, lalu uang yang dibayar dan kembalian sebentar setelah bayar. Saat kosong berisi nama toko dan kalimat penutup struk. Aturannya di bagian 7. Selesai 29 Desember 2026.
+40. Hitung laci per pecahan: saat menutup shift, online maupun offline, kasir mengisi berapa lembar atau keping setiap pecahan, dan totalnya terhitung sendiri. Rinciannya tampil di halaman shift dan struk tutup shift. Aturannya di bagian 7. Selesai 30 Desember 2026.
+41. Cek QRIS dan transfer: pemilik mencentang setiap QRIS dan transfer yang sudah terlihat di rekening toko, dari halaman Cek pembayaran. Yang belum dicentang 2 hari kemudian masuk Perlu dicek. Aturannya di bagian 7. Selesai 30 Desember 2026.
+42. Kode cepat produk: pemilik memberi produk kode 1 sampai 4 angka. Kasir mengetik kodenya lalu Enter untuk menambah produk itu, online maupun offline. Kode tertulis di kotak produk kasir, label harga, dan daftar Produk. Aturannya di bagian 7. Selesai 30 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -170,6 +173,7 @@ Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah aku
 |---|---|
 | id | |
 | name | Nama buah atau paket |
+| code | Kode cepat yang diketik di kasir, 1 sampai 9999, unik termasuk produk nonaktif. Kosong kalau tidak ada |
 | sell_by | `berat` atau `paket` |
 | price | Harga eceran: per kg untuk `berat`, per paket untuk `paket` |
 | wholesale_price | Harga grosir per kg. Kosong kalau tidak ada grosir. Paket selalu kosong |
@@ -191,6 +195,7 @@ Diputuskan 21 Desember 2026: akun diatur pemilik di halaman Karyawan (tambah aku
 | opened_at | |
 | closed_at | Kosong kalau shift masih berjalan |
 | counted_cash | Uang laci saat tutup. Kosong kalau "belum dihitung" |
+| cash_count | Berapa lembar atau keping setiap pecahan saat laci dihitung, mulai 30 Desember 2026. Kosong untuk shift yang dihitung sebagai satu jumlah |
 | is_offline | Ya kalau dibuka atau ditutup saat offline, jadi jamnya dari PC kasir |
 | payroll_id | Pembayaran gaji yang mencakup shift ini. Kosong kalau belum dibayar |
 | needs_review | Ya kalau shift offline karyawan ini belum dicek pemilik, jadi belum ikut dibayar |
@@ -335,6 +340,7 @@ Hanya satu baris, dibuat oleh migration dengan nama dari `APP_NAME` dan kertas 5
 | max_discount_percent | Batas diskon karyawan, dalam persen dari belanjaan. Bawaannya 0 (tidak boleh memberi diskon) |
 | debt_reminder_days | Bon yang belum lunas lebih dari sekian hari masuk Perlu dicek, 0 sampai 365. Bawaannya 14, kosong berarti tidak diingatkan |
 | stock_reminder_days | Produk yang stoknya cukup untuk kurang dari sekian hari masuk Perlu dicek, 1 sampai 30. Bawaannya 2, kosong berarti tidak diingatkan |
+| payment_checks_from | Sejak kapan QRIS dan transfer perlu dicentang. Diisi saat fitur cek pembayaran dipasang di toko yang sudah berjalan, kosong kalau sejak awal |
 | updated_at | |
 
 ### customers
@@ -519,6 +525,18 @@ Harga obral, mulai 29 Desember 2026. Satu baris untuk setiap obral yang dipasang
 | created_by | Pemilik yang memasang |
 | ended_at, ended_by | Kapan dan siapa yang mengakhiri lebih cepat, atau yang memasang obral baru untuk produk itu. Kosong kalau obral berakhir sendiri di akhir hari |
 | created_at, updated_at | Obral berlaku dari created_at sampai hari toko itu selesai (WIB) |
+
+### payment_checks
+
+Centang pemilik untuk QRIS dan transfer yang sudah terlihat di rekening toko, mulai 30 Desember 2026. Tidak dihapus: membatalkan centang mengisi unchecked_at, dan mencentang lagi menambah baris baru.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| sale_id, order_id, debt_payment_id | Tepat satu yang terisi: transaksi, DP pesanan, atau bayar bon yang dicentang |
+| checked_by | Pemilik yang mencentang |
+| unchecked_at, unchecked_by | Kapan dan siapa yang membatalkan centangnya. Kosong selama centangnya berlaku |
+| created_at, updated_at | created_at adalah waktu dicentang |
 
 ### change_logs
 
@@ -939,6 +957,17 @@ Diputuskan 29 Desember 2026, kasbon karyawan, harga obral, dan layar pelanggan:
 - Obral tertulis di layar kasir, di struk ("(obral)" setelah harga) dan teks struk WhatsApp, di label harga (harga obral dengan harga biasanya, tanpa baris grosir kalau obralnya sama murah atau lebih murah dari grosir), dan di Laporan per produk (berapa yang terjual dengan harga obral, sudah dikurangi retur). Riwayat harga hanya berisi harga biasa. Obral yang dipasang dan diakhiri tampil di Aktivitas. Excel dan CSV tidak berubah.
 - Layar pelanggan dibuka dari tombol di layar kasir, sebagai jendela kedua yang bisa dipindah ke layar yang menghadap pembeli. Isinya dikirim layar kasir di browser yang sama, jadi tetap jalan tanpa internet. Halamannya terbuka untuk siapa saja dan disimpan service worker, karena hanya berisi nama toko dan kalimat penutup struk.
 - Isi layar pelanggan: nama barang, berat atau jumlah, harga per kg atau per paket, tanda obral, diskon, subtotal, dan total. Setelah transaksi tersimpan, tampil total, uang yang dibayar, dan kembalian selama 8 detik, atau sampai kasir memasukkan barang berikutnya. Pesanan yang diambil menampilkan sisanya setelah DP. Tidak ada modal, data pelanggan, atau nama kasir.
+
+Diputuskan 30 Desember 2026, hitung laci per pecahan, cek QRIS dan transfer, dan kode cepat produk:
+- Laci selalu dihitung per pecahan saat menutup shift, online maupun offline: Rp100.000, 50.000, 20.000, 10.000, 5.000, 2.000, 1.000, 500, 200, dan 100. Baris Rp1.000 untuk uang kertas dan koin sekaligus. Totalnya dihitung server dari pecahannya, jadi pecahan lain ditolak. Uang awal tetap satu jumlah.
+- Rincian pecahan tampil di halaman shift dan struk tutup shift. Shift lama hanya menampilkan totalnya. Tutup shift offline yang tersimpan oleh versi lama tetap diterima dengan totalnya saja.
+- Hanya pemilik yang membuka halaman Cek pembayaran, mencentang, dan membatalkan centang. Halamannya per tanggal, berisi total QRIS, total transfer, dan berapa yang sudah dicek.
+- Yang perlu dicentang adalah semua uang yang masuk ke rekening: transaksi QRIS atau transfer yang tidak dibatalkan (untuk pesanan yang diambil, hanya sisa yang dibayar saat diambil), DP pesanan QRIS atau transfer, termasuk pesanan yang kemudian dibatalkan karena uangnya sudah masuk, dan bayar bon QRIS atau transfer yang tidak dibatalkan. Pesanan yang lunas dengan DP tidak menambah uang saat diambil.
+- Yang belum dicentang masuk Perlu dicek di Beranda dan Laporan mulai 2 hari toko kemudian, satu baris per tanggal dengan jumlah dan totalnya.
+- Centang bisa dibatalkan, lalu pembayarannya menunggu lagi dan bisa dicentang ulang. Mencentang dan membatalkan centang tampil di Aktivitas, juga setelah transaksinya dibatalkan.
+- Pembayaran sebelum fitur ini dipasang tetap tampil di halaman, ditandai "Sebelum cek dimulai", tanpa pengingat.
+- Kode cepat diisi pemilik di form produk, 1 sampai 9999, boleh kosong, dan tidak boleh sama dengan produk lain, termasuk produk nonaktif, supaya label lama tidak menunjuk buah lain.
+- Di kasir, angka yang sama persis dengan sebuah kode menaruh produk itu paling depan, jadi Enter menambahkannya. Produk yang namanya mengandung angka itu tetap tampil sesudahnya. Kode tertulis di kotak produk kasir, label harga, dan daftar Produk, dan perubahan kode tampil di Aktivitas.
 
 ## 8. Risiko
 

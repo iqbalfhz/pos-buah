@@ -16,6 +16,9 @@ export type Account = User & {
 
 export type ShiftKind = 'reguler' | 'shift_1' | 'shift_2';
 
+/** Pieces of each note and coin, by its value in rupiah. */
+export type CashCount = Record<number, number>;
+
 export type Shift = {
     id: number;
     uuid: string;
@@ -25,6 +28,8 @@ export type Shift = {
     opened_at: string;
     closed_at: string | null;
     counted_cash: number | null;
+    /** How many of each note and coin `counted_cash` was. `null` for a drawer counted as one sum. */
+    cash_count: CashCount | null;
     is_offline: boolean;
     /** The payment that covered it, or `null` while unpaid. */
     payroll_id: number | null;
@@ -51,6 +56,8 @@ export type OfflineShift = Pick<
     'uuid' | 'kind' | 'opening_cash' | 'opened_at' | 'closed_at' | 'counted_cash'
 > & {
     offline_pass: string;
+    /** Missing from shifts closed before the drawer was counted note by note. */
+    cash_count?: CashCount;
     /** Why the server refused it, or `null` while it waits. */
     rejection: string | null;
 };
@@ -67,6 +74,8 @@ export type SellBy = 'berat' | 'paket';
 export type Product = {
     id: number;
     name: string;
+    /** Typed at the cashier to add the product. */
+    code: number | null;
     sell_by: SellBy;
     price: number;
     wholesale_price: number | null;
@@ -194,7 +203,7 @@ export type BonReceipt = {
 
 export type CashierProduct = Pick<
     Product,
-    'id' | 'name' | 'sell_by' | 'price' | 'wholesale_price' | 'wholesale_min_gram'
+    'id' | 'name' | 'code' | 'sell_by' | 'price' | 'wholesale_price' | 'wholesale_min_gram'
 > & {
     /** Today's obral, where this screen sells at it. */
     markdown_price: number | null;
@@ -262,6 +271,31 @@ export type OrderItem = SaleItem & { product_id: number };
 export type ListedOrder = Order & { picked_up_at: string | null };
 
 /** Something someone did, on the activity page. Ordinary sales aren't listed. */
+export type PaymentKind = 'sale' | 'deposit' | 'debt_payment';
+
+/** QRIS or transfer money that should reach the store's account. */
+export type BankPayment = {
+    kind: PaymentKind;
+    /** Of the sale, order, or bon payment. */
+    id: number;
+    paid_at: string;
+    method: 'qris' | 'transfer';
+    amount: number;
+    description: string;
+    href: string;
+    /** `null` until pemilik find the money in the account. */
+    check: { id: number; checked_by: string; checked_at: string } | null;
+    /** Taken before pemilik began ticking payments off, so nobody is asked about it. */
+    is_before_checks: boolean;
+};
+
+/** A store day with QRIS or transfers nobody found in the account yet. */
+export type UncheckedDay = {
+    date: string;
+    count: number;
+    amount: number;
+};
+
 export type Activity = {
     at: string;
     /** `null` for wages paid before the payer was noted. */

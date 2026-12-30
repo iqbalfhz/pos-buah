@@ -299,6 +299,7 @@ async fn cashiers_get_prices_but_not_costs(app: Application) -> laravel::Result<
     create!(Product::factory() {
         price: 20_000_u32,
         avg_cost: 15_000_u32,
+        code: 12_u16,
     })
     .await?;
     Product::factory().inactive().create().await?;
@@ -310,6 +311,7 @@ async fn cashiers_get_prices_but_not_costs(app: Application) -> laravel::Result<
         .component("Sales/Create")
         .has_count("products", 1)
         .equals("products.0.price", 20_000)
+        .equals("products.0.code", 12)
         .missing("products.0.avg_cost");
 
     app.get("/sales/create")

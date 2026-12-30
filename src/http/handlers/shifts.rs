@@ -2,6 +2,8 @@ pub mod overtime_approvals;
 pub mod receipt;
 pub mod reviews;
 
+use std::collections::BTreeMap;
+
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -22,8 +24,8 @@ pub struct NewShift {
 #[laravel::input]
 #[validate(authorize(ShiftPolicy::close, route))]
 pub struct ShiftClosing {
-    #[validate(required)]
-    counted_cash: u32,
+    #[validate(required, each(max_value(10_000)))]
+    cash_count: BTreeMap<u32, u32>,
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -85,7 +87,7 @@ pub async fn edit(user: Authenticated<User>, shift: Shift) -> laravel::Result<Pa
 }
 
 pub async fn update(mut shift: Shift, Valid(input): Valid<ShiftClosing>) -> laravel::Result<Redirect> {
-    actions::shifts::close(&mut shift, Some(input.counted_cash)).await?;
+    actions::shifts::close_counted(&mut shift, &input.cash_count).await?;
 
     Ok(redirect!(show, &shift).with("status", "Shift ditutup."))
 }

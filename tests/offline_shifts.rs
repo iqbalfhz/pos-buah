@@ -71,6 +71,35 @@ async fn counting_offline_completes_a_shift_the_server_already_ended(app: Applic
 }
 
 #[laravel::test]
+async fn an_offline_count_of_notes_and_coins_adds_up_on_the_server(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().create().await?;
+    app.travel_to(store_time(8, 0));
+    let mut counted = offline_shift(&kasir, "shift_1", store_time(8, 0))?;
+    counted["closed_at"] = json!(store_time(14, 50).timestamp());
+    app.travel_to(store_time(15, 10));
+
+    counted["cash_count"] = json!({ "7000": 1 });
+    send(&app, &kasir, &counted).await.assert_invalid(&["cash_count"]);
+    counted["cash_count"] = json!({ "100000": 10_001 });
+    send(&app, &kasir, &counted)
+        .await
+        .assert_invalid(&["cash_count.100000"]);
+    assert_eq!(Shift::query().count().await?, 0);
+
+    counted["cash_count"] = json!({ "100000": 3, "5000": 1, "200": 2 });
+    send(&app, &kasir, &counted).await.assert_no_content();
+    let shift = Shift::query().first_or_fail().await?;
+    assert_eq!(shift.counted_cash, Some(305_400));
+    app.get(format!("/shifts/{}", shift.id))
+        .acting_as(&kasir)
+        .await
+        .assert_inertia()
+        .equals("shown_shift.cash_count", json!({ "100000": 3, "5000": 1, "200": 2 }));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn sending_the_same_shift_twice_opens_it_once(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().create().await?;
     app.travel_to(store_time(16, 0));
