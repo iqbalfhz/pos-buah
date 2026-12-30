@@ -127,11 +127,11 @@ async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> l
     create!(Product::factory() { name: "Semangka" }).await?;
 
     app.travel_to(store_time(21, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(22, 9, 0));
     // 2,5 kg for Rp40.001 is Rp16.000,40 a kg, and 3 paket for Rp200.000 is Rp66.666,67 each.
-    actions::stock::receive(&pemilik, jeruk.id, 2_500, 40_001, &sri, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &toko_parsel, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_500, 40_001, 0, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, 0, &toko_parsel, StockPayment::Lunas).await?;
     // Throwing fruit away buys nothing.
     actions::stock::discard(&pemilik, apel.id, 500, "busuk").await?;
 
@@ -141,6 +141,7 @@ async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> l
         .assert_inertia()
         .equals("products.0.last_purchase", json!(null))
         .equals("products.1.last_purchase.unit_cost", 16_000)
+        .equals("products.1.last_purchase.includes_transport", false)
         .equals(
             "products.1.last_purchase.bought_at",
             json!(store_time(22, 9, 0).timestamp()),
@@ -152,12 +153,35 @@ async fn the_price_page_shows_what_the_last_stock_in_cost(app: Application) -> l
 }
 
 #[laravel::test]
+async fn the_last_purchase_holds_its_ongkos_while_suppliers_compare_by_price(app: Application) -> laravel::Result<()> {
+    let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
+    let sri = create!(Supplier::factory() { name: "Bu Sri" }).await?;
+    let pemilik = User::factory().pemilik().create().await?;
+    let jeruk = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 160_000, 0, &sri, StockPayment::Lunas).await?;
+    // Rp15.000 a kg from Pak Budi, and Rp2.000 a kg to bring it in.
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 20_000, &budi, StockPayment::Lunas).await?;
+
+    app.get("/prices/edit")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("products.0.last_purchase.unit_cost", 17_000)
+        .equals("products.0.last_purchase.includes_transport", true)
+        .equals("products.0.supplier_prices.0.supplier_name", "Pak Budi")
+        .equals("products.0.supplier_prices.0.unit_cost", 15_000)
+        .equals("products.0.supplier_prices.1.unit_cost", 16_000);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_cancelled_stock_entry_is_not_the_last_purchase(app: Application) -> laravel::Result<()> {
     let budi = Supplier::factory().create().await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 40_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 40_000, 0, &budi, StockPayment::Lunas).await?;
     let mistake = StockMovement::query()
         .order_by(StockMovement::id.desc())
         .first_or_fail()
@@ -188,19 +212,19 @@ async fn the_price_page_compares_suppliers_of_the_last_30_days(app: Application)
 
     // The 31st compares 2 to 31 December, so the cheapest price, on the 1st, is too old.
     app.travel_to(store_time(1, 21, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, &lama, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, 0, &lama, StockPayment::Lunas).await?;
     app.travel_to(store_time(2, 8, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, &joko, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, 0, &joko, StockPayment::Lunas).await?;
     // Each supplier's latest price counts, and a cancelled one doesn't.
     app.travel_to(store_time(10, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 170_000, &sri, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &toko_parsel, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 170_000, 0, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, 0, &toko_parsel, StockPayment::Lunas).await?;
     // The same price puts names in order.
-    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &ani, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, 0, &ani, StockPayment::Lunas).await?;
     // Entries typed before suppliers were kept may have none to compare.
     app.travel_to(store_time(15, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 90_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 90_000, 0, &budi, StockPayment::Lunas).await?;
     let mut nameless = StockMovement::query()
         .order_by(StockMovement::id.desc())
         .first_or_fail()
@@ -211,7 +235,7 @@ async fn the_price_page_compares_suppliers_of_the_last_30_days(app: Application)
     })
     .await?;
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 80_000, &sri, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 80_000, 0, &sri, StockPayment::Tempo).await?;
     // Giving some back later is no newer price.
     let sri_entry = StockMovement::query()
         .order_by(StockMovement::id.desc())
@@ -220,9 +244,9 @@ async fn the_price_page_compares_suppliers_of_the_last_30_days(app: Application)
     app.travel_to(store_time(22, 9, 0));
     actions::stock::return_to_supplier(&pemilik, &sri_entry, 1_000, "Busuk", None).await?;
     app.travel_to(store_time(28, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 36_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 36_000, 0, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(30, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 120_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 120_000, 0, &budi, StockPayment::Lunas).await?;
     let mistake = StockMovement::query()
         .order_by(StockMovement::id.desc())
         .first_or_fail()

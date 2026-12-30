@@ -113,7 +113,7 @@ async fn a_split_payment_counts_its_cash_and_transfer_apart(app: Application) ->
         cash_part: Some(25_000),
         customer_id: None,
     };
-    let sale = actions::sales::record(&kasir, &shift, str::uuid(), &[line], &split).await?;
+    let sale = actions::sales::record(&kasir, &shift, str::uuid(), &[line], 0, &split).await?;
     // 1,5 kg left comes to Rp29.250, rounded to Rp29.000, so Rp10.000 goes back, and in cash.
     let returned = ReturnedLine {
         sale_item_id: sale.items().await?[0].id,
@@ -163,6 +163,7 @@ async fn sell(
         shift,
         str::uuid(),
         &lines,
+        0,
         &Payment {
             method: payment_method,
             paid_amount: Some(PLENTY_OF_CASH),

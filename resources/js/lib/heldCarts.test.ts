@@ -36,6 +36,13 @@ describe('holding a cart', () => {
         expect(cart.id).not.toBe(holdCart(lines, '', morning).id);
     });
 
+    test('keeps the potongan as typed', () => {
+        const lines = [{ product: parsel, quantity: '2', discount: '' }];
+
+        expect(holdCart(lines, '', morning, '5000').cart_discount).toBe('5000');
+        expect(holdCart(lines, '', morning).cart_discount).toBe('');
+    });
+
     test('forgets carts held on an earlier store day', () => {
         const lines = [{ product: jeruk, quantity: '1000', discount: '' }];
         // 23.30 WIB is still the 20th, and 00.30 WIB is already the 21st.

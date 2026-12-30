@@ -96,6 +96,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     const [paidAmount, setPaidAmount] = useState('');
     const [cashPart, setCashPart] = useState('');
     const [customerId, setCustomerId] = useState('');
+    const [cartDiscount, setCartDiscount] = useState('');
     const [heldCarts, setHeldCarts] = useHeldCarts();
     // The name of the held cart on screen, kept when it is held again.
     const [cartName, setCartName] = useState('');
@@ -107,10 +108,12 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     const paymentMethod: PaymentMethod = isSplit ? restMethod : paymentChoice;
     const matches = findProducts(products, search);
     const cartLines = cartLinesOf(lines);
-    const cart = priceCart(cartLines, settings.tax_percent);
+    const cart = priceCart(cartLines, settings.tax_percent, Number(cartDiscount));
     usePublishedCart(cartMessage(cartLines, cart));
     const discountLimit = cashier.role === 'pemilik' ? 100 : settings.max_discount_percent;
-    const isOverDiscountLimit = cart.discount * 100 > cart.fullPrice * discountLimit;
+    const isOverDiscountLimit = (cart.discount + cart.cartDiscount) * 100 > cart.fullPrice * discountLimit;
+    const beforeCartDiscount = cart.itemsTotal + cart.cartDiscount;
+    const isOverCartDiscount = Number(cartDiscount) > beforeCartDiscount;
     // Waiting sales go first, and a bon can't wait on this PC.
     const canBon = customers.length > 0 && !isKeptHere;
     const bonCustomer = customers.find((customer) => String(customer.id) === customerId);
@@ -132,18 +135,18 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
 
     /** Sets the cart on screen aside, for the cashier to serve someone else meanwhile. */
     function holdThisCart(name: string) {
-        setHeldCarts([...heldCarts, holdCart(lines, name, new Date())]);
-        showCart([], '');
+        setHeldCarts([...heldCarts, holdCart(lines, name, new Date(), cartDiscount)]);
+        showCart([], '', '');
         setDroppedNotice(undefined);
     }
 
     /** Brings a held cart back. One already on screen is held in its place. */
     function resumeCart(held: HeldCart) {
         const others = heldCarts.filter((cart) => cart.id !== held.id);
-        const onScreen = lines.length > 0 ? [holdCart(lines, cartName, new Date())] : [];
+        const onScreen = lines.length > 0 ? [holdCart(lines, cartName, new Date(), cartDiscount)] : [];
         const restored = restoreLines(held, products);
         setHeldCarts([...others, ...onScreen]);
-        showCart(restored.lines, held.name);
+        showCart(restored.lines, held.name, held.cart_discount ?? '');
         setDroppedNotice(
             restored.dropped.length > 0
                 ? `${restored.dropped.join(', ')} tidak dijual lagi, jadi dikeluarkan.`
@@ -155,9 +158,10 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
         setHeldCarts(heldCarts.filter((cart) => cart.id !== held.id));
     }
 
-    function showCart(next: CartDraftLine[], name: string) {
+    function showCart(next: CartDraftLine[], name: string, potongan: string) {
         setLines(next.map((line) => ({ ...line, key: nextKey.current++ })));
         setCartName(name);
+        setCartDiscount(potongan);
         setPaidAmount('');
         setCashPart('');
         searchInput.current?.focus();
@@ -208,6 +212,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
             ...(isSplit ? { cash_part: Number(cashPart) } : {}),
             tax_percent: settings.tax_percent,
             tax: cart.tax,
+            cart_discount: cart.cartDiscount,
             total: cart.total,
             items: lines.map(({ key, product, quantity, discount }, index) => ({
                 id: key,
@@ -217,7 +222,8 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                 price: cart.lines[index].price,
                 quantity: Number(quantity),
                 discount: Number(discount),
-                subtotal: cart.lines[index].subtotal,
+                cart_discount: cart.lines[index].cartDiscount,
+                subtotal: cart.lines[index].subtotal - cart.lines[index].cartDiscount,
                 is_markdown: cart.lines[index].isMarkdown,
             })),
         };
@@ -346,9 +352,27 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                             </ul>
                         )}
 
+                        {lines.length > 0 && discountLimit > 0 && (
+                            <CartDiscountField
+                                value={cartDiscount}
+                                onChange={setCartDiscount}
+                                max={beforeCartDiscount}
+                                onKeyDown={returnToSearch}
+                                error={
+                                    isOverCartDiscount ? 'Potongan lebih besar dari belanjaan.' : errors.cart_discount
+                                }
+                            />
+                        )}
+
                         <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-1 text-sm tabular-nums">
                             <dt className="text-ink/60">Jumlah</dt>
-                            <dd className="text-right">{formatRupiah(cart.itemsTotal)}</dd>
+                            <dd className="text-right">{formatRupiah(beforeCartDiscount)}</dd>
+                            {cart.cartDiscount > 0 && (
+                                <>
+                                    <dt className="text-ink/60">Potongan</dt>
+                                    <dd className="text-right">{formatRupiah(-cart.cartDiscount)}</dd>
+                                </>
+                            )}
                             {cart.tax > 0 && (
                                 <>
                                     <dt className="text-ink/60">Pajak {settings.tax_percent}%</dt>
@@ -417,7 +441,9 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                             {offlineError && <p className="text-sm text-brick">{offlineError}</p>}
                             <SubmitButton
                                 processing={processing}
-                                disabled={lines.length === 0 || isOverDiscountLimit || isOverBonLimit}
+                                disabled={
+                                    lines.length === 0 || isOverDiscountLimit || isOverCartDiscount || isOverBonLimit
+                                }
                             >
                                 Simpan dan cetak struk
                             </SubmitButton>
@@ -533,7 +559,7 @@ function HeldCartList({ carts, products, taxPercent, onResume, onDiscard }: Held
                 {carts.map((cart) => {
                     const name = cart.name || 'Tanpa nama';
                     const { lines } = restoreLines(cart, products);
-                    const total = priceCart(cartLinesOf(lines), taxPercent).total;
+                    const total = priceCart(cartLinesOf(lines), taxPercent, Number(cart.cart_discount ?? '')).total;
 
                     return (
                         <li key={cart.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
@@ -565,6 +591,55 @@ function HeldCartList({ carts, products, taxPercent, onResume, onDiscard }: Held
                 })}
             </ul>
         </section>
+    );
+}
+
+interface CartDiscountFieldProps {
+    value: string;
+    onChange: (cartDiscount: string) => void;
+    /** What the lines come to before it. */
+    max: number;
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+    error?: string;
+}
+
+/** Rupiah off the whole receipt, behind a button like each line's discount. */
+function CartDiscountField({ value, onChange, max, onKeyDown, error }: CartDiscountFieldProps) {
+    const [isOpen, setIsOpen] = useState(false);
+
+    if (!isOpen && value === '') {
+        return (
+            <button
+                type="button"
+                onClick={() => setIsOpen(true)}
+                className="mt-3 text-sm font-medium text-pine hover:underline"
+            >
+                Potongan per struk
+            </button>
+        );
+    }
+
+    return (
+        <div className="mt-3 flex flex-col gap-1">
+            <label className="flex items-center gap-3 text-sm">
+                <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={max}
+                    name="cart_discount"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    onKeyDown={onKeyDown}
+                    aria-label="Potongan per struk dalam rupiah"
+                    aria-invalid={error ? true : undefined}
+                    className="w-28 rounded-md bg-ink/[0.06] px-3 py-2 tabular-nums outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
+                    autoFocus
+                />
+                <span className="text-ink/60">rupiah potongan per struk, sebelum pajak</span>
+            </label>
+            {error && <p className="text-sm text-brick">{error}</p>}
+        </div>
     );
 }
 

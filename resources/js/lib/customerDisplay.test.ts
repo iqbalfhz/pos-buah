@@ -50,9 +50,21 @@ describe('cartMessage', () => {
                     subtotal: 75_000,
                 },
             ],
+            cartDiscount: 0,
             itemsTotal: 97_000,
             tax: 9_700,
             total: 106_500,
+        });
+    });
+
+    test('shows the potongan apart from the lines, which leave it out', () => {
+        const lines = [{ product: parsel, quantity: 2, discount: 0 }];
+
+        expect(cartMessage(lines, priceCart(lines, 0, 5_000))).toMatchObject({
+            lines: [{ subtotal: 150_000 }],
+            cartDiscount: 5_000,
+            itemsTotal: 145_000,
+            total: 145_000,
         });
     });
 

@@ -14,14 +14,14 @@ async fn the_stock_entry_page_lists_todays_entries(app: Application) -> laravel:
     let jeruk = create!(Product::factory() { name: "Jeruk Medan" }).await?;
 
     app.travel_to(store_time(22, 20, 0));
-    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(23, 7, 0));
-    actions::stock::receive(&rina, jeruk.id, 2_000, 40_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&rina, jeruk.id, 2_000, 40_000, 0, &budi, StockPayment::Lunas).await?;
     actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
     app.travel_to(store_time(23, 9, 0));
     // Only stock that came in is listed.
     actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
-    actions::stock::receive(&kasir, jeruk.id, 3_000, 60_000, &budi, StockPayment::Tempo).await?;
+    actions::stock::receive(&kasir, jeruk.id, 3_000, 60_000, 5_000, &budi, StockPayment::Tempo).await?;
     let latest = latest_movement().await?;
 
     // Karyawan see only what they recorded today.
@@ -34,6 +34,7 @@ async fn the_stock_entry_page_lists_todays_entries(app: Application) -> laravel:
         .equals("entries.0.product_name", "Jeruk Medan")
         .equals("entries.0.quantity", 3_000)
         .equals("entries.0.cost", 60_000)
+        .equals("entries.0.transport_cost", 5_000)
         .equals("entries.0.supplier_name", "Pak Budi")
         .equals("entries.0.on_credit", true)
         .equals("entries.0.user_name", kasir.name.as_str())
@@ -57,11 +58,11 @@ async fn cancelling_a_stock_entry_takes_its_stock_and_average_cost_back(app: App
     let kasir = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
     let apel = Product::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 5_000, 90_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 240_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 5_000, 90_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 240_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
     // Other products' stock doesn't hold jeruk's average cost.
-    actions::stock::receive(&kasir, apel.id, 1_000, 30_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, apel.id, 1_000, 30_000, 0, &budi, StockPayment::Lunas).await?;
     // (Rp18.000 x 5 kg + Rp240.000) / 15 kg.
     assert_eq!(Product::find_or_fail(jeruk.id).await?.avg_cost, 22_000);
 
@@ -105,8 +106,8 @@ async fn the_average_cost_stays_once_the_stock_changed_after_the_entry(app: Appl
     let budi = Supplier::factory().create().await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 90_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 240_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 90_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 240_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
     actions::stock::discard(&pemilik, jeruk.id, 12_000, "busuk").await?;
 
@@ -154,14 +155,14 @@ async fn karyawan_cancel_only_what_they_recorded_during_their_open_shift(app: Ap
     let jeruk = Product::factory().create().await?;
 
     app.travel_to(store_time(23, 7, 0));
-    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     let before_shift = latest_movement().await?;
     app.travel_to(store_time(23, 8, 0));
     let mut shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
-    actions::stock::receive(&rina, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&rina, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     let by_rina = latest_movement().await?;
     app.travel_to(store_time(23, 9, 0));
-    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     let during_shift = latest_movement().await?;
 
     assert_can_cancel(&app, &kasir, &during_shift, true).await;
@@ -200,7 +201,7 @@ async fn a_cancelled_entry_on_credit_is_no_longer_owed(app: Application) -> lara
     let budi = Supplier::factory().create().await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, &budi, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, 0, &budi, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
     let payment = actions::supplier_payments::record(&pemilik, None, &budi, 40_000).await?;
 
@@ -225,7 +226,7 @@ async fn only_stock_entries_are_shown_and_cancelled_here(app: Application) -> la
     let budi = Supplier::factory().create().await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     actions::stock::discard(&pemilik, jeruk.id, 500, "busuk").await?;
     let loss = latest_movement().await?;
 

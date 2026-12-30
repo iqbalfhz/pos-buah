@@ -210,6 +210,47 @@ test('a pickup receipt takes the deposit off before what is paid now', () => {
     expect(text).toContain('*Total: Rp83.000*\nDP pesanan: −Rp50.000\nTunai: Rp50.000\nKembalian: Rp17.000\n\n');
 });
 
+test('a delivered pickup adds the ongkir after the rounding', () => {
+    const delivered = { ...sale, total: 93_000, shipping_fee: 10_000, paid_amount: 100_000, change_amount: 7_000 };
+
+    const text = receiptText({ sale: delivered, items, itemsTotal: 75_000, cashier: 'Rina', settings });
+
+    expect(text).toContain('Pembulatan: −Rp250\nOngkir: Rp10.000\n*Total: Rp93.000*\nTunai: Rp100.000\n');
+});
+
+test('a potongan shows once under the items, before tax', () => {
+    const discounted = [
+        { ...items[0], cart_discount: 2_000, subtotal: 43_000 },
+        { ...items[1], cart_discount: 1_000, subtotal: 29_000 },
+    ];
+    // 11% of Rp72.000 is Rp7.920, and Rp79.920 rounds to Rp80.000.
+    const discountedSale = { ...sale, tax: 7_920, total: 80_000, change_amount: 20_000 };
+
+    const text = receiptText({
+        sale: discountedSale,
+        items: discounted,
+        itemsTotal: 72_000,
+        cashier: 'Rina',
+        settings,
+    });
+
+    expect(text).toContain(
+        [
+            'Apel Fuji',
+            '1,25 kg × Rp40.000 = Rp50.000',
+            'Diskon: −Rp5.000',
+            'Pisang',
+            '2 paket × Rp15.000 = Rp30.000',
+            '',
+            'Jumlah: Rp75.000',
+            'Potongan: −Rp3.000',
+            'Pajak 11%: Rp7.920',
+            'Pembulatan: +Rp80',
+            '*Total: Rp80.000*',
+        ].join('\n'),
+    );
+});
+
 test('a deposit that paid it all leaves nothing to pay at pickup', () => {
     const pickup = { ...sale, deposit: 83_000, paid_amount: 0, change_amount: 0 };
 
@@ -220,25 +261,29 @@ test('a deposit that paid it all leaves nothing to pay at pickup', () => {
     expect(text).not.toContain('Kembalian');
 });
 
-test('an order slip says when to pick it up and what is left to pay', () => {
-    const order: Order = {
-        id: 12,
-        customer_name: 'Bu Sari',
-        phone: '0812 3456 7890',
-        pickup_on: '2026-12-24',
-        note: 'Pita merah',
-        tax_percent: 11,
-        tax: 8_250,
-        total: 83_000,
-        deposit: 50_000,
-        deposit_method: 'transfer',
-        cancelled_at: null,
-        deposit_outcome: null,
-        refund_shift_id: null,
-        created_at: '2026-12-22T03:30:00Z',
-    };
-    const orderItems = items.map((item) => ({ ...item, product_id: item.id }));
+const order: Order = {
+    id: 12,
+    customer_name: 'Bu Sari',
+    phone: '0812 3456 7890',
+    pickup_on: '2026-12-24',
+    note: 'Pita merah',
+    is_delivery: false,
+    delivery_address: null,
+    delivery_time: null,
+    tax_percent: 11,
+    tax: 8_250,
+    total: 83_000,
+    shipping_fee: 0,
+    deposit: 50_000,
+    deposit_method: 'transfer',
+    cancelled_at: null,
+    deposit_outcome: null,
+    refund_shift_id: null,
+    created_at: '2026-12-22T03:30:00Z',
+};
+const orderItems = items.map((item) => ({ ...item, product_id: item.id }));
 
+test('an order slip says when to pick it up and what is left to pay', () => {
     expect(orderSlipText({ order, items: orderItems, cashier: 'Rina', settings })).toBe(
         [
             '*Buah Bang Iqbal*',
@@ -271,6 +316,26 @@ test('an order slip says when to pick it up and what is left to pay', () => {
     );
 });
 
+test('a delivered order slip tells the courier where to go and what to collect', () => {
+    const delivered: Order = {
+        ...order,
+        is_delivery: true,
+        delivery_address: 'Jl. Kenanga 7, Bekasi',
+        delivery_time: 'sekitar 10.00',
+        shipping_fee: 10_000,
+        total: 93_000,
+    };
+
+    const text = orderSlipText({ order: delivered, items: orderItems, cashier: 'Rina', settings });
+
+    expect(text).toContain(
+        'Pemesan: Bu Sari\nDiantar: Kamis, 24 Desember 2026, sekitar 10.00\nAlamat: Jl. Kenanga 7, Bekasi\nWA: 0812 3456 7890\nCatatan: Pita merah\n\n',
+    );
+    expect(text).toContain(
+        'Pembulatan: −Rp250\nOngkir: Rp10.000\n*Total: Rp93.000*\nDP (Transfer): Rp50.000\n*Tagih saat diantar: Rp43.000*\n',
+    );
+});
+
 const noEarnings: Earnings = {
     transactions: 0,
     sales: 0,
@@ -281,6 +346,7 @@ const noEarnings: Earnings = {
     stock_difference: 0,
     store_costs: 0,
     forfeited_deposits: 0,
+    shipping_fees: 0,
     profit: 0,
 };
 

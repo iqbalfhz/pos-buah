@@ -35,6 +35,13 @@ describe('subtotalOf', () => {
         // 333 g is Rp6.493,5 at Rp19.500/kg, less Rp632,7 of the discount.
         expect(subtotalOf(jeruk, 333)).toBe(5_861);
     });
+
+    test('takes off the share of the potongan as well', () => {
+        const withPotongan = { ...jeruk, cart_discount: 2_000, subtotal: 20_000 };
+
+        // 1 kg is Rp19.500, less Rp4.375 of discounts × 1.000 / 1.250.
+        expect(subtotalOf(withPotongan, 1_000)).toBe(16_000);
+    });
 });
 
 describe('refundOf', () => {

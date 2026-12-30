@@ -52,7 +52,7 @@ impl CashierSales {
 
     fn add_sale(&mut self, sale: &ValidSale) {
         self.transactions += 1;
-        self.sales += i64::from(sale.total);
+        self.sales += sale.sold();
     }
 
     fn add_return(&mut self, refund: &Refund) {

@@ -15,10 +15,11 @@ export interface Refund {
     remaining: number;
 }
 
-/** What `quantity` of a line comes to, with its share of the line's discount taken off. */
+/** What `quantity` of a line comes to, with its share of the line's discount and potongan taken off. */
 export function subtotalOf(item: SaleItem, quantity: number): number {
     const fullPrice = lineFullPrice(item, item.price, quantity);
-    const discount = Math.floor((item.discount * quantity) / item.quantity);
+    const discounts = item.discount + (item.cart_discount ?? 0);
+    const discount = Math.floor((discounts * quantity) / item.quantity);
 
     return fullPrice - discount;
 }

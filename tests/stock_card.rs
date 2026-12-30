@@ -22,11 +22,11 @@ async fn a_stock_card_shows_each_change_between_the_days_opening_and_closing_sto
     let apel = Product::factory().create().await?;
 
     app.travel_to(store_time(21, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
 
     app.travel_to(store_time(22, 7, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, &ani, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, apel.id, 3_000, 90_000, &ani, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, 0, &ani, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 3_000, 90_000, 0, &ani, StockPayment::Lunas).await?;
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
     app.travel_to(store_time(22, 10, 0));
     sell(&kasir, &shift, &[(&jeruk, 1_000)]).await?;
@@ -42,7 +42,7 @@ async fn a_stock_card_shows_each_change_between_the_days_opening_and_closing_sto
     count(&pemilik, &jeruk, 13_050, 13_000).await?;
 
     app.travel_to(store_time(23, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, 0, &budi, StockPayment::Lunas).await?;
 
     let kasir_name = kasir.name.as_str();
     app.get(format!(
@@ -99,7 +99,7 @@ async fn a_weeks_stock_card_adds_up_sales_one_day_at_a_time(app: Application) ->
 
     // The week runs from Monday 21 to Sunday 27 December.
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(21, 9, 0));
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 500_000).await?;
     let monday = sell(&kasir, &shift, &[(&jeruk, 1_000)]).await?;
@@ -110,8 +110,8 @@ async fn a_weeks_stock_card_adds_up_sales_one_day_at_a_time(app: Application) ->
     actions::sales::void(&pemilik, &monday, "Pembeli batal").await?;
     // Only sales and voids add up: two stock entries in a row stay two lines.
     app.travel_to(store_time(23, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 15_000, &ani, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 15_000, 0, &ani, StockPayment::Lunas).await?;
 
     app.get(format!(
         "/products/{}/stock-movements?period=minggu&date=2026-12-24",
@@ -156,7 +156,7 @@ async fn a_day_without_changes_keeps_its_stock(app: Application) -> laravel::Res
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
 
     app.get(format!("/products/{}/stock-movements?date=2026-12-22", jeruk.id))
         .acting_as(&pemilik)
@@ -176,7 +176,7 @@ async fn a_cancelled_stock_entry_shows_on_the_stock_card(app: Application) -> la
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
     app.travel_to(store_time(22, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = StockMovement::query().first_or_fail().await?;
     app.travel_to(store_time(22, 9, 30));
     actions::stock::cancel_entry(&pemilik, &entry, "Salah produk").await?;
@@ -220,7 +220,7 @@ async fn returns_to_suppliers_show_on_the_stock_card(app: Application) -> larave
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
     app.travel_to(store_time(22, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 75_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = StockMovement::query().first_or_fail().await?;
     app.travel_to(store_time(22, 9, 30));
     let returned = actions::stock::return_to_supplier(&pemilik, &entry, 1_000, "Busuk", Some(false)).await?;
@@ -342,6 +342,7 @@ async fn sell(cashier: &User, shift: &Shift, items: &[(&Product, u32)]) -> larav
         shift,
         str::uuid(),
         &lines,
+        0,
         &Payment {
             method: PaymentMethod::Qris,
             paid_amount: None,

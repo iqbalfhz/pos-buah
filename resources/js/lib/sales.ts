@@ -54,9 +54,9 @@ export function formatRounding(amount: number): string {
     return amount > 0 ? `+${formatRupiah(amount)}` : formatRupiah(amount);
 }
 
-/** What the Rp500 rounding added to the sale, or took off it. */
-export function roundingOf(sale: Pick<ReceiptSale, 'total' | 'tax'>, itemsTotal: number): number {
-    return sale.total - itemsTotal - sale.tax;
+/** What the Rp500 rounding added to the sale, or took off it. A delivery's ongkir comes after it. */
+export function roundingOf(sale: Pick<ReceiptSale, 'total' | 'tax' | 'shipping_fee'>, itemsTotal: number): number {
+    return sale.total - itemsTotal - sale.tax - (sale.shipping_fee ?? 0);
 }
 
 /** Like "1,25 kg × Rp40.000". */
@@ -66,9 +66,14 @@ export function formatItemPrice(item: SaleItem): string {
     return item.is_markdown ? `${price} (obral)` : price;
 }
 
-/** A receipt line before its discount. */
+/** A receipt line before its discount and its share of the potongan. */
 export function amountBeforeDiscount(item: SaleItem): number {
-    return item.subtotal + item.discount;
+    return item.subtotal + item.discount + (item.cart_discount ?? 0);
+}
+
+/** The potongan per struk, which the receipt shows once under its lines. */
+export function cartDiscountOf(items: SaleItem[]): number {
+    return items.reduce((total, item) => total + (item.cart_discount ?? 0), 0);
 }
 
 /** Tags the cashier screen kept for "Transaksi baru", so each new sale throws away the old copy. */

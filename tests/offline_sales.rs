@@ -101,6 +101,59 @@ async fn offline_discounts_and_tax_are_saved_as_printed(app: Application) -> lar
 }
 
 #[laravel::test]
+async fn an_offline_potongan_is_saved_as_printed_and_flagged_over_the_limit(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let mut settings = Settings::current().await?;
+    update!(settings {
+        max_discount_percent: 10_u32
+    })
+    .await?;
+    // Rp24.375 of jeruk, with a Rp2.375 potongan.
+    let with_potongan = async |sequence: u32, cart_discount: u32, total: u32| -> laravel::Result<Value> {
+        let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), sequence).await?;
+        sale["cart_discount"] = json!(cart_discount);
+        sale["total"] = json!(total);
+        Ok(sale)
+    };
+
+    send(&app, &kasir, &with_potongan(1, 2_375, 22_000).await?)
+        .await
+        .assert_no_content();
+
+    let saved = Sale::query().first_or_fail().await?;
+    assert_eq!((saved.total, saved.recalculated_total), (22_000, Some(22_000)));
+    assert!(!saved.needs_review);
+    let item = SaleItem::query().first_or_fail().await?;
+    assert_eq!((item.discount, item.cart_discount, item.subtotal), (0, 2_375, 22_000));
+
+    // 10% of Rp24.375 is Rp2.437, so the fruit left anyway, but pemilik get to look.
+    send(&app, &kasir, &with_potongan(2, 2_500, 22_000).await?)
+        .await
+        .assert_no_content();
+    let saved = Sale::query().latest(Sale::id).first_or_fail().await?;
+    assert_eq!((saved.total, saved.recalculated_total), (22_000, Some(22_000)));
+    assert!(saved.needs_review);
+
+    // Nobody can take off more than the belanjaan.
+    send(&app, &kasir, &with_potongan(3, 24_376, 0).await?)
+        .await
+        .assert_invalid(&["cart_discount"]);
+    assert_eq!(Sale::query().count().await?, 2);
+
+    // The price fell below the potongan before this one arrived, which then takes all of it.
+    let sale = with_potongan(4, 20_000, 4_500).await?;
+    let mut jeruk = jeruk;
+    update!(jeruk { price: 10_000_u32 }).await?;
+    send(&app, &kasir, &sale).await.assert_no_content();
+    let saved = Sale::query().latest(Sale::id).first_or_fail().await?;
+    assert_eq!((saved.total, saved.recalculated_total), (4_500, Some(0)));
+    assert!(saved.needs_review);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn offline_discounts_over_the_limit_are_flagged(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().on_shift().create().await?;
     let jeruk = jeruk().await?;

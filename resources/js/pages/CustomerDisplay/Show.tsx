@@ -93,12 +93,11 @@ function CartScreen({ cart }: { cart: Cart }) {
 
             <section className="flex flex-col justify-end border-t border-ink/10 bg-white/60 px-6 py-8 sm:px-10 lg:border-t-0 lg:border-l">
                 <dl className="text-lg text-ink/60 tabular-nums">
-                    {cart.tax > 0 && (
-                        <>
-                            <Amount label="Jumlah">{formatRupiah(cart.itemsTotal)}</Amount>
-                            <Amount label="Pajak">{formatRupiah(cart.tax)}</Amount>
-                        </>
+                    {(cart.tax > 0 || cart.cartDiscount > 0) && (
+                        <Amount label="Jumlah">{formatRupiah(cart.itemsTotal + cart.cartDiscount)}</Amount>
                     )}
+                    {cart.cartDiscount > 0 && <Amount label="Potongan">{formatRupiah(-cart.cartDiscount)}</Amount>}
+                    {cart.tax > 0 && <Amount label="Pajak">{formatRupiah(cart.tax)}</Amount>}
                     {rounding !== 0 && <Amount label="Pembulatan">{formatRounding(rounding)}</Amount>}
                 </dl>
                 <p className="mt-4 text-xl font-medium">Total</p>

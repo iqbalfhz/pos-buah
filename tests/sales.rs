@@ -1,4 +1,5 @@
 use app::actions;
+use app::actions::sale_returns::ReturnedLine;
 use app::actions::sales::{Payment, SaleLine};
 use app::models::{
     Customer, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, ShiftKind,
@@ -124,6 +125,73 @@ async fn discounts_come_off_before_tax_is_added(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
+async fn a_potongan_comes_off_the_whole_receipt_before_tax(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().on_shift().create().await?;
+    let mut settings = Settings::current().await?;
+    update!(settings { tax_percent: 10_u32 }).await?;
+    let apel = create!(Product::factory() { price: 30_000_u32 }).await?;
+    let parsel = create!(Product::factory().paket() { price: 45_000_u32 }).await?;
+    // Rp55.000 and Rp45.000 once the apel's own discount is off.
+    let with_potongan = |cart_discount: u32| {
+        let mut sale = qris(&[(&apel, 2_000), (&parsel, 1)]);
+        sale["items"][0]["discount"] = json!(5_000);
+        sale["cart_discount"] = json!(cart_discount);
+        sale
+    };
+
+    app.post("/sales")
+        .acting_as(&pemilik)
+        .json(with_potongan(100_001))
+        .await
+        .assert_invalid(&["cart_discount"]);
+    assert_eq!(Sale::query().count().await?, 0);
+
+    let sale = sell(&app, &pemilik, with_potongan(3_333)).await?;
+    let items = items_of(&sale).await?;
+    // Shared by what each line comes to, the rupiah left over going to the first line.
+    assert_eq!((items[0].cart_discount, items[1].cart_discount), (1_834, 1_499));
+    assert_eq!((items[0].discount, items[1].discount), (5_000, 0));
+    assert_eq!(subtotals(&items), [53_166, 43_501]);
+    // 10% of Rp96.667 is Rp9.666, and Rp106.333 rounds to Rp106.500.
+    assert_eq!((sale.tax, sale.total), (9_666, 106_500));
+    app.get("/reports")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("discounts", 5_000 + 3_333);
+
+    // The parsel comes back without its share of the potongan: Rp53.166 and its tax round to Rp58.500.
+    let parsel_back = ReturnedLine {
+        sale_item_id: items[1].id,
+        quantity: 1,
+        discarded: false,
+    };
+    let sale_return = actions::sale_returns::record(&pemilik, &sale, &[parsel_back], "Rusak", None).await?;
+    assert_eq!((sale_return.refund, sale_return.tax), (48_000, 4_350));
+
+    // A line given away whole has no room for any of it, not even the rupiah left over.
+    let mut given_away = qris(&[(&parsel, 1), (&apel, 1_000), (&parsel, 1)]);
+    given_away["items"][0]["discount"] = json!(45_000);
+    given_away["cart_discount"] = json!(1_001);
+    let sale = sell(&app, &pemilik, given_away).await?;
+    let shares: Vec<u32> = items_of(&sale).await?.iter().map(|item| item.cart_discount).collect();
+    assert_eq!(shares, [0, 401, 600]);
+
+    // Exactly by value: Rp2.002 of Rp60.000, Rp1.501,5 of Rp45.000, and Rp500,5 of Rp15.000.
+    let mut sale = qris(&[(&apel, 2_000), (&parsel, 1), (&apel, 500)]);
+    sale["cart_discount"] = json!(4_004);
+    let sale = sell(&app, &pemilik, sale).await?;
+    let shares: Vec<u32> = items_of(&sale).await?.iter().map(|item| item.cart_discount).collect();
+    assert_eq!(shares, [2_003, 1_501, 500]);
+
+    // The whole belanjaan may go.
+    let sale = sell(&app, &pemilik, with_potongan(100_000)).await?;
+    assert_eq!((sale.tax, sale.total), (0, 0));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn karyawan_discounts_stay_within_the_limit(app: Application) -> laravel::Result<()> {
     let kasir = User::factory().on_shift().create().await?;
     let parsel = create!(Product::factory().paket() { price: 50_000_u32 }).await?;
@@ -150,6 +218,18 @@ async fn karyawan_discounts_stay_within_the_limit(app: Application) -> laravel::
     app.post("/sales")
         .acting_as(&kasir)
         .json(discounted(10_001))
+        .await
+        .assert_invalid(&["items"]);
+    // ...counting the potongan along with the lines' own discounts.
+    let with_potongan = |cart_discount: u32| {
+        let mut sale = discounted(4_000);
+        sale["cart_discount"] = json!(cart_discount);
+        sale
+    };
+    assert_eq!(sell(&app, &kasir, with_potongan(6_000)).await?.total, 90_000);
+    app.post("/sales")
+        .acting_as(&kasir)
+        .json(with_potongan(6_001))
         .await
         .assert_invalid(&["items"]);
 
@@ -662,6 +742,7 @@ async fn a_search_shows_only_the_newest_receipts(app: Application) -> laravel::R
             &shift,
             str::uuid(),
             &lines,
+            0,
             &Payment {
                 method: PaymentMethod::Qris,
                 paid_amount: None,

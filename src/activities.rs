@@ -195,17 +195,19 @@ async fn orders(day: StoreDays) -> laravel::Result<Vec<Activity>> {
         )
         .get()
         .await?;
-    let names: HashMap<u64, String> = orders
+    let names: HashMap<u64, (String, bool)> = orders
         .iter()
-        .map(|order| (order.id, order.customer_name.clone()))
+        .map(|order| (order.id, (order.customer_name.clone(), order.is_delivery)))
         .collect();
 
     let picked_up = pickups.into_iter().filter_map(|sale| {
         let order_id = sale.order_id?;
+        let (name, is_delivery) = &names[&order_id];
+        let handed_over = if *is_delivery { "diantar" } else { "diambil" };
         let activity = Activity::new(
             sale.created_at,
             sale.user_id,
-            format!("Pesanan diambil · {}", names[&order_id]),
+            format!("Pesanan {handed_over} · {name}"),
             format!("/orders/{order_id}"),
         );
 
@@ -219,6 +221,11 @@ async fn orders(day: StoreDays) -> laravel::Result<Vec<Activity>> {
             format!("/orders/{}", order.id),
         )
         .details((order.deposit > 0).then(|| format!("DP {}", rupiah(order.deposit))))
+        .details(
+            order
+                .is_delivery
+                .then(|| format!("Diantar, ongkir {}", rupiah(order.shipping_fee))),
+        )
         .amount(order.total)
         .and_cancellation(order.cancelled_at, order.cancelled_by, order.cancel_reason)
     });
@@ -384,7 +391,11 @@ fn stock_activity(movement: &StockMovement, product: &Product) -> Option<Activit
     let activity = match movement.kind {
         MovementKind::Masuk => {
             let credit = if movement.on_credit { ", tempo" } else { "" };
-            let detail = format!("{}{credit}", with_supplier(quantity, "dari", movement));
+            let transport = match movement.transport_cost {
+                0 => String::new(),
+                transport_cost => format!(", ongkos {}", rupiah(transport_cost)),
+            };
+            let detail = format!("{}{credit}{transport}", with_supplier(quantity, "dari", movement));
 
             listed("Stok masuk", format!("/stock-entries/{}", movement.id)).details([detail])
         }

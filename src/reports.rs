@@ -165,11 +165,18 @@ pub struct ValidSale {
     total: u32,
     /// Part of the total an order paid before.
     deposit: u32,
+    /// Part of the total a delivered order charged to bring it.
+    shipping_fee: u32,
     /// Value of the stock it took, which is minus like the movements it sums.
     stock_value: i64,
 }
 
 impl ValidSale {
+    /// What it sold, the ongkir left out.
+    fn sold(&self) -> i64 {
+        i64::from(self.total) - i64::from(self.shipping_fee)
+    }
+
     pub async fn during(days: StoreDays, cashier: Option<&User>) -> laravel::Result<Vec<ValidSale>> {
         db::table("sales")
             .join("stock_movements", StockMovement::sale_id.eq(Sale::id))
@@ -185,6 +192,7 @@ impl ValidSale {
                 "sales.tax",
                 "sales.total",
                 "sales.deposit",
+                "sales.shipping_fee",
             ])
             .add_select([StockMovement::cost.sum().alias("stock_value")])
             .group_by([Sale::id])
@@ -342,6 +350,8 @@ pub struct Earnings {
     store_costs: i64,
     /// Deposits the store kept from cancelled orders.
     forfeited_deposits: i64,
+    /// Ongkir of delivered orders: no fruit sold, but profit.
+    shipping_fees: i64,
     profit: i64,
 }
 
@@ -375,12 +385,14 @@ impl Earnings {
         self.stock_difference += other.stock_difference;
         self.store_costs += other.store_costs;
         self.forfeited_deposits += other.forfeited_deposits;
+        self.shipping_fees += other.shipping_fees;
         self.profit += other.profit;
     }
 
     fn add_sale(&mut self, sale: &ValidSale) {
         self.transactions += 1;
-        self.sales += i64::from(sale.total);
+        self.sales += sale.sold();
+        self.shipping_fees += i64::from(sale.shipping_fee);
         self.tax += i64::from(sale.tax);
         self.cost -= sale.stock_value;
         self.profit += i64::from(sale.total) - i64::from(sale.tax) + sale.stock_value;
@@ -703,9 +715,11 @@ pub struct PricedProduct {
     supplier_prices: Vec<SupplierPrice>,
 }
 
+/// What the fruit cost by the time it was in the store, ongkos angkut included.
 #[derive(Serialize)]
 pub struct LastPurchase {
     unit_cost: i64,
+    includes_transport: bool,
     bought_at: Timestamp,
 }
 
@@ -730,7 +744,9 @@ impl PricedProduct {
             .into_iter()
             .map(|product| PricedProduct {
                 last_purchase: last_stock_in.remove(&product.id).map(|movement| LastPurchase {
-                    unit_cost: product.unit_cost_of(movement.cost, movement.quantity),
+                    unit_cost: product
+                        .unit_cost_of(movement.cost + i64::from(movement.transport_cost), movement.quantity),
+                    includes_transport: movement.transport_cost > 0,
                     bought_at: movement.created_at,
                 }),
                 supplier_prices: SupplierPrice::of(&product, supplier_stock_in.remove(&product.id).unwrap_or_default()),
@@ -1215,7 +1231,7 @@ impl HourSales {
 
     fn add(&mut self, sale: &ValidSale) {
         self.transactions += 1;
-        self.sales += i64::from(sale.total);
+        self.sales += sale.sold();
     }
 }
 
@@ -1294,13 +1310,20 @@ pub async fn sales_to_review() -> laravel::Result<Vec<Sale>> {
         .await
 }
 
-/// Discounts on sales that weren't voided, which those sales already left out of their totals.
+/// Discounts and potongan on sales that weren't voided, which those sales already left out of their totals.
 pub async fn discounts(days: StoreDays) -> laravel::Result<i64> {
+    let line_discounts = discount_sum(days, SaleItem::discount).await?;
+    let cart_discounts = discount_sum(days, SaleItem::cart_discount).await?;
+
+    Ok(line_discounts + cart_discounts)
+}
+
+async fn discount_sum(days: StoreDays, column: Column<SaleItem, u32>) -> laravel::Result<i64> {
     let total: Option<i64> = db::table("sale_items")
         .join("sales", SaleItem::sale_id.eq(Sale::id))
         .filter(Sale::voided_at.is_null())
         .filter(days.include(Sale::created_at)?)
-        .sum(SaleItem::discount)
+        .sum(column)
         .await?;
 
     Ok(total.unwrap_or(0))
@@ -1406,6 +1429,7 @@ pub struct StockEntry {
     id: u64,
     quantity: i64,
     cost: i64,
+    transport_cost: u32,
     supplier_name: Option<String>,
     on_credit: bool,
     cancelled_at: Option<Timestamp>,

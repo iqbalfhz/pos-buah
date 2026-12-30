@@ -159,7 +159,7 @@ export default function ToCheck(props: Props) {
                             href={`/orders/${order.id}`}
                             action="Buka pesanan"
                         >
-                            {describeDueOrder(order.customer_name, order.pickup_on, today)}
+                            {describeDueOrder(order, today)}
                         </CheckItem>
                     ))}
                     {uncheckedPayments.map((day) => (

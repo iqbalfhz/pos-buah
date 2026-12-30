@@ -20,7 +20,15 @@ export type DisplayLine = {
     subtotal: number;
 };
 
-type CartMessage = { kind: 'cart'; lines: DisplayLine[]; itemsTotal: number; tax: number; total: number };
+/** `itemsTotal` is after the potongan `cartDiscount`, which the lines leave out. */
+type CartMessage = {
+    kind: 'cart';
+    lines: DisplayLine[];
+    cartDiscount: number;
+    itemsTotal: number;
+    tax: number;
+    total: number;
+};
 /** `cashPart` is the cash of a split payment, the rest going by `method`. */
 type PaidMessage = { kind: 'paid'; due: number; method: PaymentMethod; paid: number; change: number; cashPart: number };
 
@@ -39,6 +47,7 @@ export function cartMessage(lines: CartLine[], cart: PricedCart): CartMessage {
             discount,
             subtotal: cart.lines[index].subtotal,
         })),
+        cartDiscount: cart.cartDiscount,
         itemsTotal: cart.itemsTotal,
         tax: cart.tax,
         total: cart.total,

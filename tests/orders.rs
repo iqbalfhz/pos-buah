@@ -174,6 +174,131 @@ async fn a_picked_up_order_sells_at_its_ordered_prices(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn a_delivered_order_charges_an_ongkir_that_is_not_fruit_sold(app: Application) -> laravel::Result<()> {
+    let mut settings = Settings::current().await?;
+    update!(settings { tax_percent: 10_u32 }).await?;
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    actions::shifts::open(&pemilik, ShiftKind::Reguler, 0).await?;
+    let parsel = create!(Product::factory().paket() {
+        price: 275_000,
+        stock: 3,
+        avg_cost: 190_000,
+    })
+    .await?;
+    let delivered = |changes: Value| {
+        let mut input = order_of(&parsel, 1, 100_000, "transfer");
+        merge(
+            &mut input,
+            json!({
+                "delivery": true,
+                "delivery_address": "Jl. Melati 5, RT 03",
+                "phone": "0812 1111 2222",
+                "delivery_time": "sekitar 10.00",
+                "shipping_fee": 15_000,
+            }),
+        );
+        merge(&mut input, changes);
+        input
+    };
+
+    // The courier needs where to go and whom to call.
+    for (field, changes) in [
+        ("delivery_address", json!({ "delivery_address": " " })),
+        // As the order form sends it.
+        ("delivery_address", json!({ "delivery": "1", "delivery_address": null })),
+        ("phone", json!({ "phone": null })),
+        ("shipping_fee", json!({ "shipping_fee": 1_000_001 })),
+    ] {
+        app.post("/orders")
+            .acting_as(&pemilik)
+            .json(delivered(changes))
+            .await
+            .assert_invalid(&[field]);
+    }
+    assert_eq!(Order::query().count().await?, 0);
+
+    let order = take_order(&app, &pemilik, delivered(json!({}))).await?;
+    // Rp275.000 and 10% tax, then the ongkir, which isn't taxed.
+    assert!(order.is_delivery);
+    assert_eq!(
+        (order.total, order.tax, order.shipping_fee, order.rest()),
+        (317_500, 27_500, 15_000, 217_500)
+    );
+    assert_eq!(order.delivery_address.as_deref(), Some("Jl. Melati 5, RT 03"));
+    assert_eq!(order.delivery_time.as_deref(), Some("sekitar 10.00"));
+
+    // An order picked up keeps no address or ongkir.
+    let mut picked_up = order_of(&parsel, 1, 0, "");
+    merge(
+        &mut picked_up,
+        json!({ "delivery": "0", "delivery_address": "Jl. Mawar", "delivery_time": "pagi", "shipping_fee": 5_000 }),
+    );
+    let picked_up = take_order(&app, &pemilik, picked_up).await?;
+    assert!(!picked_up.is_delivery);
+    assert_eq!(
+        (
+            picked_up.delivery_address,
+            picked_up.delivery_time,
+            picked_up.shipping_fee,
+            picked_up.total
+        ),
+        (None, None, 0, 302_500)
+    );
+    // The DP may cover the ongkir too.
+    let paid_in_full = take_order(&app, &pemilik, delivered(json!({ "deposit": 317_500 }))).await?;
+    assert_eq!((paid_in_full.deposit, paid_in_full.rest()), (317_500, 0));
+
+    // The address is as private as the phone: karyawan who didn't take the order go by the paper.
+    app.travel_to(store_time(23, 11, 0));
+    let karyawan = User::factory().on_shift().create().await?;
+    app.get(format!("/orders/{}", order.id))
+        .acting_as(&karyawan)
+        .await
+        .assert_inertia()
+        .equals("order.is_delivery", true)
+        .equals("order.delivery_address", Value::Null)
+        .equals("order.phone", Value::Null)
+        .equals("order.delivery_time", "sekitar 10.00")
+        .equals("order.shipping_fee", 15_000);
+    app.get(format!("/orders/{}", order.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("order.delivery_address", "Jl. Melati 5, RT 03");
+
+    // The courier brings back what was left to pay, ongkir included.
+    pick_up(
+        &app,
+        &karyawan,
+        &order,
+        json!({ "payment_method": "cash", "paid_amount": 220_000 }),
+    )
+    .await
+    .assert_redirect();
+    let sale = Sale::query().first_or_fail().await?;
+    assert_eq!(
+        (sale.total, sale.shipping_fee, sale.change_amount),
+        (317_500, 15_000, 2_500)
+    );
+    assert_eq!(open_shift_of(&karyawan).await?.expected_cash().await?, 217_500);
+
+    // Rp302.500 of fruit less Rp27.500 tax and Rp190.000 cost, and the ongkir on top.
+    app.get("/reports?period=hari&date=2026-12-23")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("total.sales", 302_500)
+        .equals("total.shipping_fees", 15_000)
+        .equals("total.profit", 100_000)
+        .equals("payments.cash", 217_500)
+        .equals("hourly.hours.0.sales", 302_500)
+        .equals("cashiers.0.sales", 302_500);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_order_checks_its_deposit_and_pickup_day(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(21, 10, 0));
     let karyawan = User::factory().on_shift().create().await?;

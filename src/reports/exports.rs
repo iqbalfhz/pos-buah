@@ -28,7 +28,7 @@ const MONTH_FORMAT: &str = "%Y-%m";
 const NO_SUPPLIER: &str = "Tanpa pemasok";
 
 /// After the day or the month each row adds up.
-const FIGURE_HEADERS: [&str; 13] = [
+const FIGURE_HEADERS: [&str; 14] = [
     "Transaksi",
     "Penjualan",
     "Retur",
@@ -38,12 +38,13 @@ const FIGURE_HEADERS: [&str; 13] = [
     "Selisih stok opname",
     "Biaya toko",
     "DP hangus",
+    "Ongkir",
     "Laba",
     "Gaji dibayar",
     "Biaya di luar laci",
     "Laba bersih",
 ];
-const SALE_HEADERS: [&str; 12] = [
+const SALE_HEADERS: [&str; 13] = [
     "Nomor struk",
     "Waktu",
     "Kasir",
@@ -53,6 +54,7 @@ const SALE_HEADERS: [&str; 12] = [
     "Diskon",
     "Pajak",
     "DP",
+    "Ongkir",
     "Total",
     "Retur",
     "Status",
@@ -317,6 +319,7 @@ fn figure_row(label: String, earnings: &Earnings, paid: &Paid) -> Vec<Cell> {
         Cell::Number(earnings.stock_difference),
         Cell::Number(earnings.store_costs),
         Cell::Number(earnings.forfeited_deposits),
+        Cell::Number(earnings.shipping_fees),
         Cell::Number(earnings.profit),
         Cell::Number(paid.wages),
         Cell::Number(paid.expenses),
@@ -420,7 +423,10 @@ impl SaleDetails {
 
     fn row(&self, sale: &Sale) -> laravel::Result<Vec<Cell>> {
         let items = self.items.get(&sale.id).map(Vec::as_slice).unwrap_or_default();
-        let discount: i64 = items.iter().map(|item| i64::from(item.discount)).sum();
+        let discount: i64 = items
+            .iter()
+            .map(|item| i64::from(item.discount) + i64::from(item.cart_discount))
+            .sum();
 
         Ok(vec![
             Cell::Text(sale.number.clone()),
@@ -432,6 +438,7 @@ impl SaleDetails {
             Cell::Number(discount),
             Cell::Number(i64::from(sale.tax)),
             Cell::Number(i64::from(sale.deposit)),
+            Cell::Number(i64::from(sale.shipping_fee)),
             Cell::Number(i64::from(sale.total)),
             Cell::Number(self.refunds.get(&sale.id).copied().unwrap_or(0)),
             Cell::Text(status_of(sale).to_owned()),

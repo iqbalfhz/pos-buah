@@ -169,7 +169,8 @@ function CostNotes({ product }: { product: PricedProduct }) {
             {product.avg_cost > 0 ? `Modal ${formatRupiah(product.avg_cost)}/${unit}` : 'Modal belum ada'}
             {purchase && (
                 <span className="block">
-                    Beli terakhir {formatRupiah(purchase.unit_cost)}/{unit}, {formatStoreDay(purchase.bought_at)}
+                    Beli terakhir {formatRupiah(purchase.unit_cost)}/{unit}
+                    {purchase.includes_transport && ' termasuk ongkos'}, {formatStoreDay(purchase.bought_at)}
                 </span>
             )}
             {/* One supplier has nothing to compare with, and the line above already shows their price. */}

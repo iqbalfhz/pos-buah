@@ -122,7 +122,7 @@ async fn profit_counts_valid_sales_and_discarded_fruit(app: Application) -> lara
     actions::sales::void(&kasir, &voided, "Salah buah").await?;
     actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
     // A later price or cost change leaves past profit alone...
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, 0, &budi, StockPayment::Lunas).await?;
 
     app.get("/reports")
         .acting_as(&pemilik)
@@ -448,6 +448,7 @@ async fn tax_is_no_profit_and_discounts_are_listed(app: Application) -> laravel:
             &shift,
             str::uuid(),
             &discounted,
+            0,
             &Payment {
                 method: PaymentMethod::Qris,
                 paid_amount: None,
@@ -639,22 +640,22 @@ async fn pemilik_see_what_was_bought_from_each_supplier(app: Application) -> lar
 
     // Bought before the week, given back during it.
     app.travel_to(store_time(18, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Tempo).await?;
     let before_the_week = latest_entry().await?;
     app.travel_to(store_time(21, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 80_000, &budi, StockPayment::Tempo).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 80_000, 0, &budi, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, 0, &budi, StockPayment::Lunas).await?;
     app.travel_to(store_time(22, 9, 0));
     actions::stock::return_to_supplier(&pemilik, &before_the_week, 2_000, "Busuk", None).await?;
-    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &sri, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 170_000, &sri, StockPayment::Tempo).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 50_000, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, 0, &sri, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 170_000, 0, &sri, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 50_000, 0, &sri, StockPayment::Lunas).await?;
     actions::stock::cancel_entry(&pemilik, &latest_entry().await?, "Salah harga").await?;
     // As much as Pak Budi bought, so the name puts him first.
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 110_000, &agus, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 110_000, 0, &agus, StockPayment::Lunas).await?;
     // Entries typed before suppliers were kept have none, and come last however much they cost.
     app.travel_to(store_time(23, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 20_000, 500_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 20_000, 500_000, 0, &budi, StockPayment::Lunas).await?;
     let mut nameless = latest_entry().await?;
     update!(nameless {
         supplier_id: None::<u64>,
@@ -666,7 +667,7 @@ async fn pemilik_see_what_was_bought_from_each_supplier(app: Application) -> lar
     actions::supplier_payments::record(&pemilik, None, &budi, 130_000).await?;
     update!(sri { name: "Bu Sri Rahayu" }).await?;
     app.travel_to(store_time(28, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 100_000, &joko, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 100_000, 0, &joko, StockPayment::Lunas).await?;
 
     app.get("/reports?period=minggu&date=2026-12-21")
         .acting_as(&pemilik)
@@ -783,7 +784,7 @@ async fn daily_reports_list_typed_stock_notes(app: Application) -> laravel::Resu
     let kasir = User::factory().create().await?;
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
     let jeruk = jeruk().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
     sell(&kasir, &shift, PaymentMethod::Qris, &[(&jeruk, 1_000)]).await?;
     actions::stock::discard(&kasir, jeruk.id, 500, "busuk").await?;
 
@@ -808,7 +809,7 @@ async fn daily_reports_list_cancelled_stock_entries(app: Application) -> laravel
     app.travel_to(store_time(21, 10, 0));
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = jeruk().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = StockMovement::query().first_or_fail().await?;
     actions::stock::cancel_entry(&pemilik, &entry, "Salah produk").await?;
 
@@ -1248,6 +1249,7 @@ async fn sell(
         shift,
         str::uuid(),
         &lines,
+        0,
         &Payment {
             method: payment_method,
             paid_amount: Some(PLENTY_OF_CASH),

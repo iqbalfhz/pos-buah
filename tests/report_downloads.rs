@@ -1,13 +1,13 @@
 use std::io::{Cursor, Read};
 
 use app::actions;
-use app::actions::orders::NewOrder;
+use app::actions::orders::{Delivery, NewOrder};
 use app::actions::payrolls::Adjustment;
 use app::actions::sale_returns::ReturnedLine;
 use app::actions::sales::{Payment, SaleLine};
 use app::models::{
     CashOutKind, Customer, PaymentMethod, Payroll, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind,
-    StockMovement, StockPayment, Supplier, User,
+    StockMovement, StockPayment, Supplier, User, store_now,
 };
 use laravel::model::{create, update};
 use laravel::str;
@@ -17,8 +17,9 @@ use laravel::time::{ZonedDateTime, civil};
 use zip::ZipArchive;
 
 const BOM: &str = "\u{feff}";
-const DAY_HEADER: &str = "Tanggal;Transaksi;Penjualan;Retur;Pajak;Modal;Terbuang;Selisih stok opname;Biaya toko;DP hangus;Laba;Gaji dibayar;Biaya di luar laci;Laba bersih";
-const SALE_HEADER: &str = "Nomor struk;Waktu;Kasir;Cara bayar;Pelanggan;Barang;Diskon;Pajak;DP;Total;Retur;Status";
+const DAY_HEADER: &str = "Tanggal;Transaksi;Penjualan;Retur;Pajak;Modal;Terbuang;Selisih stok opname;Biaya toko;DP hangus;Ongkir;Laba;Gaji dibayar;Biaya di luar laci;Laba bersih";
+const SALE_HEADER: &str =
+    "Nomor struk;Waktu;Kasir;Cara bayar;Pelanggan;Barang;Diskon;Pajak;DP;Ongkir;Total;Retur;Status";
 
 #[laravel::test]
 async fn every_day_of_a_report_downloads_as_a_csv_row_for_excel(app: Application) -> laravel::Result<()> {
@@ -52,6 +53,16 @@ async fn every_day_of_a_report_downloads_as_a_csv_row_for_excel(app: Application
     update!(settings { tax_percent: 10_u32 }).await?;
     sell(&pemilik, &shift, PaymentMethod::Cash, &[(&jeruk, 1_000, 0)], None).await?;
 
+    // A delivered order's ongkir is no fruit sold, but it is profit.
+    app.travel_to(store_time(25, 9, 0));
+    let parsel = create!(Product::factory().paket() {
+        price: 50_000_u32,
+        stock: 2,
+        avg_cost: 30_000_u32,
+    })
+    .await?;
+    pick_up_order(&pemilik, &shift, &parsel, "Bu Ani", 0, Some(delivery(5_000))).await?;
+
     let response = app
         .get("/report-days?period=minggu&date=2026-12-21")
         .acting_as(&pemilik)
@@ -63,11 +74,19 @@ async fn every_day_of_a_report_downloads_as_a_csv_row_for_excel(app: Application
     let lines = csv_lines(&response);
     assert_eq!(lines[0], DAY_HEADER);
     // Like the profit's breakdown: the return comes off the sales, and its fruit off the cost.
-    assert_eq!(lines[1], "2026-12-21;1;39000;0;0;30000;0;0;2000;0;7000;80000;0;-73000");
-    assert_eq!(lines[2], "2026-12-22;0;0;19500;0;-15000;0;0;0;0;-4500;0;100000;-104500");
-    assert_eq!(lines[3], "2026-12-23;1;21500;0;1950;15000;0;0;0;0;4550;0;0;4550");
+    assert_eq!(
+        lines[1],
+        "2026-12-21;1;39000;0;0;30000;0;0;2000;0;0;7000;80000;0;-73000"
+    );
+    assert_eq!(
+        lines[2],
+        "2026-12-22;0;0;19500;0;-15000;0;0;0;0;0;-4500;0;100000;-104500"
+    );
+    assert_eq!(lines[3], "2026-12-23;1;21500;0;1950;15000;0;0;0;0;0;4550;0;0;4550");
     // Days without anything stay, so a missing day shows.
-    assert_eq!(lines[4], "2026-12-24;0;0;0;0;0;0;0;0;0;0;0;0;0");
+    assert_eq!(lines[4], "2026-12-24;0;0;0;0;0;0;0;0;0;0;0;0;0;0");
+    // Rp50.000 and 10% tax less its Rp30.000 cost, and the Rp5.000 ongkir.
+    assert_eq!(lines[5], "2026-12-25;1;55000;0;5000;30000;0;0;0;0;5000;25000;0;0;25000");
     assert_eq!(lines.len(), 1 + 7);
 
     let response = app
@@ -117,7 +136,8 @@ async fn every_receipt_of_a_report_downloads_as_a_csv_row(app: Application) -> l
         cash_part: Some(5_000),
         customer_id: None,
     };
-    let split = actions::sales::record(&iqbal, &shift, str::uuid(), &[split_line], &split_payment).await?;
+    // A Rp500 potongan counts in the discount column.
+    let split = actions::sales::record(&iqbal, &shift, str::uuid(), &[split_line], 500, &split_payment).await?;
     app.travel_to(store_time(21, 11, 0));
     let voided = sell(&iqbal, &shift, PaymentMethod::Qris, &[(&jeruk, 1_050, 0)], None).await?;
     actions::sales::void(&iqbal, &voided, "Salah input").await?;
@@ -125,7 +145,7 @@ async fn every_receipt_of_a_report_downloads_as_a_csv_row(app: Application) -> l
     let returned = sell(&iqbal, &shift, PaymentMethod::Cash, &[(&jeruk, 2_000, 0)], None).await?;
     give_back(&iqbal, &returned, 1_000).await?;
     app.travel_to(store_time(21, 13, 0));
-    let picked_up = pick_up_order(&iqbal, &shift, &parsel, "Pak Budi", 100_000).await?;
+    let picked_up = pick_up_order(&iqbal, &shift, &parsel, "Pak Budi", 100_000, Some(delivery(10_000))).await?;
     // Sent later from a phone that was offline, it keeps the time it was sold.
     app.travel_to(store_time(21, 13, 30));
     let mut settings = Settings::current().await?;
@@ -153,31 +173,31 @@ async fn every_receipt_of_a_report_downloads_as_a_csv_row(app: Application) -> l
         lines[1..],
         [
             format!(
-                "{};2026-12-21 08:30;Iqbal;Tunai;;Jeruk Medan 1 kg;0;1950;0;21500;0;Sah",
+                "{};2026-12-21 08:30;Iqbal;Tunai;;Jeruk Medan 1 kg;0;1950;0;0;21500;0;Sah",
                 offline.number
             ),
             format!(
-                "{};2026-12-21 09:00;Iqbal;Tunai;;\"Jeruk Medan 1,2 kg; Parsel Besar 1 paket\";400;0;0;273000;0;Sah",
+                "{};2026-12-21 09:00;Iqbal;Tunai;;\"Jeruk Medan 1,2 kg; Parsel Besar 1 paket\";400;0;0;0;273000;0;Sah",
                 cash.number
             ),
             format!(
-                "{};2026-12-21 10:30;Iqbal;Bon;Bu Siti;Jeruk Medan 1 kg;0;0;0;19500;0;Sah",
+                "{};2026-12-21 10:30;Iqbal;Bon;Bu Siti;Jeruk Medan 1 kg;0;0;0;0;19500;0;Sah",
                 bon.number
             ),
             format!(
-                "{};2026-12-21 10:45;Iqbal;Tunai 5000 + Transfer 14500;;Jeruk Medan 1 kg;0;0;0;19500;0;Sah",
+                "{};2026-12-21 10:45;Iqbal;Tunai 5000 + Transfer 14000;;Jeruk Medan 1 kg;500;0;0;0;19000;0;Sah",
                 split.number
             ),
             format!(
-                "{};2026-12-21 11:00;Iqbal;QRIS;;Jeruk Medan 1,05 kg;0;0;0;20500;0;Dibatalkan",
+                "{};2026-12-21 11:00;Iqbal;QRIS;;Jeruk Medan 1,05 kg;0;0;0;0;20500;0;Dibatalkan",
                 voided.number
             ),
             format!(
-                "{};2026-12-21 12:15;Iqbal;Tunai;;Jeruk Medan 2 kg;0;0;0;39000;19500;Sah",
+                "{};2026-12-21 12:15;Iqbal;Tunai;;Jeruk Medan 2 kg;0;0;0;0;39000;19500;Sah",
                 returned.number
             ),
             format!(
-                "{};2026-12-21 13:00;Iqbal;Tunai;Pak Budi;Parsel Besar 1 paket;0;0;100000;250000;0;Sah",
+                "{};2026-12-21 13:00;Iqbal;Tunai;Pak Budi;Parsel Besar 1 paket;0;0;100000;10000;260000;0;Sah",
                 picked_up.number
             ),
         ]
@@ -207,14 +227,14 @@ async fn text_that_excel_would_run_as_a_formula_stays_text(app: Application) -> 
     assert_eq!(
         lines[1],
         format!(
-            "{};2026-12-21 09:00;'-Rina;Bon;\"'@Bu \"\"Siti\"\"\";\"'=HYPERLINK(\"\"http://contoh.test\"\") 1 kg\";0;0;0;19500;0;Sah",
+            "{};2026-12-21 09:00;'-Rina;Bon;\"'@Bu \"\"Siti\"\"\";\"'=HYPERLINK(\"\"http://contoh.test\"\") 1 kg\";0;0;0;0;19500;0;Sah",
             first.number
         )
     );
     assert_eq!(
         lines[2],
         format!(
-            "{};2026-12-21 09:00;'-Rina;Bon;'+62 812;'\tApel 1 kg;0;0;0;19500;0;Sah",
+            "{};2026-12-21 09:00;'-Rina;Bon;'+62 812;'\tApel 1 kg;0;0;0;0;19500;0;Sah",
             second.number
         )
     );
@@ -237,7 +257,7 @@ async fn a_report_downloads_as_an_excel_workbook(app: Application) -> laravel::R
     .await?;
     let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     let jeruk_id = sale.items().await?[0].product_id;
-    actions::stock::receive(&pemilik, jeruk_id, 10_000, 150_000, &budi, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk_id, 10_000, 150_000, 0, &budi, StockPayment::Tempo).await?;
     let latest_entry = || {
         StockMovement::query()
             .order_by(StockMovement::id.desc())
@@ -245,7 +265,7 @@ async fn a_report_downloads_as_an_excel_workbook(app: Application) -> laravel::R
     };
     actions::stock::return_to_supplier(&pemilik, &latest_entry().await?, 2_000, "Busuk", Some(false)).await?;
     actions::supplier_payments::record(&pemilik, None, &budi, 20_000).await?;
-    actions::stock::receive(&pemilik, jeruk_id, 1_000, 15_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk_id, 1_000, 15_000, 0, &budi, StockPayment::Lunas).await?;
     let mut nameless = latest_entry().await?;
     update!(nameless {
         supplier_id: None::<u64>,
@@ -282,10 +302,10 @@ async fn a_report_downloads_as_an_excel_workbook(app: Application) -> laravel::R
     assert!(days.contains(r#"<c r="C22" s="2"><v>19500</v></c>"#));
     // Under the 31 days, Excel adds up each column itself.
     assert!(days.contains(r#"<c r="C33" s="3"><f>SUM(C2:C32)</f><v>19500</v></c>"#));
-    assert!(days.contains(r#"<c r="N33" s="3"><f>SUM(N2:N32)</f><v>4500</v></c>"#));
+    assert!(days.contains(r#"<c r="O33" s="3"><f>SUM(O2:O32)</f><v>4500</v></c>"#));
 
     let receipts = workbook_part(workbook, "xl/worksheets/sheet2.xml");
-    assert!(receipts.contains(r#"<c r="J2" s="2"><v>19500</v></c>"#));
+    assert!(receipts.contains(r#"<c r="K2" s="2"><v>19500</v></c>"#));
     assert!(!receipts.contains(r#"<row r="3""#));
     let texts = workbook_part(workbook, "xl/sharedStrings.xml");
     assert!(texts.contains(&format!("<t>{}</t>", sale.number)));
@@ -354,10 +374,10 @@ async fn a_year_downloads_with_a_sheet_per_month(app: Application) -> laravel::R
     assert!(texts.contains("<t>Bulan</t>"));
     assert!(texts.contains("<t>2026-01</t>"));
     assert!(texts.contains("<t>2026-12</t>"));
-    assert!(months.contains(r#"<c r="M3" s="2"><v>100000</v></c>"#));
-    assert!(months.contains(r#"<c r="N3" s="2"><v>-100000</v></c>"#));
+    assert!(months.contains(r#"<c r="N3" s="2"><v>100000</v></c>"#));
+    assert!(months.contains(r#"<c r="O3" s="2"><v>-100000</v></c>"#));
     assert!(months.contains(r#"<c r="C13" s="2"><v>19500</v></c>"#));
-    assert!(months.contains(r#"<c r="L13" s="2"><v>80000</v></c>"#));
+    assert!(months.contains(r#"<c r="M13" s="2"><v>80000</v></c>"#));
     assert!(months.contains(r#"<c r="C14" s="3"><f>SUM(C2:C13)</f><v>19500</v></c>"#));
     assert!(!months.contains(r#"<row r="15""#));
     // Nothing was bought, so the suppliers sheet holds only its header, without a total.
@@ -441,6 +461,7 @@ async fn sell(
         shift,
         str::uuid(),
         &lines,
+        0,
         &Payment {
             method: payment_method,
             paid_amount,
@@ -470,12 +491,13 @@ async fn pick_up_order(
     product: &Product,
     customer_name: &str,
     deposit: u32,
+    delivery: Option<Delivery>,
 ) -> laravel::Result<Sale> {
     const PLENTY_OF_CASH: u32 = 1_000_000;
     let new_order = NewOrder {
         customer_name: customer_name.to_owned(),
         phone: Some("0812-1111-2222".to_owned()),
-        pickup_on: store_time(21, 0, 0).date(),
+        pickup_on: store_now()?.date(),
         note: Some("Pita merah".to_owned()),
         lines: vec![SaleLine {
             product_id: product.id,
@@ -484,6 +506,7 @@ async fn pick_up_order(
         }],
         deposit,
         deposit_method: Some(PaymentMethod::Transfer),
+        delivery,
     };
     let order = actions::orders::record(user, Some(shift), &new_order).await?;
 
@@ -495,6 +518,14 @@ async fn pick_up_order(
         Some(PLENTY_OF_CASH),
     )
     .await
+}
+
+fn delivery(shipping_fee: u32) -> Delivery {
+    Delivery {
+        address: "Jl. Melati 5".to_owned(),
+        time: None,
+        shipping_fee,
+    }
 }
 
 async fn pay_wages(

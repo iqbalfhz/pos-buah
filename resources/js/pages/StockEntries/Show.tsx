@@ -52,6 +52,9 @@ export default function StockEntriesShow(props: Props) {
             >
                 <dl className="mt-4 text-sm">
                     <LedgerRow label="Harga beli">{formatRupiah(entry.cost)}</LedgerRow>
+                    {entry.transport_cost > 0 && (
+                        <LedgerRow label="Ongkos angkut">{formatRupiah(entry.transport_cost)}</LedgerRow>
+                    )}
                     {/* Stock recorded before suppliers had a list may have none. */}
                     <LedgerRow label="Pemasok">{entry.supplier_name ?? '—'}</LedgerRow>
                     <LedgerRow label="Pembayaran">{entry.on_credit ? 'Belum dibayar (tempo)' : 'Lunas'}</LedgerRow>

@@ -59,6 +59,10 @@ pub struct StockMovement {
     pub kind: MovementKind,
     pub quantity: i64,
     pub cost: i64,
+    /// Only for `masuk`: the ongkos angkut paid to bring it in. It goes into the average cost, but
+    /// isn't owed to the supplier or given back by them, so `cost` stays the fruit's price alone.
+    #[default]
+    pub transport_cost: u32,
     /// Only for `masuk` and `retur_pemasok`.
     pub supplier_id: Option<u64>,
     /// The supplier's name the day the stock came in, as the stock card shows it.

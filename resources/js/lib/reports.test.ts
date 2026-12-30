@@ -149,6 +149,7 @@ describe('roundingOf', () => {
         stock_difference: 0,
         store_costs: 0,
         forfeited_deposits: 0,
+        shipping_fees: 0,
         profit: 0,
     });
 

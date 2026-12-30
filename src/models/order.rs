@@ -25,13 +25,24 @@ pub struct Order {
     pub customer_name: String,
     /// Pemilik, and the cashier who took the order, see it. Other karyawan don't need it.
     pub phone: Option<String>,
+    /// The day it's picked up, or delivered.
     pub pickup_on: Date,
     pub note: Option<String>,
+    /// Brought by the store's courier instead of picked up.
+    #[default]
+    pub is_delivery: bool,
+    /// Where the courier goes. As private as the phone.
+    pub delivery_address: Option<String>,
+    /// Like "sekitar 10.00". Empty when any time that day will do.
+    pub delivery_time: Option<String>,
     pub tax_percent: u32,
     /// Part of the total.
     pub tax: u32,
-    /// Priced when ordered, and kept until picked up.
+    /// Priced when ordered, and kept until picked up. The ongkir is part of it.
     pub total: u32,
+    /// What delivering it costs the customer, never taxed.
+    #[default]
+    pub shipping_fee: u32,
     pub deposit: u32,
     /// Cash, QRIS, or transfer. Empty without a deposit.
     pub deposit_method: Option<PaymentMethod>,
@@ -116,10 +127,11 @@ impl Order {
             .order_by(Order::id)
     }
 
-    /// Hides the phone from karyawan who didn't take the order.
+    /// Hides the phone and the address from karyawan who didn't take the order.
     pub fn shown_to(mut self, user: &User) -> Order {
         if !user.is_pemilik() && self.user_id != user.id {
             self.phone = None;
+            self.delivery_address = None;
         }
 
         self

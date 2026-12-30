@@ -77,6 +77,50 @@ async fn stock_entries_update_stock_and_average_cost(app: Application) -> larave
 }
 
 #[laravel::test]
+async fn the_ongkos_angkut_goes_into_the_average_cost_but_is_not_owed_to_the_supplier(
+    app: Application,
+) -> laravel::Result<()> {
+    let karyawan = User::factory().on_shift().create().await?;
+    let jeruk = Product::factory().create().await?;
+    let budi = Supplier::factory().create().await?;
+    let entry = |cost: u32, transport_cost: Option<u32>| {
+        json!({
+            "product_id": jeruk.id,
+            "quantity": 10_000,
+            "cost": cost,
+            "transport_cost": transport_cost,
+            "supplier_id": budi.id,
+            "payment": "tempo",
+        })
+    };
+
+    app.post("/stock-entries")
+        .acting_as(&karyawan)
+        .json(entry(200_000, Some(20_000)))
+        .await
+        .assert_redirect_to("/stock-entries/create");
+
+    // (Rp200.000 + Rp20.000 ongkos) / 10 kg.
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.avg_cost, 22_000);
+    let hauled = movements_of(&jeruk).await?.remove(0);
+    assert_eq!((hauled.cost, hauled.transport_cost), (200_000, 20_000));
+    // The ongkos went to whoever hauled the fruit, so the supplier is owed the fruit alone.
+    assert_eq!(budi.debt().await?, 200_000);
+
+    // No ongkos adds nothing: (Rp22.000 x 10 kg + Rp260.000) / 20 kg.
+    app.post("/stock-entries")
+        .acting_as(&karyawan)
+        .json(entry(260_000, None))
+        .await
+        .assert_redirect_to("/stock-entries/create");
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.avg_cost, 24_000);
+    assert_eq!(movements_of(&jeruk).await?[1].transport_cost, 0);
+    assert_eq!(budi.debt().await?, 460_000);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_stock_entry_after_negative_stock_takes_the_new_price(_app: Application) -> laravel::Result<()> {
     let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     let pemilik = User::factory().pemilik().create().await?;
@@ -86,7 +130,7 @@ async fn a_stock_entry_after_negative_stock_takes_the_new_price(_app: Applicatio
     })
     .await?;
 
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
 
     let jeruk = Product::find_or_fail(jeruk.id).await?;
     assert_eq!((jeruk.stock, jeruk.avg_cost), (3_000, 30_000));
@@ -100,7 +144,7 @@ async fn stock_entries_count_pakets_by_the_piece(_app: Application) -> laravel::
     let pemilik = User::factory().pemilik().create().await?;
     let parsel = Product::factory().paket().create().await?;
 
-    actions::stock::receive(&pemilik, parsel.id, 10, 400_000, &toko_parsel, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 10, 400_000, 0, &toko_parsel, StockPayment::Lunas).await?;
 
     let parsel = Product::find_or_fail(parsel.id).await?;
     assert_eq!((parsel.stock, parsel.avg_cost), (10, 40_000));
@@ -136,7 +180,7 @@ async fn discarded_fruit_lowers_stock_but_keeps_the_average_cost(app: Applicatio
     let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&karyawan, jeruk.id, 10_000, 200_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&karyawan, jeruk.id, 10_000, 200_000, 0, &budi, StockPayment::Lunas).await?;
 
     app.post("/stock-losses")
         .acting_as(&karyawan)
@@ -176,8 +220,8 @@ async fn packing_moves_the_fruits_cost_into_the_pakets(app: Application) -> lara
     let jeruk = Product::factory().create().await?;
     let apel = Product::factory().create().await?;
     let parsel = Product::factory().paket().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, apel.id, 6_000, 180_000, &sari, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 6_000, 180_000, 0, &sari, StockPayment::Lunas).await?;
 
     app.post("/packings")
         .acting_as(&pemilik)
@@ -299,7 +343,7 @@ async fn pemilik_count_every_active_product_on_one_page(app: Application) -> lar
     let budi = create!(Supplier::factory() { name: "Pak Budi" }).await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
     Product::factory().inactive().create().await?;
 
     app.get("/stock-counts/create")
@@ -322,10 +366,10 @@ async fn a_stock_count_sets_the_stock_to_what_was_weighed(app: Application) -> l
     let apel = Product::factory().create().await?;
     let parsel = Product::factory().paket().create().await?;
     let semangka = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, parsel.id, 3, 300_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, semangka.id, 8_000, 80_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 300_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, semangka.id, 8_000, 80_000, 0, &budi, StockPayment::Lunas).await?;
 
     // Jeruk dried out, apel had more than recorded, parsel matched, and semangka wasn't weighed.
     count(
@@ -373,8 +417,8 @@ async fn stock_that_changed_while_weighing_waits_to_be_weighed_again(app: Applic
     let kasir = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
     let apel = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
 
     // The page showed 10 kg of jeruk, then the cashier sold 1 kg before the count was saved.
     app.post("/sales")
@@ -404,8 +448,8 @@ async fn stock_count_differences_count_toward_profit(app: Application) -> larave
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = Product::factory().create().await?;
     let apel = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &budi, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 5_000, 150_000, 0, &budi, StockPayment::Lunas).await?;
 
     count(&app, &pemilik, &[(&jeruk, 10_000, "9650"), (&apel, 5_000, "5200")]).await;
 

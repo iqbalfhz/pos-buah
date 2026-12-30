@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import {
     amountBeforeDiscount,
+    cartDiscountOf,
     formatItemPrice,
     formatRounding,
     isSplit,
@@ -44,7 +45,7 @@ export default function Receipt({ sale, items, itemsTotal, cashier, settings, bo
             <ReceiptItems items={items} />
 
             <div className="mt-1.5">
-                <ReceiptBill bill={sale} itemsTotal={itemsTotal} />
+                <ReceiptBill bill={sale} itemsTotal={itemsTotal} cartDiscount={cartDiscountOf(items)} />
                 <ReceiptPayment sale={sale} bon={bon} />
             </div>
 
@@ -68,17 +69,23 @@ export function ReceiptItems({ items }: { items: SaleItem[] }) {
 }
 
 interface BillProps {
-    bill: Pick<ReceiptSale, 'tax_percent' | 'tax' | 'total'>;
+    bill: Pick<ReceiptSale, 'tax_percent' | 'tax' | 'total' | 'shipping_fee'>;
+    /** After the potongan. */
     itemsTotal: number;
+    cartDiscount?: number;
 }
 
-/** The items' total, its tax, the Rp500 rounding, and what that comes to. */
-export function ReceiptBill({ bill, itemsTotal }: BillProps) {
+/** The items' total, the potongan, its tax, the Rp500 rounding, a delivery's ongkir, and what that comes to. */
+export function ReceiptBill({ bill, itemsTotal, cartDiscount = 0 }: BillProps) {
     return (
         <>
-            <ReceiptRow label="Jumlah">{formatRupiah(itemsTotal)}</ReceiptRow>
+            <ReceiptRow label="Jumlah">{formatRupiah(itemsTotal + cartDiscount)}</ReceiptRow>
+            {cartDiscount > 0 && <ReceiptRow label="Potongan">{formatRupiah(-cartDiscount)}</ReceiptRow>}
             {bill.tax > 0 && <ReceiptRow label={`Pajak ${bill.tax_percent}%`}>{formatRupiah(bill.tax)}</ReceiptRow>}
             <ReceiptRow label="Pembulatan">{formatRounding(roundingOf(bill, itemsTotal))}</ReceiptRow>
+            {(bill.shipping_fee ?? 0) > 0 && (
+                <ReceiptRow label="Ongkir">{formatRupiah(bill.shipping_fee ?? 0)}</ReceiptRow>
+            )}
             <ReceiptTotal label="Total">{formatRupiah(bill.total)}</ReceiptTotal>
         </>
     );

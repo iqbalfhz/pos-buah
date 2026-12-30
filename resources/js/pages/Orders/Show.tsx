@@ -23,7 +23,7 @@ import SubmitButton from '@/components/SubmitButton';
 import WhatsAppSend from '@/components/WhatsAppSend';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
-import { formatPickupDay, itemsTotal } from '@/lib/orders';
+import { formatPickupDay, handoverOf, itemsTotal, orderSlipLines } from '@/lib/orders';
 import { usePrintWhenSaved } from '@/lib/print';
 import { formatRupiah } from '@/lib/products';
 import { MONEY_OPTIONS, PAYMENT_LABELS } from '@/lib/sales';
@@ -71,7 +71,7 @@ export default function OrdersShow(props: Props) {
                 title={order.customer_name}
                 description={
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        Ambil {formatPickupDay(order.pickup_on)}, dicatat {taken_by}
+                        {order.is_delivery ? 'Antar' : 'Ambil'} {formatPickupDay(order.pickup_on)}, dicatat {taken_by}
                         <StatusBadge order={order} isWaiting={is_waiting} />
                     </span>
                 }
@@ -122,7 +122,7 @@ function StatusBadge({ order, isWaiting }: { order: Order; isWaiting: boolean })
         return <Badge tone="danger">Dibatalkan</Badge>;
     }
 
-    return isWaiting ? <Badge>Menunggu</Badge> : <Badge tone="good">Diambil</Badge>;
+    return isWaiting ? <Badge>Menunggu</Badge> : <Badge tone="good">{order.is_delivery ? 'Diantar' : 'Diambil'}</Badge>;
 }
 
 interface SlipProps {
@@ -134,7 +134,7 @@ interface SlipProps {
     children?: ReactNode;
 }
 
-/** The order on receipt paper, for whoever ordered to keep until they pick it up. */
+/** The order on receipt paper, for whoever ordered to keep until they pick it up, or for the courier. */
 function OrderSlip({ order, items, takenBy, settings, children }: SlipProps) {
     return (
         <ReceiptPaper
@@ -150,9 +150,9 @@ function OrderSlip({ order, items, takenBy, settings, children }: SlipProps) {
             {children}
 
             <div className="mt-2 break-words">
-                <p>Pemesan: {order.customer_name}</p>
-                <p>Diambil: {formatPickupDay(order.pickup_on)}</p>
-                {order.note && <p>Catatan: {order.note}</p>}
+                {orderSlipLines(order).map((line) => (
+                    <p key={line}>{line}</p>
+                ))}
             </div>
 
             <ReceiptItems items={items} />
@@ -164,31 +164,35 @@ function OrderSlip({ order, items, takenBy, settings, children }: SlipProps) {
                         {formatRupiah(order.deposit)}
                     </ReceiptRow>
                 )}
-                <ReceiptTotal label="Sisa bayar">{formatRupiah(order.total - order.deposit)}</ReceiptTotal>
+                <ReceiptTotal label={order.is_delivery ? 'Tagih' : 'Sisa bayar'}>
+                    {formatRupiah(order.total - order.deposit)}
+                </ReceiptTotal>
             </div>
         </ReceiptPaper>
     );
 }
 
-/** Sells the order to whoever picks it up, in the cashier's open shift. */
+/** Sells the order to whoever picks it up, or once the courier has brought it, in the cashier's open shift. */
 function PickupForm({ order }: { order: Order }) {
     const { shift } = usePage<SharedProps>().props;
     const [method, setMethod] = useState<Exclude<PaymentMethod, 'bon'> | ''>('');
     const [paidAmount, setPaidAmount] = useState('');
     const rest = order.total - order.deposit;
+    const handover = handoverOf(order);
+    const title = order.is_delivery ? 'Sudah diantar' : 'Diambil';
 
     if (!shift) {
         return (
-            <Panel title="Diambil">
+            <Panel title={title}>
                 <p className="mt-2 text-sm text-ink/60">
-                    Buka shift dulu untuk mencatat pesanan diambil, karena penjualannya masuk shift Anda.
+                    Buka shift dulu untuk mencatat pesanan {handover}, karena penjualannya masuk shift Anda.
                 </p>
             </Panel>
         );
     }
 
     return (
-        <Panel title="Diambil">
+        <Panel title={title}>
             <Form action={`/orders/${order.id}/pickups`} method="post" className="mt-2 flex flex-col gap-5">
                 {({ errors, processing }) => (
                     <>
@@ -217,7 +221,9 @@ function PickupForm({ order }: { order: Order }) {
                             />
                         )}
                         {errors.order && <p className="text-sm text-brick">{errors.order}</p>}
-                        <SubmitButton processing={processing}>Catat diambil</SubmitButton>
+                        <SubmitButton processing={processing}>
+                            {order.is_delivery ? 'Catat sudah diantar' : 'Catat diambil'}
+                        </SubmitButton>
                     </>
                 )}
             </Form>

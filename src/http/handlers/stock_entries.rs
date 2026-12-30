@@ -20,6 +20,8 @@ pub struct NewStockEntry {
     quantity: u32,
     #[validate(required)]
     cost: u32,
+    /// Ongkos angkut, empty when there was none.
+    transport_cost: Option<u32>,
     #[validate(required.message("Pilih pemasok."), exists(Supplier::id))]
     supplier_id: u64,
     #[validate(required.message("Pilih lunas atau belum dibayar."))]
@@ -51,6 +53,7 @@ pub async fn store(
         input.product_id,
         input.quantity,
         input.cost,
+        input.transport_cost.unwrap_or(0),
         &supplier,
         input.payment,
     )

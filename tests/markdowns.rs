@@ -126,6 +126,7 @@ async fn orders_keep_the_usual_price_since_they_are_picked_up_later(app: Applica
         lines: vec![line(&mangga, 1_000)],
         deposit: 0,
         deposit_method: None,
+        delivery: None,
     };
     let order = actions::orders::record(&kasir, None, &order).await?;
 
@@ -257,6 +258,7 @@ async fn sell(cashier: &User, shift: &Shift, product: &Product, quantity: u32) -
         shift,
         str::uuid(),
         &[line(product, quantity)],
+        0,
         &Payment {
             method: PaymentMethod::Cash,
             paid_amount: Some(PLENTY_OF_CASH),

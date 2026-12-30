@@ -23,7 +23,7 @@ async fn the_packing_page_lists_todays_packings(app: Application) -> laravel::Re
     app.travel_to(store_time(24, 10, 0));
     let packing = pack(&pemilik, &parsel, 5, &[(&jeruk, 3_000), (&apel, 3_000)]).await?;
     // Other changes to the stock aren't packings, whether they add stock or take it away.
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     actions::stock::discard(&pemilik, jeruk.id, 100, "busuk").await?;
 
     // Only today's, newest first, each with the fruit it took.
@@ -215,7 +215,7 @@ async fn only_packings_are_shown_and_cancelled_here(app: Application) -> laravel
         .filter(StockMovement::packing_id.eq(packing.id))
         .first_or_fail()
         .await?;
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
     actions::stock::discard(&pemilik, jeruk.id, 100, "busuk").await?;
     let loss = latest_movement().await?;

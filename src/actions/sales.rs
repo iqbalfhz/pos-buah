@@ -45,6 +45,8 @@ pub struct OfflineSale {
     pub cash_part: Option<u32>,
     /// The printed tax.
     pub tax_percent: u32,
+    /// The printed potongan per struk.
+    pub cart_discount: u32,
     pub total: u32,
     pub lines: Vec<SaleLine>,
     /// The printed price of each line.
@@ -76,6 +78,8 @@ pub(super) struct PricedLine {
     pub(super) quantity: u32,
     full_price: u32,
     pub(super) discount: u32,
+    /// The line's share of the potongan per struk.
+    cart_discount: u32,
     pub(super) subtotal: u32,
     is_markdown: bool,
 }
@@ -93,12 +97,13 @@ struct Bon {
 }
 
 /// Prices every line on the server, then saves the sale, its items, and the stock they take, all or nothing.
-/// A `uuid` that was saved before returns that sale.
+/// `cart_discount` is the potongan per struk, in rupiah. A `uuid` that was saved before returns that sale.
 pub async fn record(
     user: &User,
     shift: &Shift,
     uuid: Uuid,
     lines: &[SaleLine],
+    cart_discount: u32,
     payment: &Payment,
 ) -> laravel::Result<Sale> {
     db::transaction(async |_| {
@@ -107,7 +112,7 @@ pub async fn record(
             return Ok(sale);
         }
 
-        let (priced, bill) = quote(user, &settings, lines, &Markdown::prices().await?).await?;
+        let (priced, bill) = quote(user, &settings, lines, cart_discount, &Markdown::prices().await?).await?;
         let payment_method = payment.method;
         let paid_amount = paid_amount_for(payment_method, payment.paid_amount, bill.total)?;
         let cash_part = cash_part_for(payment.cash_part, bill.total)?;
@@ -217,18 +222,21 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
     .await
 }
 
-/// Prices `lines` at today's prices, and at the obral in `markdowns` where cheaper, with the checks a
-/// sale at the cashier gets.
+/// Prices `lines` at today's prices, and at the obral in `markdowns` where cheaper, less the potongan
+/// `cart_discount`, with the checks a sale at the cashier gets.
 pub(super) async fn quote(
     user: &User,
     settings: &Settings,
     lines: &[SaleLine],
+    cart_discount: u32,
     markdowns: &HashMap<u64, u32>,
 ) -> laravel::Result<(Vec<PricedLine>, Bill)> {
     let lines = lock_lines(lines).await?;
     reject_inactive(&lines)?;
-    let priced = price_lines(&lines, &current_prices(&lines, markdowns), markdowns)?;
+    let mut priced = price_lines(&lines, &current_prices(&lines, markdowns), markdowns)?;
     reject_excess_discounts(&priced)?;
+    reject_excess_cart_discount(&priced, cart_discount)?;
+    share_cart_discount(&mut priced, cart_discount);
     if exceeds_discount_limit(user, settings, &priced) {
         let limit = settings.max_discount_percent;
         invalid!(items => format!("Diskon dari karyawan paling banyak {limit}% dari belanjaan."));
@@ -272,6 +280,7 @@ pub(super) async fn record_pickup(
         change_amount: paid_amount - order.rest(),
         order_id: order.id,
         deposit: order.deposit,
+        shipping_fee: order.shipping_fee,
     })
     .await?;
     record_lines(&sale, &priced).await?;
@@ -324,9 +333,12 @@ async fn save_offline(
     let lines = lock_lines(&offline.lines).await?;
     // Like the usual prices, obral is what runs when the sale arrives, not when it was printed.
     let markdowns = Markdown::prices().await?;
-    let printed = price_lines(&lines, &offline.prices, &markdowns)?;
+    let mut printed = price_lines(&lines, &offline.prices, &markdowns)?;
     reject_excess_discounts(&printed)?;
-    let current = price_lines(&lines, &current_prices(&lines, &markdowns), &markdowns)?;
+    reject_excess_cart_discount(&printed, offline.cart_discount)?;
+    share_cart_discount(&mut printed, offline.cart_discount);
+    let mut current = price_lines(&lines, &current_prices(&lines, &markdowns), &markdowns)?;
+    share_cart_discount(&mut current, offline.cart_discount);
     let recalculated_total = bill_for(&current, settings.tax_percent)?.total;
     // The customer already left with the fruit, so pemilik only get to look at these.
     let needs_review = offline.total != recalculated_total
@@ -454,6 +466,7 @@ fn price_lines(
             quantity: *quantity,
             full_price,
             discount: *discount,
+            cart_discount: 0,
             subtotal: full_price.saturating_sub(*discount),
             is_markdown: markdowns.get(&product.id) == Some(&price),
         });
@@ -470,18 +483,60 @@ fn reject_excess_discounts(lines: &[PricedLine]) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The limit covers the whole sale, so one bruised fruit may still get a big discount.
+fn reject_excess_cart_discount(lines: &[PricedLine], cart_discount: u32) -> laravel::Result<()> {
+    if u64::from(cart_discount) > items_total_of(lines) {
+        invalid!(cart_discount => "Potongannya lebih besar dari belanjaannya.");
+    }
+
+    Ok(())
+}
+
+/// Shares the potongan across the lines by what each comes to, so returns and each product's sales
+/// keep their part of it. The rupiah left over after dividing go to the first lines. Prices that fell
+/// since an offline sale can leave less than its potongan, which then takes all of it.
+fn share_cart_discount(lines: &mut [PricedLine], cart_discount: u32) {
+    let items_total = items_total_of(lines);
+    let cart_discount = u64::from(cart_discount).min(items_total);
+    if cart_discount == 0 {
+        return;
+    }
+
+    let mut left_over = cart_discount;
+    for line in lines.iter_mut() {
+        let share = cart_discount * u64::from(line.subtotal) / items_total;
+        line.cart_discount = u32::try_from(share).expect("a share is at most its line's subtotal");
+        left_over -= share;
+    }
+    let left_over = usize::try_from(left_over).expect("fewer rupiah are left over than there are lines");
+    for line in lines
+        .iter_mut()
+        .filter(|line| line.cart_discount < line.subtotal)
+        .take(left_over)
+    {
+        line.cart_discount += 1;
+    }
+    for line in lines.iter_mut() {
+        line.subtotal -= line.cart_discount;
+    }
+}
+
+/// The limit covers the whole sale, potongan included, so one bruised fruit may still get a big discount.
 fn exceeds_discount_limit(cashier: &User, settings: &Settings, lines: &[PricedLine]) -> bool {
-    let discounts: u64 = lines.iter().map(|line| u64::from(line.discount)).sum();
+    let discounts: u64 = lines
+        .iter()
+        .map(|line| u64::from(line.discount) + u64::from(line.cart_discount))
+        .sum();
     let full_price: u64 = lines.iter().map(|line| u64::from(line.full_price)).sum();
 
     !cashier.is_pemilik() && discounts * 100 > full_price * u64::from(settings.max_discount_percent)
 }
 
 fn bill_for(lines: &[PricedLine], tax_percent: u32) -> laravel::Result<Bill> {
-    let items_total: u64 = lines.iter().map(|line| u64::from(line.subtotal)).sum();
+    bill_from(items_total_of(lines), tax_percent)
+}
 
-    bill_from(items_total, tax_percent)
+fn items_total_of(lines: &[PricedLine]) -> u64 {
+    lines.iter().map(|line| u64::from(line.subtotal)).sum()
 }
 
 /// Tax comes on top of the discounted prices, without its fraction of a rupiah.
@@ -572,6 +627,7 @@ async fn record_line(sale: &Sale, line: &PricedLine) -> laravel::Result<()> {
         cost: line.unit_cost,
         quantity: line.quantity,
         discount: line.discount,
+        cart_discount: line.cart_discount,
         subtotal: line.subtotal,
         is_markdown: line.is_markdown,
     })

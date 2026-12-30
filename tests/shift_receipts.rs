@@ -112,7 +112,7 @@ async fn a_split_payment_prints_its_cash_and_the_rest_apart(app: Application) ->
         cash_part: Some(15_000),
         customer_id: None,
     };
-    let sale = actions::sales::record(&rina, &shift, str::uuid(), &[line], &split).await?;
+    let sale = actions::sales::record(&rina, &shift, str::uuid(), &[line], 0, &split).await?;
     // Half a kilo comes back, and its Rp10.000 goes back in cash from the drawer.
     give_back(&rina, &sale, 500, None).await?;
     actions::shifts::close(&mut shift, Some(105_000)).await?;
@@ -178,6 +178,7 @@ fn parsel_order(parsel: &Product, deposit: u32, deposit_method: PaymentMethod) -
         }],
         deposit,
         deposit_method: Some(deposit_method),
+        delivery: None,
     }
 }
 
@@ -202,6 +203,7 @@ async fn sell(
         shift,
         str::uuid(),
         &[line],
+        0,
         &Payment {
             method: payment_method,
             paid_amount,

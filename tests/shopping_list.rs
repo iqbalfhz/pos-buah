@@ -42,7 +42,7 @@ async fn pemilik_see_what_fruit_to_buy_from_the_supplier_it_last_came_from(app: 
         (&apel, 4_000, &ani),
         (&salak, 1_000, &lama),
     ] {
-        actions::stock::receive(&pemilik, product.id, quantity, 10_000, supplier, StockPayment::Lunas).await?;
+        actions::stock::receive(&pemilik, product.id, quantity, 10_000, 0, supplier, StockPayment::Lunas).await?;
     }
     actions::stock::cancel_entry(&pemilik, &latest_stock_entry_of(&apel).await?, "Salah produk").await?;
     update!(lama { is_active: false }).await?;
@@ -150,6 +150,7 @@ async fn sell(cashier: &User, shift: &Shift, items: &[(&Product, u32)]) -> larav
         shift,
         str::uuid(),
         &lines,
+        0,
         &Payment {
             method: PaymentMethod::Cash,
             paid_amount: Some(PLENTY_OF_CASH),

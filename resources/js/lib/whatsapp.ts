@@ -1,10 +1,11 @@
 // Turns a receipt, a debt reminder, an order slip, an order for a supplier, or a report recap into a WhatsApp
 // chat sent by hand. The number typed never reaches the server.
 import { type Change, changeFrom, describeChange } from '@/lib/dashboard';
-import { formatPickupDay, itemsTotal } from '@/lib/orders';
+import { itemsTotal, orderSlipLines } from '@/lib/orders';
 import { formatRupiah } from '@/lib/products';
 import {
     amountBeforeDiscount,
+    cartDiscountOf,
     formatItemPrice,
     formatRounding,
     isSplit,
@@ -92,7 +93,7 @@ export function receiptText({ sale, items, itemsTotal, cashier, settings, bon }:
         storeLines(settings),
         [`Struk ${sale.number}`, formatStoreTime(sale.created_at), `Kasir: ${cashier}`],
         items.flatMap(itemLines),
-        [...billLines(sale, itemsTotal), ...paymentLines(sale, bon)],
+        [...billLines(sale, itemsTotal, cartDiscountOf(items)), ...paymentLines(sale, bon)],
         settings.receipt_footer ? [settings.receipt_footer] : [],
     ];
 
@@ -107,11 +108,7 @@ export function orderSlipText({ order, items, cashier, settings }: OrderSlip): s
     const sections = [
         storeLines(settings),
         [`Bukti pesanan #${order.id}`, formatStoreTime(order.created_at), `Kasir: ${cashier}`],
-        [
-            `Pemesan: ${order.customer_name}`,
-            `Diambil: ${formatPickupDay(order.pickup_on)}`,
-            ...(order.note ? [`Catatan: ${order.note}`] : []),
-        ],
+        orderSlipLines(order),
         items.flatMap(itemLines),
         [...billLines(order, itemsTotal(items)), ...depositLines(order)],
         settings.receipt_footer ? [settings.receipt_footer] : [],
@@ -228,11 +225,20 @@ function itemLines(item: SaleItem): string[] {
     return item.discount > 0 ? [...lines, `Diskon: ${formatRupiah(-item.discount)}`] : lines;
 }
 
-function billLines(bill: Pick<ReceiptSale, 'tax_percent' | 'tax' | 'total'>, itemsTotal: number): string[] {
+/** `itemsTotal` is after the potongan. */
+function billLines(
+    bill: Pick<ReceiptSale, 'tax_percent' | 'tax' | 'total' | 'shipping_fee'>,
+    itemsTotal: number,
+    cartDiscount = 0,
+): string[] {
+    const shippingFee = bill.shipping_fee ?? 0;
+
     return [
-        `Jumlah: ${formatRupiah(itemsTotal)}`,
+        `Jumlah: ${formatRupiah(itemsTotal + cartDiscount)}`,
+        ...(cartDiscount > 0 ? [`Potongan: ${formatRupiah(-cartDiscount)}`] : []),
         ...(bill.tax > 0 ? [`Pajak ${bill.tax_percent}%: ${formatRupiah(bill.tax)}`] : []),
         `Pembulatan: ${formatRounding(roundingOf(bill, itemsTotal))}`,
+        ...(shippingFee > 0 ? [`Ongkir: ${formatRupiah(shippingFee)}`] : []),
         `*Total: ${formatRupiah(bill.total)}*`,
     ];
 }
@@ -253,7 +259,8 @@ function paymentLines(sale: ReceiptSale, bon: BonReceipt | null | undefined): st
 }
 
 function depositLines(order: Order): string[] {
-    const rest = `*Sisa saat diambil: ${formatRupiah(order.total - order.deposit)}*`;
+    const label = order.is_delivery ? 'Tagih saat diantar' : 'Sisa saat diambil';
+    const rest = `*${label}: ${formatRupiah(order.total - order.deposit)}*`;
 
     return order.deposit_method
         ? [`DP (${PAYMENT_LABELS[order.deposit_method]}): ${formatRupiah(order.deposit)}`, rest]

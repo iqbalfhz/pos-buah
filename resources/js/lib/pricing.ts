@@ -17,19 +17,27 @@ export interface PricedLine {
     isWholesale: boolean;
     isMarkdown: boolean;
     fullPrice: number;
+    /** After the line's own discount. */
     subtotal: number;
+    /** The line's share of the potongan, which `subtotal` still holds. */
+    cartDiscount: number;
 }
 
 export interface PricedCart {
     lines: PricedLine[];
     fullPrice: number;
+    /** The lines' own discounts. */
     discount: number;
+    /** The potongan per struk, at most what the lines come to. */
+    cartDiscount: number;
+    /** After the discounts and the potongan. Tax is on this. */
     itemsTotal: number;
     tax: number;
     total: number;
 }
 
-export function priceCart(lines: CartLine[], taxPercent: number): PricedCart {
+/** `cartDiscount` is the potongan per struk, in rupiah. */
+export function priceCart(lines: CartLine[], taxPercent: number, cartDiscount = 0): PricedCart {
     const quantities = quantitiesByProduct(lines);
     const priced = lines.map(({ product, quantity, discount }) => {
         const price = priceFor(product, quantities.get(product.id) ?? 0);
@@ -44,17 +52,45 @@ export function priceCart(lines: CartLine[], taxPercent: number): PricedCart {
             subtotal: Math.max(0, fullPrice - discount),
         };
     });
-    const itemsTotal = sum(priced.map((line) => line.subtotal));
+    const subtotals = priced.map((line) => line.subtotal);
+    const shares = shareCartDiscount(subtotals, cartDiscount);
+    const appliedCartDiscount = sum(shares);
+    const itemsTotal = sum(subtotals) - appliedCartDiscount;
     const tax = Math.floor((itemsTotal * taxPercent) / 100);
 
     return {
-        lines: priced,
+        lines: priced.map((line, index) => ({ ...line, cartDiscount: shares[index] })),
         fullPrice: sum(priced.map((line) => line.fullPrice)),
         discount: sum(lines.map((line) => line.discount)),
+        cartDiscount: appliedCartDiscount,
         itemsTotal,
         tax,
         total: roundTotal(itemsTotal + tax),
     };
+}
+
+/**
+ * Each line's share of the potongan, by what the line comes to. The rupiah left over after dividing go
+ * to the first lines that still have room, as on the server.
+ */
+function shareCartDiscount(subtotals: number[], cartDiscount: number): number[] {
+    const itemsTotal = sum(subtotals);
+    const applied = Math.min(cartDiscount, itemsTotal);
+    if (applied <= 0) {
+        return subtotals.map(() => 0);
+    }
+
+    const shares = subtotals.map((subtotal) => Math.floor((applied * subtotal) / itemsTotal));
+    let leftOver = applied - sum(shares);
+
+    return shares.map((share, index) => {
+        if (leftOver === 0 || share >= subtotals[index]) {
+            return share;
+        }
+        leftOver--;
+
+        return share + 1;
+    });
 }
 
 /** Today's obral, where it is cheaper than the usual price. */

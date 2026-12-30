@@ -353,6 +353,7 @@ function EarningsLedger({ total }: { total: Earnings }) {
             {total.forfeited_deposits > 0 && (
                 <LedgerRow label="DP hangus">{formatRupiah(total.forfeited_deposits)}</LedgerRow>
             )}
+            {total.shipping_fees > 0 && <LedgerRow label="Ongkir">{formatRupiah(total.shipping_fees)}</LedgerRow>}
             <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-ink/30 pt-3">
                 <dt className="font-medium">Laba</dt>
                 <dd className={`font-serif text-3xl ${total.profit < 0 ? 'text-brick' : 'text-pine'}`}>

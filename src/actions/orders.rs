@@ -17,10 +17,21 @@ pub struct NewOrder {
     pub lines: Vec<SaleLine>,
     pub deposit: u32,
     pub deposit_method: Option<PaymentMethod>,
+    /// Empty when the customer picks it up.
+    pub delivery: Option<Delivery>,
+}
+
+/// Brought to the customer by the store's courier, for an ongkir on top of the order.
+pub struct Delivery {
+    pub address: String,
+    /// Like "sekitar 10.00".
+    pub time: Option<String>,
+    pub shipping_fee: u32,
 }
 
 /// Prices the order the way the cashier would today, and keeps those prices until it's picked up.
-/// A cash deposit goes into `shift`'s drawer, so it needs one. Nothing is sold yet.
+/// A delivery's ongkir comes on top, untaxed. A cash deposit goes into `shift`'s drawer, so it needs
+/// one. Nothing is sold yet.
 pub async fn record(user: &User, shift: Option<&Shift>, new: &NewOrder) -> laravel::Result<Order> {
     if new.pickup_on < store_now()?.date() {
         invalid!(pickup_on => "Tanggal ambil sudah lewat.");
@@ -31,8 +42,11 @@ pub async fn record(user: &User, shift: Option<&Shift>, new: &NewOrder) -> larav
     db::transaction(async |_| {
         let settings = Settings::hold().await?;
         // Picked up on a later day, after today's obral is over.
-        let (lines, bill) = sales::quote(user, &settings, &new.lines, &HashMap::new()).await?;
-        if new.deposit > bill.total {
+        let (lines, bill) = sales::quote(user, &settings, &new.lines, 0, &HashMap::new()).await?;
+        let delivery = new.delivery.as_ref();
+        let shipping_fee = delivery.map_or(0, |delivery| delivery.shipping_fee);
+        let total = bill.total + shipping_fee;
+        if new.deposit > total {
             invalid!(deposit => "DP lebih dari total pesanan.");
         }
 
@@ -41,9 +55,13 @@ pub async fn record(user: &User, shift: Option<&Shift>, new: &NewOrder) -> larav
             phone: new.phone.as_deref(),
             pickup_on: new.pickup_on,
             note: new.note.as_deref(),
+            is_delivery: delivery.is_some(),
+            delivery_address: delivery.map(|delivery| delivery.address.as_str()),
+            delivery_time: delivery.and_then(|delivery| delivery.time.as_deref()),
             tax_percent: settings.tax_percent,
             tax: bill.tax,
-            total: bill.total,
+            total,
+            shipping_fee,
             deposit: new.deposit,
             deposit_method,
             shift_id,

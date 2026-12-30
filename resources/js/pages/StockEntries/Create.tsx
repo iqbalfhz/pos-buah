@@ -83,6 +83,15 @@ export default function StockEntriesCreate({ products, suppliers, entries }: Pro
                                 required
                             />
                         </div>
+                        <Field
+                            label="Ongkos angkut (Rp)"
+                            name="transport_cost"
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            hint="Ongkir atau upah kuli untuk buah ini, boleh kosong. Masuk ke modal, tidak jadi utang ke pemasok."
+                            error={errors.transport_cost}
+                        />
                         <SupplierSelect suppliers={suppliers} error={errors.supplier_id} />
                         <RadioPills
                             legend="Pembayaran"
@@ -202,7 +211,12 @@ function StockEntryRow({ entry }: { entry: StockEntry }) {
             </td>
             <td className={WIDE_ONLY}>{supplier}</td>
             <td className={WIDE_ONLY}>{recorded}</td>
-            <td className={`text-right ${isCancelled ? 'line-through' : ''}`}>{formatRupiah(entry.cost)}</td>
+            <td className={`text-right ${isCancelled ? 'line-through' : ''}`}>
+                {formatRupiah(entry.cost)}
+                {entry.transport_cost > 0 && (
+                    <span className="block text-ink/60">+ ongkos {formatRupiah(entry.transport_cost)}</span>
+                )}
+            </td>
         </tr>
     );
 }

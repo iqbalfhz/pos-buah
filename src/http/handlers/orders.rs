@@ -11,6 +11,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::actions;
+use crate::actions::orders::Delivery;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::{Cancelling, Drawer};
 use crate::models::{Order, OrderPolicy, PaymentMethod, Product, Sale, SalePolicy, Settings, Shift, User, store_now};
@@ -38,12 +39,24 @@ pub struct OrderFilters {
 pub struct NewOrder {
     #[validate(required.message("Tulis nama pemesan."), max_length(100))]
     customer_name: String,
-    #[validate(max_length(30))]
+    #[validate(
+        required_if(delivery, true).message("Tulis nomor WhatsApp pemesan, supaya kurir bisa menghubungi."),
+        max_length(30)
+    )]
     phone: Option<String>,
     #[validate(required.message("Pilih tanggal ambil."))]
     pickup_on: Date,
     #[validate(max_length(255))]
     note: Option<String>,
+    /// Brought by the store's courier. What's typed for the courier is dropped otherwise.
+    delivery: Option<bool>,
+    #[validate(required_if(delivery, true).message("Tulis alamat antar."), max_length(255))]
+    delivery_address: Option<String>,
+    #[validate(max_length(50))]
+    delivery_time: Option<String>,
+    /// More than any courier asks around town, so a typo can't price an order out of reach.
+    #[validate(max_value(1_000_000).message("Ongkir paling banyak Rp1.000.000."))]
+    shipping_fee: Option<u32>,
     /// Each line costs a few queries, so a made-up list of thousands can't hold up the store.
     #[validate(
         required.message("Pilih minimal satu produk."),
@@ -133,6 +146,11 @@ pub async fn store(
             .collect(),
         deposit: input.deposit.unwrap_or(0),
         deposit_method: input.deposit_method,
+        delivery: input.delivery.unwrap_or(false).then(|| Delivery {
+            address: input.delivery_address.unwrap_or_default(),
+            time: input.delivery_time,
+            shipping_fee: input.shipping_fee.unwrap_or(0),
+        }),
     };
 
     let order = actions::orders::record(&user, shift.as_ref(), &new_order).await?;

@@ -56,6 +56,7 @@ describe('priceCart', () => {
             isMarkdown: false,
             fullPrice: 99_980,
             subtotal: 99_980,
+            cartDiscount: 0,
         });
         expect(retail.total).toBe(100_000);
     });
@@ -70,6 +71,7 @@ describe('priceCart', () => {
             isMarkdown: true,
             fullPrice: 16_000,
             subtotal: 16_000,
+            cartDiscount: 0,
         });
 
         const wholesale = priceCart([{ product: mangga, quantity: 6_000, discount: 0 }], 0);
@@ -95,6 +97,63 @@ describe('priceCart', () => {
         expect(cart.lines.map((line) => line.subtotal)).toEqual([22_000, 75_000]);
         expect(cart).toMatchObject({ fullPrice: 99_375, discount: 2_375, itemsTotal: 97_000, tax: 10_670 });
         expect(cart.total).toBe(107_500);
+    });
+
+    test('shares a potongan across the lines by what each comes to, before tax', () => {
+        const parsel: CashierProduct = { ...weighed(2, 45_000), sell_by: 'paket' };
+        const cart = priceCart(
+            [
+                { product: weighed(1, 30_000), quantity: 2_000, discount: 5_000 },
+                { product: parsel, quantity: 1, discount: 0 },
+            ],
+            10,
+            3_333,
+        );
+
+        // The rupiah left over after dividing goes to the first line.
+        expect(cart.lines.map((line) => [line.subtotal, line.cartDiscount])).toEqual([
+            [55_000, 1_834],
+            [45_000, 1_499],
+        ]);
+        expect(cart).toMatchObject({ discount: 5_000, cartDiscount: 3_333, itemsTotal: 96_667, tax: 9_666 });
+        expect(cart.total).toBe(106_500);
+    });
+
+    test('gives no potongan to a line given away whole', () => {
+        const parsel: CashierProduct = { ...weighed(2, 45_000), sell_by: 'paket' };
+        const cart = priceCart(
+            [
+                { product: parsel, quantity: 1, discount: 45_000 },
+                { product: weighed(1, 30_000), quantity: 1_000, discount: 0 },
+                { product: parsel, quantity: 1, discount: 0 },
+            ],
+            0,
+            1_001,
+        );
+
+        expect(cart.lines.map((line) => line.cartDiscount)).toEqual([0, 401, 600]);
+    });
+
+    test('shares a potongan exactly by value before the rupiah left over', () => {
+        const parsel: CashierProduct = { ...weighed(2, 45_000), sell_by: 'paket' };
+        const apel = weighed(1, 30_000);
+        const cart = priceCart(
+            [
+                { product: apel, quantity: 2_000, discount: 0 },
+                { product: parsel, quantity: 1, discount: 0 },
+                { product: apel, quantity: 500, discount: 0 },
+            ],
+            0,
+            4_004,
+        );
+
+        expect(cart.lines.map((line) => line.cartDiscount)).toEqual([2_003, 1_501, 500]);
+    });
+
+    test('takes no more potongan than the lines come to', () => {
+        const cart = priceCart([{ product: weighed(1, 20_000), quantity: 1_000, discount: 0 }], 0, 25_000);
+
+        expect(cart).toMatchObject({ cartDiscount: 20_000, itemsTotal: 0, total: 0 });
     });
 });
 

@@ -18,13 +18,16 @@ export type HeldCart = {
     name: string;
     held_at: string;
     lines: HeldLine[];
+    /** The potongan per struk as typed. Carts held before it have none. */
+    cart_discount?: string;
 };
 
-export function holdCart(lines: CartDraftLine[], name: string, now: Date): HeldCart {
+export function holdCart(lines: CartDraftLine[], name: string, now: Date, cartDiscount = ''): HeldCart {
     return {
         id: crypto.randomUUID(),
         name: name.trim(),
         held_at: now.toISOString(),
+        cart_discount: cartDiscount,
         lines: lines.map(({ product, quantity, discount }) => ({
             product_id: product.id,
             product_name: product.name,

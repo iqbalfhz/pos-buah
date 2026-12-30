@@ -157,6 +157,7 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         &shift,
         str::uuid(),
         &one_parsel,
+        0,
         &Payment {
             method: PaymentMethod::Cash,
             paid_amount: Some(50_000),
@@ -170,6 +171,7 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         &shift,
         str::uuid(),
         &one_parsel,
+        0,
         &Payment {
             method: PaymentMethod::Qris,
             paid_amount: None,

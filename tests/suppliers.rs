@@ -152,11 +152,11 @@ async fn stock_bought_on_credit_is_owed_to_its_supplier(app: Application) -> lar
     let ani = create!(Supplier::factory() { name: "Bu Ani" }).await?;
 
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&karyawan, jeruk.id, 10_000, 150_000, &darto, StockPayment::Tempo).await?;
-    actions::stock::receive(&karyawan, jeruk.id, 5_000, 80_000, &ani, StockPayment::Lunas).await?;
+    actions::stock::receive(&karyawan, jeruk.id, 10_000, 150_000, 0, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&karyawan, jeruk.id, 5_000, 80_000, 0, &ani, StockPayment::Lunas).await?;
     app.travel_to(store_time(22, 21, 0));
-    actions::stock::receive(&pemilik, parsel.id, 2, 400_000, &sri, StockPayment::Tempo).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, parsel.id, 2, 400_000, 0, &sri, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, 0, &darto, StockPayment::Tempo).await?;
     app.travel_to(store_time(23, 8, 0));
 
     // Longest unpaid first, and suppliers owed nothing last.
@@ -201,7 +201,7 @@ async fn pemilik_pay_suppliers_from_the_drawer_or_outside_it(app: Application) -
     let mut shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 100_000).await?;
     let jeruk = Product::factory().create().await?;
     let darto = Supplier::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, 0, &darto, StockPayment::Tempo).await?;
 
     for (amount, from_drawer) in [(60_000, true), (200_000, false)] {
         pay(&app, &pemilik, &darto, amount, from_drawer)
@@ -253,9 +253,9 @@ async fn payments_pay_off_the_oldest_stock_first(app: Application) -> laravel::R
     let darto = Supplier::factory().create().await?;
 
     app.travel_to(store_time(20, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 150_000, 0, &darto, StockPayment::Tempo).await?;
     app.travel_to(store_time(22, 9, 0));
-    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 2_000, 30_000, 0, &darto, StockPayment::Tempo).await?;
     actions::supplier_payments::record(&pemilik, None, &darto, 160_000).await?;
     app.travel_to(store_time(23, 9, 0));
 
@@ -284,7 +284,7 @@ async fn a_payment_is_no_more_than_the_debt_or_the_drawer(app: Application) -> l
     let mut shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 50_000).await?;
     let jeruk = Product::factory().create().await?;
     let darto = Supplier::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, 0, &darto, StockPayment::Tempo).await?;
 
     for (amount, from_drawer) in [(0, false), (300_001, false), (50_001, true)] {
         pay(&app, &pemilik, &darto, amount, from_drawer)
@@ -308,7 +308,7 @@ async fn karyawan_cannot_pay_suppliers(app: Application) -> laravel::Result<()> 
     let karyawan = User::factory().on_shift().create().await?;
     let jeruk = Product::factory().create().await?;
     let darto = Supplier::factory().create().await?;
-    actions::stock::receive(&karyawan, jeruk.id, 10_000, 300_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&karyawan, jeruk.id, 10_000, 300_000, 0, &darto, StockPayment::Tempo).await?;
     let payment = actions::supplier_payments::record(&pemilik, None, &darto, 10_000).await?;
 
     pay(&app, &karyawan, &darto, 10_000, true).await.assert_forbidden();
@@ -332,7 +332,7 @@ async fn a_cancelled_payment_puts_the_debt_and_the_cash_back(app: Application) -
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 100_000).await?;
     let jeruk = Product::factory().create().await?;
     let darto = Supplier::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 300_000, 0, &darto, StockPayment::Tempo).await?;
     let payment = actions::supplier_payments::record(&pemilik, Some(&shift), &darto, 60_000).await?;
 
     cancel(&app, &pemilik, &payment, "").await.assert_invalid(&["reason"]);

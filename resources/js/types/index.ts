@@ -142,9 +142,9 @@ export type ShoppingGroup = {
     items: ShoppingItem[];
 };
 
-/** A product, and what its last stock in cost per kg or paket. `null` before any stock came in. */
+/** A product, and what its last stock in cost per kg or paket, ongkos angkut included. `null` before any stock came in. */
 export type PricedProduct = Product & {
-    last_purchase: { unit_cost: number; bought_at: string } | null;
+    last_purchase: { unit_cost: number; includes_transport: boolean; bought_at: string } | null;
     /** Each supplier's latest price of the last 30 store days, cheapest first. */
     supplier_prices: SupplierPrice[];
 };
@@ -240,6 +240,8 @@ export type Sale = {
     order_id: number | null;
     /** Part of the total the order paid before, as its deposit. */
     deposit: number;
+    /** The delivered order's ongkir, part of the total but no fruit sold. */
+    shipping_fee: number;
     voided_at: string | null;
     created_at: string;
 };
@@ -254,14 +256,22 @@ export type Order = {
     customer_name: string;
     /** Shown to pemilik and to the cashier who took the order. */
     phone: string | null;
-    /** Like "2026-12-24", a store day. */
+    /** Like "2026-12-24", a store day, to pick it up or deliver it. */
     pickup_on: string;
     note: string | null;
+    /** Brought by the store's courier instead of picked up. */
+    is_delivery: boolean;
+    /** Shown, like the phone, to pemilik and to the cashier who took the order. */
+    delivery_address: string | null;
+    /** Like "sekitar 10.00". */
+    delivery_time: string | null;
     tax_percent: number;
     /** Part of the total. */
     tax: number;
-    /** Priced when ordered, and kept until picked up. */
+    /** Priced when ordered, and kept until picked up. The ongkir is part of it. */
     total: number;
+    /** Never taxed. 0 when picked up. */
+    shipping_fee: number;
     deposit: number;
     /** `null` without a deposit. */
     deposit_method: Exclude<PaymentMethod, 'bon'> | null;
@@ -467,7 +477,9 @@ export type SaleItem = {
     quantity: number;
     /** Taken off the whole line, in rupiah. */
     discount: number;
-    /** What's left after the discount. */
+    /** The line's share of the potongan per struk. Order lines leave it out, since orders have none. */
+    cart_discount?: number;
+    /** What's left after both. */
     subtotal: number;
     /** Sold at an obral price rather than the usual one. Order lines leave it out, since orders never are. */
     is_markdown?: boolean;
@@ -486,6 +498,8 @@ export type ReceiptSale = Pick<
 > & {
     /** Part of the total an order paid before. Offline sales never pick an order up. */
     deposit?: number;
+    /** A delivered order's ongkir, part of the total. Offline sales never deliver one. */
+    shipping_fee?: number;
     /** Like `Sale`. Offline sales leave it out unless they were split. */
     cash_part?: number;
 };
@@ -498,6 +512,8 @@ export type OfflineSale = ReceiptSale & {
     shift_uuid: string;
     sequence: number;
     cashier: string;
+    /** The potongan per struk. Sales kept before it have none. */
+    cart_discount?: number;
     items: (SaleItem & { product_id: number })[];
     /** Why the server refused it, or `null` while it waits. */
     rejection: string | null;
@@ -559,6 +575,8 @@ export type Earnings = {
     store_costs: number;
     /** Deposits the store kept from cancelled orders. */
     forfeited_deposits: number;
+    /** Ongkir of delivered orders: no fruit sold, but profit. */
+    shipping_fees: number;
     profit: number;
 };
 
@@ -702,6 +720,8 @@ export type StockEntry = {
     id: number;
     quantity: number;
     cost: number;
+    /** Ongkos angkut, on top of `cost`. 0 when there was none. */
+    transport_cost: number;
     supplier_name: string | null;
     /** Bought on credit (tempo). */
     on_credit: boolean;

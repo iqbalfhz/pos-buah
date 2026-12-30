@@ -53,6 +53,9 @@ pub struct Sale {
     /// Part of the total paid earlier, as the order's deposit, so it isn't money in today.
     #[default]
     pub deposit: u32,
+    /// The delivered order's ongkir. Part of the total, and of the profit, but no fruit sold.
+    #[default]
+    pub shipping_fee: u32,
     pub voided_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -74,7 +77,10 @@ pub struct SaleItem {
     pub quantity: u32,
     /// Taken off the whole line, in rupiah.
     pub discount: u32,
-    /// What's left after the discount.
+    /// The line's share of the potongan per struk, taken off after its own discount.
+    #[default]
+    pub cart_discount: u32,
+    /// What's left after both.
     pub subtotal: u32,
     /// Sold at an obral price rather than the usual one.
     #[default]
@@ -149,9 +155,10 @@ impl Sale {
 }
 
 impl SaleItem {
-    /// What `quantity` of this line comes to, with its share of the line's discount taken off.
+    /// What `quantity` of this line comes to, with its share of the line's discount and potongan taken off.
     pub fn subtotal_of(&self, quantity: u32) -> u64 {
-        let discount = u64::from(self.discount) * u64::from(quantity) / u64::from(self.quantity);
+        let discounts = u64::from(self.discount) + u64::from(self.cart_discount);
+        let discount = discounts * u64::from(quantity) / u64::from(self.quantity);
 
         self.sell_by.full_price(self.price, quantity).saturating_sub(discount)
     }

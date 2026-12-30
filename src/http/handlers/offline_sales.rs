@@ -34,6 +34,8 @@ pub struct NewOfflineSale {
     cash_part: Option<u32>,
     #[validate(max_value(100))]
     tax_percent: Option<u32>,
+    /// The printed potongan per struk. Sales kept before it have none.
+    cart_discount: Option<u32>,
     #[validate(required)]
     total: u32,
     /// The same limit as an online sale.
@@ -93,6 +95,7 @@ pub async fn store(Valid(input): Valid<NewOfflineSale>) -> laravel::Result<NoCon
         paid_amount: input.paid_amount,
         cash_part: input.cash_part,
         tax_percent: input.tax_percent.unwrap_or(0),
+        cart_discount: input.cart_discount.unwrap_or(0),
         total: input.total,
         lines,
         prices,

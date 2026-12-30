@@ -47,6 +47,8 @@ pub struct NewSale {
         exists(Customer::id)
     )]
     customer_id: Option<u64>,
+    /// Potongan per struk, in rupiah.
+    cart_discount: Option<u32>,
     /// Each line costs a few queries, so a made-up list of thousands can't hold up the store.
     #[validate(required, max_items(100).message("Satu transaksi paling banyak 100 baris."))]
     items: Vec<NewSaleItem>,
@@ -162,6 +164,7 @@ pub async fn store(
         &shift,
         input.uuid,
         &lines,
+        input.cart_discount.unwrap_or(0),
         &Payment {
             method: input.payment_method,
             paid_amount: input.paid_amount,

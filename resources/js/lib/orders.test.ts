@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { cartOf, describeDueOrder, itemsTotal, pickupTiming } from '@/lib/orders';
+import { cartOf, describeDueOrder, itemsTotal, orderSlipLines, pickupTiming } from '@/lib/orders';
 import type { CashierProduct, OrderItem } from '@/types';
 
 describe('pickupTiming', () => {
@@ -20,11 +20,61 @@ describe('pickupTiming', () => {
 });
 
 describe('describeDueOrder', () => {
+    const due = (pickupOn: string, isDelivery = false) => ({
+        customer_name: 'Bu Sari',
+        pickup_on: pickupOn,
+        is_delivery: isDelivery,
+    });
+
     test('says when an order is picked up today, or how late it is', () => {
-        expect(describeDueOrder('Bu Sari', '2026-12-24', '2026-12-24')).toBe('Pesanan Bu Sari diambil hari ini');
-        expect(describeDueOrder('Bu Sari', '2026-12-22', '2026-12-24')).toBe(
-            'Pesanan Bu Sari lewat 2 hari, belum diambil',
+        expect(describeDueOrder(due('2026-12-24'), '2026-12-24')).toBe('Pesanan Bu Sari diambil hari ini');
+        expect(describeDueOrder(due('2026-12-22'), '2026-12-24')).toBe('Pesanan Bu Sari lewat 2 hari, belum diambil');
+    });
+
+    test('says when an order is delivered instead', () => {
+        expect(describeDueOrder(due('2026-12-24', true), '2026-12-24')).toBe('Pesanan Bu Sari diantar hari ini');
+        expect(describeDueOrder(due('2026-12-23', true), '2026-12-24')).toBe(
+            'Pesanan Bu Sari lewat 1 hari, belum diantar',
         );
+    });
+});
+
+describe('orderSlipLines', () => {
+    const pickup = {
+        customer_name: 'Bu Sari',
+        phone: '0812 3456 7890',
+        pickup_on: '2026-12-24',
+        note: null,
+        is_delivery: false,
+        delivery_address: null,
+        delivery_time: null,
+    };
+    const delivery = {
+        ...pickup,
+        note: 'Pita merah',
+        is_delivery: true,
+        delivery_address: 'Jl. Kenanga 7, Bekasi',
+        delivery_time: 'sekitar 10.00',
+    };
+
+    test('a pickup says who ordered and the day', () => {
+        expect(orderSlipLines(pickup)).toEqual(['Pemesan: Bu Sari', 'Diambil: Kamis, 24 Desember 2026']);
+    });
+
+    test('a delivery tells the courier where to go and whom to call', () => {
+        expect(orderSlipLines(delivery)).toEqual([
+            'Pemesan: Bu Sari',
+            'Diantar: Kamis, 24 Desember 2026, sekitar 10.00',
+            'Alamat: Jl. Kenanga 7, Bekasi',
+            'WA: 0812 3456 7890',
+            'Catatan: Pita merah',
+        ]);
+    });
+
+    test('leaves out what the viewer may not see, and a time not set', () => {
+        const hidden = { ...delivery, phone: null, delivery_address: null, delivery_time: null, note: null };
+
+        expect(orderSlipLines(hidden)).toEqual(['Pemesan: Bu Sari', 'Diantar: Kamis, 24 Desember 2026']);
     });
 });
 

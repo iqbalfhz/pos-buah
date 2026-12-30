@@ -244,7 +244,7 @@ async fn only_the_qris_or_transfer_part_of_a_split_payment_is_checked(app: Appli
         cash_part: Some(50_000),
         customer_id: None,
     };
-    let sale = actions::sales::record(&rina, &shift, str::uuid(), &[line], &split).await?;
+    let sale = actions::sales::record(&rina, &shift, str::uuid(), &[line], 0, &split).await?;
 
     app.get(PAGE)
         .acting_as(&pemilik)
@@ -344,6 +344,7 @@ fn parsel_order(parsel: &Product, deposit: u32, deposit_method: PaymentMethod) -
         }],
         deposit,
         deposit_method: Some(deposit_method),
+        delivery: None,
     }
 }
 
@@ -368,6 +369,7 @@ async fn sell(
         shift,
         str::uuid(),
         &[line],
+        0,
         &Payment {
             method: payment_method,
             paid_amount,

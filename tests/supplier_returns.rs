@@ -12,7 +12,7 @@ async fn fruit_returned_from_stock_on_credit_comes_off_the_debt(app: Application
     User::factory().on_shift().create().await?;
     let darto = create!(Supplier::factory() { name: "Pak Darto" }).await?;
     let jeruk = create!(Product::factory() { name: "Jeruk Medan" }).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, 0, &darto, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
 
     for quantity in [0, 10_001] {
@@ -87,7 +87,7 @@ async fn the_last_of_a_stock_entry_takes_what_is_left_of_its_price(app: Applicat
     let pemilik = User::factory().pemilik().create().await?;
     let sri = Supplier::factory().create().await?;
     let parsel = Product::factory().paket().create().await?;
-    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, &sri, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, parsel.id, 3, 200_000, 0, &sri, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
 
     for _ in 0..2 {
@@ -130,7 +130,7 @@ async fn the_debt_must_still_hold_what_is_returned(app: Application) -> laravel:
     let pemilik = User::factory().pemilik().create().await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, 0, &darto, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
     actions::supplier_payments::record(&pemilik, None, &darto, 90_000).await?;
 
@@ -155,9 +155,9 @@ async fn returns_come_off_their_stock_before_payments_pay_off_the_oldest(app: Ap
     let pemilik = User::factory().pemilik().create().await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 100_000, 0, &darto, StockPayment::Tempo).await?;
     let older = latest_movement().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, 0, &darto, StockPayment::Tempo).await?;
     let newer = latest_movement().await?;
     actions::supplier_payments::record(&pemilik, None, &darto, 100_000).await?;
 
@@ -184,7 +184,7 @@ async fn fruit_returned_from_paid_stock_brings_the_money_back_in_or_outside_the_
     let mut shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 100_000).await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 200_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 200_000, 0, &darto, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
 
     app.get(format!("/stock-entries/{}", entry.id))
@@ -240,12 +240,37 @@ async fn fruit_returned_from_paid_stock_brings_the_money_back_in_or_outside_the_
 }
 
 #[laravel::test]
+async fn a_return_gives_back_the_purchase_price_while_the_ongkos_stays_in_the_cost(
+    app: Application,
+) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let darto = Supplier::factory().create().await?;
+    let jeruk = Product::factory().create().await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, 20_000, &darto, StockPayment::Tempo).await?;
+    let entry = latest_movement().await?;
+    assert_eq!(Product::find_or_fail(jeruk.id).await?.avg_cost, 22_000);
+
+    give_back(&app, &pemilik, &entry, 5_000, "Busuk", None)
+        .await
+        .assert_redirect();
+
+    // The supplier takes back half the fruit's price, but the ongkos was paid for good, so the
+    // 5 kg left carry it: (Rp22.000 x 10 kg - Rp100.000) / 5 kg.
+    assert_eq!(latest_movement().await?.cost, -100_000);
+    assert_eq!(darto.debt().await?, 100_000);
+    let jeruk = Product::find_or_fail(jeruk.id).await?;
+    assert_eq!((jeruk.stock, jeruk.avg_cost), (5_000, 24_000));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_average_cost_leaves_with_the_returned_fruit(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, &darto, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, 0, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, 0, &darto, StockPayment::Lunas).await?;
     let dear = latest_movement().await?;
     assert_eq!(Product::find_or_fail(jeruk.id).await?.avg_cost, 20_000);
 
@@ -259,7 +284,7 @@ async fn the_average_cost_leaves_with_the_returned_fruit(app: Application) -> la
 
     // Stock left at zero or below, or worth less than nothing, keeps its average.
     let apel = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, apel.id, 1_000, 20_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, apel.id, 1_000, 20_000, 0, &darto, StockPayment::Lunas).await?;
     let apel_entry = latest_movement().await?;
     actions::stock::discard(&pemilik, apel.id, 1_000, "busuk").await?;
     give_back(&app, &pemilik, &apel_entry, 1_000, "Busuk", Some(false))
@@ -269,8 +294,8 @@ async fn the_average_cost_leaves_with_the_returned_fruit(app: Application) -> la
     assert_eq!((apel.stock, apel.avg_cost), (-1_000, 20_000));
 
     let mangga = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, mangga.id, 1_000, 10_000, &darto, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, mangga.id, 1_000, 90_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, mangga.id, 1_000, 10_000, 0, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, mangga.id, 1_000, 90_000, 0, &darto, StockPayment::Lunas).await?;
     let mangga_entry = latest_movement().await?;
     actions::stock::discard(&pemilik, mangga.id, 1_500, "busuk").await?;
     // 500 g at Rp50.000 is worth Rp25.000, less than the Rp36.000 returned.
@@ -282,8 +307,8 @@ async fn the_average_cost_leaves_with_the_returned_fruit(app: Application) -> la
 
     // 1 kg at Rp10.000 was worth exactly the Rp10.000 returned, so what is left is worth nothing.
     let salak = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, salak.id, 1_000, 0, &darto, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, salak.id, 1_000, 20_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, salak.id, 1_000, 0, 0, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, salak.id, 1_000, 20_000, 0, &darto, StockPayment::Lunas).await?;
     let salak_entry = latest_movement().await?;
     actions::stock::discard(&pemilik, salak.id, 1_000, "busuk").await?;
     give_back(&app, &pemilik, &salak_entry, 500, "Busuk", Some(false))
@@ -295,8 +320,8 @@ async fn the_average_cost_leaves_with_the_returned_fruit(app: Application) -> la
     // A free kilo and 2 kg for Rp20.002 average Rp6.667, rounded down, so once the 2 kg go back the
     // free kilo is worth a little less than nothing and keeps the average too.
     let nanas = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, nanas.id, 1_000, 0, &darto, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, nanas.id, 2_000, 20_002, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, nanas.id, 1_000, 0, 0, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, nanas.id, 2_000, 20_002, 0, &darto, StockPayment::Lunas).await?;
     let nanas_entry = latest_movement().await?;
     give_back(&app, &pemilik, &nanas_entry, 2_000, "Busuk", Some(false))
         .await
@@ -313,7 +338,7 @@ async fn only_pemilik_return_fruit_and_only_from_stock_entries_still_standing(ap
     let kasir = User::factory().on_shift().create().await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, 0, &darto, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
 
     give_back(&app, &kasir, &entry, 500, "Busuk", Some(false))
@@ -352,8 +377,8 @@ async fn cancelling_a_return_puts_the_fruit_the_average_and_the_debt_back(app: A
     let kasir = User::factory().on_shift().create().await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, &darto, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, 0, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, 0, &darto, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
     give_back(&app, &pemilik, &entry, 2_000, "Busuk", None)
         .await
@@ -414,8 +439,8 @@ async fn a_cancelled_return_keeps_an_average_the_stock_changed_since(app: Applic
     let pemilik = User::factory().pemilik().create().await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, &darto, StockPayment::Lunas).await?;
-    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 50_000, 0, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 5_000, 150_000, 0, &darto, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
     let returned = actions::stock::return_to_supplier(&pemilik, &entry, 2_000, "Busuk", Some(false)).await?;
     actions::stock::discard(&pemilik, jeruk.id, 1_000, "busuk").await?;
@@ -437,7 +462,7 @@ async fn a_cancelled_return_takes_its_cash_out_of_the_drawer_again(app: Applicat
     let shift = actions::shifts::open(&kasir, ShiftKind::Shift2, 100_000).await?;
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&kasir, jeruk.id, 10_000, 200_000, &darto, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 10_000, 200_000, 0, &darto, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
     let returned = actions::stock::return_to_supplier(&pemilik, &entry, 1_000, "Busuk", Some(true)).await?;
     assert_eq!(shift.expected_cash().await?, 120_000);
@@ -457,9 +482,9 @@ async fn a_return_stays_once_its_stock_was_counted_or_under_another_entry(app: A
     let darto = Supplier::factory().create().await?;
     let jeruk = Product::factory().create().await?;
     let apel = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, 0, &darto, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
-    actions::stock::receive(&pemilik, apel.id, 1_000, 30_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, apel.id, 1_000, 30_000, 0, &darto, StockPayment::Tempo).await?;
     let apel_entry = latest_movement().await?;
     let returned = actions::stock::return_to_supplier(&pemilik, &entry, 2_000, "Busuk", None).await?;
 
@@ -492,7 +517,7 @@ async fn daily_reports_list_returns_to_suppliers(app: Application) -> laravel::R
     let pemilik = User::factory().pemilik().create().await?;
     let darto = create!(Supplier::factory() { name: "Pak Darto" }).await?;
     let jeruk = Product::factory().create().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, &darto, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 10_000, 200_000, 0, &darto, StockPayment::Tempo).await?;
     let entry = latest_movement().await?;
     let returned = actions::stock::return_to_supplier(&pemilik, &entry, 2_000, "Busuk", None).await?;
     actions::stock::cancel_supplier_return(&pemilik, &returned, "Masih bagus").await?;

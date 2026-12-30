@@ -1,5 +1,5 @@
 use app::actions;
-use app::actions::orders::NewOrder;
+use app::actions::orders::{Delivery, NewOrder};
 use app::actions::sale_returns::ReturnedLine;
 use app::actions::sales::{Payment, SaleLine};
 use app::actions::stock::{FruitPortion, StockCount};
@@ -141,7 +141,7 @@ async fn debts_paid_off_are_listed_with_who_took_or_paid_the_money(app: Applicat
     app.travel_to(store_time(29, 8, 30));
     actions::debt_payments::cancel(&pemilik, &debt_payment, "Salah pelanggan").await?;
     app.travel_to(store_time(29, 9, 0));
-    actions::stock::receive(&pemilik, mangga.id, 5_000, 75_000, &segar, StockPayment::Tempo).await?;
+    actions::stock::receive(&pemilik, mangga.id, 5_000, 75_000, 0, &segar, StockPayment::Tempo).await?;
     let entry = latest(MovementKind::Masuk).await?;
     app.travel_to(store_time(29, 10, 0));
     let supplier_payment = actions::supplier_payments::record(&pemilik, None, &segar, 50_000).await?;
@@ -204,10 +204,10 @@ async fn stock_changes_are_listed_with_their_value(app: Application) -> laravel:
     let parsel = create!(Product::factory().paket() { name: "Parsel" }).await?;
 
     app.travel_to(store_time(29, 8, 0));
-    actions::stock::receive(&rina, mangga.id, 12_000, 180_000, &segar, StockPayment::Lunas).await?;
+    actions::stock::receive(&rina, mangga.id, 12_000, 180_000, 12_000, &segar, StockPayment::Lunas).await?;
     let first_entry = latest(MovementKind::Masuk).await?;
     app.travel_to(store_time(29, 8, 10));
-    actions::stock::receive(&rina, mangga.id, 3_000, 45_000, &segar, StockPayment::Lunas).await?;
+    actions::stock::receive(&rina, mangga.id, 3_000, 45_000, 0, &segar, StockPayment::Lunas).await?;
     let second_entry = latest(MovementKind::Masuk).await?;
     app.travel_to(store_time(29, 8, 20));
     actions::stock::cancel_entry(&pemilik, &second_entry, "Salah berat").await?;
@@ -318,7 +318,7 @@ async fn stock_changes_are_listed_with_their_value(app: Application) -> laravel:
             listed(
                 "Stok masuk · Mangga",
                 &rina,
-                &["12 kg dari CV Segar"],
+                &["12 kg dari CV Segar, ongkos Rp12.000"],
                 Some(180_000),
                 &first_entry_href
             ),
@@ -335,7 +335,13 @@ async fn sales_undone_and_orders_are_listed_but_not_ordinary_sales(app: Applicat
     let mangga = fruit("Mangga").await?;
     // Taken yesterday with a transfer, so outside any drawer, and picked up today.
     app.travel_to(store_time(28, 18, 0));
-    let ani = actions::orders::record(&rina, None, &order_of(&mangga, "Bu Ani", 50_000)).await?;
+    let mut delivered = order_of(&mangga, "Bu Ani", 50_000);
+    delivered.delivery = Some(Delivery {
+        address: "Jl. Melati 5".to_owned(),
+        time: None,
+        shipping_fee: 10_000,
+    });
+    let ani = actions::orders::record(&rina, None, &delivered).await?;
     app.travel_to(store_time(29, 7, 0));
     let shift = actions::shifts::open(&rina, ShiftKind::Shift2, 0).await?;
     let mistake = sell(&rina, &shift, &mangga, 1_000, PaymentMethod::Cash, None).await?;
@@ -381,7 +387,7 @@ async fn sales_undone_and_orders_are_listed_but_not_ordinary_sales(app: Applicat
                 &format!("/orders/{}", budi.id)
             ),
             listed(
-                "Pesanan diambil · Bu Ani",
+                "Pesanan diantar · Bu Ani",
                 &rina,
                 &[],
                 Some(u64::from(pickup.total)),
@@ -415,7 +421,7 @@ async fn sales_undone_and_orders_are_listed_but_not_ordinary_sales(app: Applicat
         [listed(
             "Pesanan · Bu Ani",
             &rina,
-            &["DP Rp50.000"],
+            &["DP Rp50.000", "Diantar, ongkir Rp10.000"],
             Some(u64::from(ani.total)),
             &format!("/orders/{}", ani.id)
         )]
@@ -967,6 +973,7 @@ async fn sell(
         shift,
         str::uuid(),
         &[line],
+        0,
         &Payment {
             method: payment_method,
             paid_amount,
@@ -990,6 +997,7 @@ fn order_of(product: &Product, customer_name: &str, deposit: u32) -> NewOrder {
         }],
         deposit,
         deposit_method: (deposit > 0).then_some(PaymentMethod::Transfer),
+        delivery: None,
     }
 }
 

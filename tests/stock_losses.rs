@@ -21,7 +21,7 @@ async fn the_stock_loss_page_lists_todays_discards(app: Application) -> laravel:
     actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
     app.travel_to(store_time(23, 9, 0));
     // Only fruit thrown away is listed.
-    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&kasir, jeruk.id, 1_000, 20_000, 0, &budi, StockPayment::Lunas).await?;
     actions::stock::discard(&kasir, jeruk.id, 500, "susut").await?;
     let latest = latest_movement().await?;
 
@@ -205,7 +205,7 @@ async fn only_discards_are_shown_and_cancelled_here(app: Application) -> laravel
     let budi = Supplier::factory().create().await?;
     let pemilik = User::factory().pemilik().create().await?;
     let jeruk = fruit_in_stock().await?;
-    actions::stock::receive(&pemilik, jeruk.id, 1_000, 18_000, &budi, StockPayment::Lunas).await?;
+    actions::stock::receive(&pemilik, jeruk.id, 1_000, 18_000, 0, &budi, StockPayment::Lunas).await?;
     let entry = latest_movement().await?;
 
     app.get(format!("/stock-losses/{}", entry.id))

@@ -233,7 +233,7 @@ async fn receive(user: &User, product: &Product, quantity: u32, supplier: &Suppl
     const COST_PER_KG: u32 = 10;
     let cost = quantity * COST_PER_KG;
 
-    actions::stock::receive(user, product.id, quantity, cost, supplier, StockPayment::Lunas).await
+    actions::stock::receive(user, product.id, quantity, cost, 0, supplier, StockPayment::Lunas).await
 }
 
 async fn pack(user: &User, paket: &Product, count: u32, fruit: &Product, grams: u32) -> laravel::Result<()> {
@@ -271,6 +271,7 @@ async fn sell(cashier: &User, shift: &Shift, items: &[(&Product, u32)]) -> larav
         shift,
         str::uuid(),
         &lines,
+        0,
         &Payment {
             method: PaymentMethod::Cash,
             paid_amount: Some(PLENTY_OF_CASH),

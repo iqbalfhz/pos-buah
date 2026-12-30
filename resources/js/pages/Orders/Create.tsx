@@ -19,6 +19,13 @@ import type { CashierProduct, PaymentMethod, Settings, SharedProps, User } from 
 
 const TITLE = 'Catat pesanan';
 const FIRST_ROW: OrderRow[] = [{ key: 0, productId: '', quantity: '', discount: '' }];
+const PICKED_UP = '0';
+const DELIVERED = '1';
+const HANDOVER_OPTIONS = [
+    { value: PICKED_UP, label: 'Diambil' },
+    { value: DELIVERED, label: 'Diantar' },
+];
+const MAX_SHIPPING_FEE = 1_000_000;
 
 interface Props {
     products: CashierProduct[];
@@ -33,9 +40,16 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
     const [rows, setRows] = useState(FIRST_ROW);
     const [deposit, setDeposit] = useState('');
     const [depositMethod, setDepositMethod] = useState<Exclude<PaymentMethod, 'bon'> | ''>('');
+    const [handover, setHandover] = useState(PICKED_UP);
+    const [shippingFee, setShippingFee] = useState('');
     const nextKey = useRef(FIRST_ROW.length);
 
+    const isDelivery = handover === DELIVERED;
     const cart = priceCart(cartOf(rows, products), settings.tax_percent);
+    const shippingAmount = isDelivery ? Number(shippingFee) : 0;
+    // The ongkir is paid along with the fruit, but never taxed.
+    const total = cart.total + shippingAmount;
+    const totalIncludes = totalNote(settings.tax_percent, shippingAmount);
     const depositAmount = Number(deposit);
     const canDiscount = user.role === 'pemilik' || settings.max_discount_percent > 0;
 
@@ -55,7 +69,7 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
         <AppLayout title={TITLE}>
             <PageHeader
                 title={TITLE}
-                description="Harga, diskon, dan pajak dikunci hari ini. Saat diambil, pemesan membayar sisanya tanpa hitung ulang."
+                description="Harga, diskon, dan pajak dikunci hari ini. Saat diambil atau diantar, pemesan membayar sisanya tanpa hitung ulang."
                 back={{ href: '/orders', label: 'Pesanan' }}
             />
 
@@ -71,6 +85,14 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
                                 autoFocus
                                 required
                             />
+                            <RadioPills
+                                legend="Diambil atau diantar"
+                                name="delivery"
+                                options={HANDOVER_OPTIONS}
+                                value={handover}
+                                onChange={setHandover}
+                                hint={isDelivery ? 'Diantar kurir toko. Ongkirnya masuk ke toko.' : undefined}
+                            />
                             <Field
                                 label="Nomor WhatsApp"
                                 name="phone"
@@ -78,11 +100,16 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
                                 inputMode="tel"
                                 autoComplete="off"
                                 maxLength={30}
-                                hint="Boleh dikosongkan. Untuk mengirim bukti pesanan."
+                                hint={
+                                    isDelivery
+                                        ? 'Supaya kurir bisa menghubungi pemesan.'
+                                        : 'Boleh dikosongkan. Untuk mengirim bukti pesanan.'
+                                }
                                 error={errors.phone}
+                                required={isDelivery}
                             />
                             <Field
-                                label="Tanggal ambil"
+                                label={isDelivery ? 'Tanggal antar' : 'Tanggal ambil'}
                                 name="pickup_on"
                                 type="date"
                                 min={today}
@@ -91,6 +118,39 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
                             />
                             <TextArea label="Catatan" name="note" rows={2} maxLength={255} error={errors.note} />
                         </FormSection>
+
+                        {isDelivery && (
+                            <FormSection title="Antar">
+                                <TextArea
+                                    label="Alamat"
+                                    name="delivery_address"
+                                    rows={2}
+                                    maxLength={255}
+                                    error={errors.delivery_address}
+                                    required
+                                />
+                                <Field
+                                    label="Jam antar"
+                                    name="delivery_time"
+                                    maxLength={50}
+                                    placeholder="sekitar 10.00"
+                                    hint="Boleh dikosongkan."
+                                    error={errors.delivery_time}
+                                />
+                                <Field
+                                    label="Ongkir (Rp)"
+                                    name="shipping_fee"
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={MAX_SHIPPING_FEE}
+                                    value={shippingFee}
+                                    onChange={(event) => setShippingFee(event.target.value)}
+                                    hint="Tidak kena pajak. Boleh 0 kalau gratis."
+                                    error={errors.shipping_fee}
+                                />
+                            </FormSection>
+                        )}
 
                         <FormSection title="Isi pesanan">
                             {errors.items && <span className="text-sm text-brick">{errors.items}</span>}
@@ -117,13 +177,11 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
                             <dl className="grid grid-cols-[1fr_auto] items-baseline gap-y-1 tabular-nums">
                                 <dt className="font-medium">
                                     Total
-                                    {settings.tax_percent > 0 && (
-                                        <span className="block text-sm font-normal text-ink/60">
-                                            Termasuk pajak {settings.tax_percent}%
-                                        </span>
+                                    {totalIncludes && (
+                                        <span className="block text-sm font-normal text-ink/60">{totalIncludes}</span>
                                     )}
                                 </dt>
-                                <dd className="text-right font-serif text-4xl">{formatRupiah(cart.total)}</dd>
+                                <dd className="text-right font-serif text-4xl">{formatRupiah(total)}</dd>
                             </dl>
                             <Field
                                 label="DP (Rp)"
@@ -131,10 +189,10 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
                                 type="number"
                                 inputMode="numeric"
                                 min={0}
-                                max={cart.total}
+                                max={total}
                                 value={deposit}
                                 onChange={(event) => setDeposit(event.target.value)}
-                                hint={`Boleh 0 sampai lunas. Sisa saat diambil ${formatRupiah(Math.max(0, cart.total - depositAmount))}.`}
+                                hint={`Boleh 0 sampai lunas. Sisa saat ${isDelivery ? 'diantar' : 'diambil'} ${formatRupiah(Math.max(0, total - depositAmount))}.`}
                                 error={errors.deposit}
                             />
                             {depositAmount > 0 && (
@@ -160,6 +218,16 @@ export default function OrdersCreate({ products, settings, today, has_shift }: P
             </Form>
         </AppLayout>
     );
+}
+
+/** Like "Termasuk pajak 11% dan ongkir Rp15.000". Empty with neither. */
+function totalNote(taxPercent: number, shippingFee: number): string {
+    const parts = [
+        taxPercent > 0 && `pajak ${taxPercent}%`,
+        shippingFee > 0 && `ongkir ${formatRupiah(shippingFee)}`,
+    ].filter(Boolean);
+
+    return parts.length > 0 ? `Termasuk ${parts.join(' dan ')}` : '';
 }
 
 interface OrderRowFieldsProps {

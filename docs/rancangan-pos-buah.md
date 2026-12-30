@@ -152,6 +152,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 43. Tahan keranjang: kasir menyimpan belanjaan pembeli yang masih memilih, dengan nama atau ciri pembeli kalau perlu, lalu melayani pembeli lain dan melanjutkannya nanti. Disimpan di browser PC kasir, jadi jalan juga saat offline. Aturannya di bagian 7. Selesai 30 Desember 2026.
 44. Bayar campuran: satu struk dibayar sebagian cash dan sisanya QRIS atau transfer, online maupun offline. Laci, laporan per cara bayar, halaman shift, struk tutup shift, dan Cek pembayaran memisahkan kedua bagiannya. Aturannya di bagian 7. Selesai 30 Desember 2026.
 45. Faktur bon A4: pemilik mencetak faktur untuk pelanggan bon dari halaman pelanggan, berisi setiap bon yang belum lunas dengan rincian buahnya, retur, bagian yang sudah dibayar, dan total sisa utang. Bisa disimpan sebagai PDF. Aturannya di bagian 7. Selesai 30 Desember 2026.
+46. Ongkos angkut stok masuk: ongkir atau upah kuli untuk buah yang masuk dicatat bersama harga beli. Ongkosnya masuk ke modal rata-rata, tapi tidak jadi utang ke pemasok. Aturannya di bagian 7. Selesai 30 Desember 2026.
+47. Pesanan diantar: pesanan bisa diambil atau diantar kurir toko, dengan alamat, nomor WhatsApp, jam antar, dan ongkir. Ongkirnya tidak kena pajak, masuk laba, dan bukan penjualan buah. Aturannya di bagian 7. Selesai 30 Desember 2026.
+48. Potongan per struk: kasir memotong sekian rupiah dari seluruh belanjaan sebelum pajak, online maupun offline, dan potongannya ikut batas diskon karyawan. Aturannya di bagian 7. Selesai 30 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -267,6 +270,7 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 | recalculated_total | Total transaksi offline menurut harga dan pajak di server saat terkirim |
 | order_id | Pesanan yang diambil lewat transaksi ini. Kosong untuk penjualan biasa |
 | deposit | DP pesanan yang sudah dibayar sebelumnya, bagian dari total. 0 untuk penjualan biasa |
+| shipping_fee | Ongkir pesanan yang diantar, bagian dari total. Tidak kena pajak, masuk laba, dan bukan penjualan buah. 0 untuk penjualan biasa |
 | voided_at | Kosong kalau transaksi sah |
 | created_at | Waktu transaksi |
 
@@ -287,7 +291,8 @@ Diputuskan 21 Desember 2026: karyawan hanya bisa membatalkan transaksinya sendir
 | cost | Salinan modal rata-rata saat dijual, untuk menghitung laba |
 | quantity | Gram atau jumlah paket |
 | discount | Diskon dalam rupiah untuk seluruh baris. 0 kalau tanpa diskon |
-| subtotal | Berat: price x gram / 1000, pecahan rupiah dibuang. Paket: price x jumlah. Lalu dikurangi discount |
+| cart_discount | Bagian baris ini dari potongan per struk, dibagi sebanding nilai baris setelah diskonnya. 0 kalau tanpa potongan |
+| subtotal | Berat: price x gram / 1000, pecahan rupiah dibuang. Paket: price x jumlah. Lalu dikurangi discount dan cart_discount |
 | is_markdown | Ya kalau dijual dengan harga obral |
 
 Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
@@ -307,7 +312,8 @@ Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 | sale_id | Diisi kalau terkait transaksi |
 | type | `masuk`, `terjual`, `terbuang`, `batal`, `packing`, `opname`, `batal_masuk`, `batal_terbuang`, `batal_packing`, `retur`, `retur_pemasok`, `batal_retur_pemasok` |
 | quantity | Gram atau jumlah, plus atau minus |
-| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik. `retur`: nilai saat terjual yang kembali. `retur_pemasok`: harga beli yang dipotong dari utang atau dikembalikan pemasok. `batal_retur_pemasok`: harga beli yang kembali |
+| cost | Total nilai modal baris ini, tandanya sama dengan quantity. `masuk`: harga beli, tanpa ongkos angkut. `terbuang`: nilai yang hilang. `packing`: nilai yang pindah. `opname`: nilai selisih hitungan stok. `batal_masuk`: harga beli yang ditarik lagi. `batal_terbuang`: nilai yang kembali. `batal_packing`: nilai yang pindah balik. `retur`: nilai saat terjual yang kembali. `retur_pemasok`: harga beli yang dipotong dari utang atau dikembalikan pemasok. `batal_retur_pemasok`: harga beli yang kembali |
+| transport_cost | Ongkos angkut stok masuk (ongkir atau upah kuli). Masuk ke modal rata-rata, tapi bukan utang ke pemasok dan tidak ikut dikembalikan saat retur ke pemasok. Hanya untuk `masuk`, 0 kalau tidak ada |
 | supplier_id | Pemasok. Hanya untuk `masuk` dan `retur_pemasok` |
 | supplier_name | Nama pemasok saat stok masuk, seperti yang tampil di kartu stok. Hanya untuk `masuk` dan `retur_pemasok` |
 | on_credit | `masuk` yang belum dibayar (tempo): harga belinya jadi utang ke pemasok. Bawaannya tidak. Di `retur_pemasok` disalin dari stok masuknya: harga belinya mengurangi utang |
@@ -462,16 +468,20 @@ Riwayat harga. Satu baris untuk harga awal produk baru dan untuk setiap simpan h
 
 ### orders
 
-Pesanan untuk diambil nanti. Tidak bisa diubah, hanya dibatalkan satu kali. Pesanan dianggap sudah diambil selama ada transaksi sah dengan order_id-nya.
+Pesanan untuk diambil atau diantar nanti. Tidak bisa diubah, hanya dibatalkan satu kali. Pesanan dianggap sudah selesai selama ada transaksi sah dengan order_id-nya.
 
 | Kolom | Keterangan |
 |---|---|
 | id | Nomor bukti pesanan |
 | customer_name | Nama pemesan |
 | phone | Nomor WhatsApp pemesan, boleh kosong. Hanya terlihat oleh pemilik dan yang mencatat |
-| pickup_on | Tanggal ambil, hari toko (WIB) |
+| pickup_on | Tanggal ambil atau antar, hari toko (WIB) |
 | note | Catatan, boleh kosong |
-| tax_percent, tax, total | Seperti di sales. Dihitung saat pesanan dicatat dan dipakai lagi saat diambil |
+| is_delivery | Ya kalau diantar kurir toko |
+| delivery_address | Alamat antar, wajib untuk pesanan diantar. Hanya terlihat oleh pemilik dan yang mencatat, seperti phone |
+| delivery_time | Jam antar seperti "sekitar 10.00", boleh kosong |
+| tax_percent, tax, total | Seperti di sales. Dihitung saat pesanan dicatat dan dipakai lagi saat diambil. Total sudah termasuk ongkir |
+| shipping_fee | Ongkir, 0 sampai Rp1.000.000. Tidak kena pajak. 0 untuk pesanan yang diambil |
 | deposit | DP, 0 sampai total |
 | deposit_method | `cash`, `qris`, atau `transfer`. Kosong kalau tanpa DP |
 | shift_id | Shift yang lacinya menerima DP tunai. Kosong untuk DP nontunai dan pesanan tanpa DP |
@@ -983,6 +993,18 @@ Diputuskan 30 Desember 2026, tahan keranjang, bayar campuran, dan faktur bon A4:
 - Retur dari struk campuran selalu dikembalikan cash, dari laci atau di luar laci seperti retur cash biasa, juga kalau lebih dari bagian cash-nya. Batal struk tetap seperti biasa.
 - Faktur bon hanya untuk pemilik, dibuka dari halaman pelanggan yang masih punya utang. Kopnya memakai nama, alamat, dan telepon toko, lalu nama pelanggan dan tanggal cetak.
 - Isinya setiap bon yang belum lunas, terlama dulu: tanggal, nomor struk, rincian buah, total, retur, bagian yang sudah dibayar, dan sisanya. Paling bawah total sisa utang. Faktur tanpa nomor dan tanpa rekening, dan tidak disimpan di server.
+
+Diputuskan 30 Desember 2026, ongkos angkut, pesanan diantar, dan potongan per struk:
+- Ongkos angkut diisi per stok masuk, boleh kosong, oleh siapa saja yang mencatat stok masuk. Ongkosnya masuk ke modal rata-rata, tidak jadi utang ke pemasok, dan tidak menyentuh laci.
+- Utang tempo, retur ke pemasok, pembelian per pemasok, dan banding harga pemasok memakai harga beli saja. Retur ke pemasok hanya mengembalikan harga beli, jadi ongkosnya tetap di modal stok yang tersisa. Membatalkan stok masuk menarik keduanya.
+- "Beli terakhir" di halaman Harga per kg sudah termasuk ongkos dan diberi tanda "termasuk ongkos". Ongkos tampil di daftar dan rincian stok masuk serta di Aktivitas. Kartu stok tetap tanpa harga.
+- Pesanan bisa diambil atau diantar. Yang mengantar kurir toko sendiri, jadi ongkirnya uang toko. Pesanan diantar wajib punya alamat dan nomor WhatsApp, jam antar boleh kosong, dan ongkir boleh 0 sampai Rp1.000.000.
+- Ongkir tidak kena pajak. Totalnya belanjaan ditambah pajak, dibulatkan ke Rp500, lalu ditambah ongkir. DP boleh menutup ongkir juga.
+- "Sudah diantar" dicatat seperti pesanan diambil, dan uang tunainya masuk laci shift yang mencatat. Ongkir tidak masuk penjualan buah dan laporan per produk. Di Rincian laba, ongkir punya baris "Ongkir" sendiri dan ikut laba, dan di Uang masuk ikut terhitung.
+- Bukti pesanan memuat alamat, jam antar, nomor WhatsApp, ongkir, dan "Tagih" untuk sisa yang dibayar saat diantar. Alamat mengikuti aturan nomor WhatsApp: hanya terlihat oleh pemilik dan yang mencatat. Tab pesanan "Diambil" diganti namanya menjadi "Selesai".
+- Potongan per struk dalam rupiah, dipotong sebelum pajak dan pembulatan, paling banyak sebesar belanjaan setelah diskon per barang. Potongan dibagi ke setiap baris sebanding nilainya, dan sisa rupiah pembagiannya diberikan ke baris pertama yang masih punya ruang. Laporan per produk dan retur jadi tetap benar, dan retur ikut mengurangi potongannya.
+- Diskon per barang ditambah potongan ikut batas diskon karyawan. Potongan berlaku di kasir online dan offline. Potongan offline yang lewat batas tetap disimpan, tapi ditandai untuk dicek pemilik.
+- Struk, struk WhatsApp, dan layar pelanggan menampilkan satu baris "Potongan". Diskon di laporan sudah termasuk potongan. Potongan ikut tersimpan di keranjang yang ditahan. Pesanan tidak memakai potongan.
 
 ## 8. Risiko
 

@@ -1,12 +1,13 @@
 import type { CartLine } from '@/lib/pricing';
 import { formatStoreDate } from '@/lib/shifts';
-import type { CashierProduct, OrderItem, OrderStatus } from '@/types';
+import type { CashierProduct, Order, OrderItem, OrderStatus } from '@/types';
 
 const MS_PER_DAY = 86_400_000;
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
     menunggu: 'Menunggu',
-    diambil: 'Diambil',
+    // Picked up or delivered.
+    diambil: 'Selesai',
     dibatalkan: 'Dibatalkan',
 };
 
@@ -40,13 +41,46 @@ export function pickupTiming(pickupOn: string, today: string): PickupTiming | nu
     return days === 1 ? { label: 'Besok', isLate: false } : null;
 }
 
+type SlipOrder = Pick<
+    Order,
+    'customer_name' | 'phone' | 'pickup_on' | 'note' | 'is_delivery' | 'delivery_address' | 'delivery_time'
+>;
+
+/** "diambil", or "diantar" for an order the store's courier brings. */
+export function handoverOf(order: Pick<Order, 'is_delivery'>): string {
+    return order.is_delivery ? 'diantar' : 'diambil';
+}
+
 /** For an order due today or late, as Perlu dicek lists it. */
-export function describeDueOrder(customerName: string, pickupOn: string, today: string): string {
-    const timing = pickupTiming(pickupOn, today);
+export function describeDueOrder(
+    order: Pick<Order, 'customer_name' | 'pickup_on' | 'is_delivery'>,
+    today: string,
+): string {
+    const timing = pickupTiming(order.pickup_on, today);
+    const handover = handoverOf(order);
 
     return timing?.isLate
-        ? `Pesanan ${customerName} ${timing.label.toLowerCase()}, belum diambil`
-        : `Pesanan ${customerName} diambil hari ini`;
+        ? `Pesanan ${order.customer_name} ${timing.label.toLowerCase()}, belum ${handover}`
+        : `Pesanan ${order.customer_name} ${handover} hari ini`;
+}
+
+/**
+ * Who ordered and when it's handed over, above the slip's items. A delivery adds where to and whom to
+ * call, as far as the viewer may see them.
+ */
+export function orderSlipLines(order: SlipOrder): string[] {
+    const day = formatPickupDay(order.pickup_on);
+    const lines = order.is_delivery
+        ? [
+              `Diantar: ${[day, order.delivery_time].filter(Boolean).join(', ')}`,
+              order.delivery_address && `Alamat: ${order.delivery_address}`,
+              order.phone && `WA: ${order.phone}`,
+          ]
+        : [`Diambil: ${day}`];
+
+    return [`Pemesan: ${order.customer_name}`, ...lines, order.note && `Catatan: ${order.note}`].filter(
+        (line): line is string => Boolean(line),
+    );
 }
 
 /** Like "Kamis, 24 Desember 2026". */

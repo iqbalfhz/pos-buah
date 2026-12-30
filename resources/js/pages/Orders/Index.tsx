@@ -16,14 +16,14 @@ import type { ListedOrder, OrderStatus } from '@/types';
 const WIDE_ONLY = 'hidden sm:table-cell';
 
 const DATE_HEADERS: Record<OrderStatus, string> = {
-    menunggu: 'Tanggal ambil',
-    diambil: 'Diambil',
+    menunggu: 'Jadwal',
+    diambil: 'Selesai',
     dibatalkan: 'Dibatalkan',
 };
 
 const EMPTY_LISTS: Record<OrderStatus, string> = {
-    menunggu: 'Tidak ada pesanan yang menunggu diambil.',
-    diambil: 'Belum ada pesanan yang diambil.',
+    menunggu: 'Tidak ada pesanan yang menunggu.',
+    diambil: 'Belum ada pesanan yang selesai.',
     dibatalkan: 'Belum ada pesanan yang dibatalkan.',
 };
 
@@ -40,7 +40,7 @@ export default function OrdersIndex({ showing, orders, today }: Props) {
         <AppLayout title="Pesanan" wide>
             <PageHeader
                 title="Pesanan"
-                description="Parsel dan buah yang dipesan untuk diambil nanti. DP masuk hari diterima, penjualannya tercatat saat diambil."
+                description="Parsel dan buah yang dipesan untuk diambil atau diantar nanti. DP masuk hari diterima, penjualannya tercatat saat diambil atau diantar."
                 actions={
                     <ButtonLink href="/orders/create" icon={Plus}>
                         Catat pesanan
@@ -95,6 +95,7 @@ function OrderRow({ order, showing, today }: { order: ListedOrder; showing: Orde
                     <Link href={`/orders/${order.id}`} className="font-medium text-pine hover:underline">
                         {order.customer_name}
                     </Link>
+                    {order.is_delivery && <Badge>Diantar</Badge>}
                     {timing && <Badge tone={timing.isLate ? 'danger' : 'good'}>{timing.label}</Badge>}
                 </span>
                 <span className="block text-ink/60 sm:hidden">
@@ -108,7 +109,7 @@ function OrderRow({ order, showing, today }: { order: ListedOrder; showing: Orde
     );
 }
 
-/** When it was picked up or cancelled, or for a waiting order the day it's due. */
+/** When it was picked up or cancelled, or for a waiting order the day it's due, and a delivery's time. */
 function dayOf(order: ListedOrder): string {
     if (order.picked_up_at) {
         return formatStoreTime(order.picked_up_at);
@@ -117,5 +118,5 @@ function dayOf(order: ListedOrder): string {
         return formatStoreTime(order.cancelled_at);
     }
 
-    return formatPickupDay(order.pickup_on);
+    return [formatPickupDay(order.pickup_on), order.delivery_time].filter(Boolean).join(', ');
 }
