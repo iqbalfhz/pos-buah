@@ -149,6 +149,8 @@ export type SupplierPrice = {
 /** A product's saved prices, and whether they changed today so its label needs printing again. */
 export type PriceLabel = Product & {
     changed_today: boolean;
+    /** Today's obral, which the label shows in place of the usual price. */
+    markdown_price: number | null;
 };
 
 /** A regular pemilik let pay later (bon). */
@@ -193,7 +195,10 @@ export type BonReceipt = {
 export type CashierProduct = Pick<
     Product,
     'id' | 'name' | 'sell_by' | 'price' | 'wholesale_price' | 'wholesale_min_gram'
->;
+> & {
+    /** Today's obral, where this screen sells at it. */
+    markdown_price: number | null;
+};
 
 export type PaymentMethod = 'cash' | 'qris' | 'transfer' | 'bon';
 
@@ -421,6 +426,8 @@ export type SaleItem = {
     discount: number;
     /** What's left after the discount. */
     subtotal: number;
+    /** Sold at an obral price rather than the usual one. Order lines leave it out, since orders never are. */
+    is_markdown?: boolean;
 };
 
 /** The store day's last receipt, like { day: "2026-12-21", sequence: 3 }. */
@@ -597,6 +604,8 @@ export type ShiftDrawer = {
     /** Deposits of cancelled orders paid back from the drawer. */
     refunded_deposits: number;
     refunded_returns: number;
+    /** Kasbon given out of the drawer that wasn't cancelled. */
+    advances: number;
     expected_cash: number;
     cash_difference: number | null;
 };
@@ -607,6 +616,8 @@ export type ProductEarnings = {
     product_name: string;
     sell_by: SellBy;
     sold: number;
+    /** Of `sold`, what went at obral. */
+    markdown_sold: number;
     /** After discounts, without tax. */
     sales: number;
     cost: number;
@@ -785,6 +796,8 @@ export type Payroll = {
     overtime_wage: number;
     bonus: number;
     deduction: number;
+    /** Off the kasbon. `total` is what was left to pay after it. */
+    advance_deduction: number;
     note: string | null;
     total: number;
     created_at: string;
@@ -801,6 +814,41 @@ export type Expense = {
     note: string;
     cancelled_at: string | null;
     cancel_reason: string | null;
+};
+
+/** An obral running today, as the Harga page lists it. */
+export type RunningMarkdown = {
+    id: number;
+    product_name: string;
+    sell_by: SellBy;
+    price: number;
+    usual_price: number;
+    avg_cost: number;
+    /** The pemilik who started it. */
+    created_by: string;
+    created_at: string;
+};
+
+/** Money pemilik gave a karyawan ahead of their wages, taken back off them. */
+export type Advance = {
+    id: number;
+    amount: number;
+    note: string | null;
+    from_drawer: boolean;
+    /** The pemilik who gave it. */
+    recorded_by: string;
+    created_at: string;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
+    /** While its drawer is still open and no wages took it back. */
+    can_cancel: boolean;
+};
+
+/** What a karyawan still owes on kasbon, zero too. */
+export type OwedAdvances = {
+    id: number;
+    name: string;
+    owed: number;
 };
 
 /** What a karyawan has earned since the last payment. */

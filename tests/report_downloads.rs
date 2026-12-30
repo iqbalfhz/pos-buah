@@ -32,11 +32,12 @@ async fn every_day_of_a_report_downloads_as_a_csv_row_for_excel(app: Application
     actions::cash_outs::record(&pemilik, &shift, CashOutKind::BiayaToko, 2_000, "Plastik").await?;
     app.travel_to(store_time(21, 14, 50));
     actions::shifts::close(&mut rina_shift, Some(0)).await?;
-    // Cancelled wages and costs stay out.
-    pay_wages(&pemilik, &rina, 21, 80_000).await?;
+    // Cancelled wages and costs stay out. Kasbon that wages took back counts, since karyawan had it already.
+    pay_wages(&pemilik, &rina, 21, 0, 80_000).await?;
     let mistake = Payroll::query().first_or_fail().await?;
     actions::payrolls::cancel(&pemilik, &mistake, "Salah orang").await?;
-    pay_wages(&pemilik, &rina, 21, 80_000).await?;
+    actions::advances::record(&pemilik, &rina, 30_000, None, false).await?;
+    pay_wages(&pemilik, &rina, 21, 30_000, 50_000).await?;
 
     // Half the fruit comes back the next day, when the electricity is paid too.
     app.travel_to(store_time(22, 10, 0));
@@ -310,7 +311,7 @@ async fn a_year_downloads_with_a_sheet_per_month(app: Application) -> laravel::R
     .await?;
     app.travel_to(store_time(21, 14, 50));
     actions::shifts::close(&mut rina_shift, Some(0)).await?;
-    pay_wages(&pemilik, &rina, 21, 80_000).await?;
+    pay_wages(&pemilik, &rina, 21, 0, 80_000).await?;
 
     let response = app
         .get("/report-workbook?period=tahun&date=2026-12-21")
@@ -476,10 +477,17 @@ async fn pick_up_order(
     .await
 }
 
-async fn pay_wages(pemilik: &User, karyawan: &User, last_day: i8, total: u32) -> laravel::Result<()> {
+async fn pay_wages(
+    pemilik: &User,
+    karyawan: &User,
+    last_day: i8,
+    advance_deduction: u32,
+    total: u32,
+) -> laravel::Result<()> {
     let adjustment = Adjustment {
         bonus: 0,
         deduction: 0,
+        advance_deduction,
         note: None,
     };
     actions::payrolls::pay(pemilik, karyawan, civil::date(2026, 12, last_day), adjustment, total).await?;

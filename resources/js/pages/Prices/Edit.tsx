@@ -5,24 +5,30 @@ import { useState } from 'react';
 import ButtonLink from '@/components/ButtonLink';
 import DataTable from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
+import Field from '@/components/Field';
 import FlaggedText from '@/components/FlaggedText';
 import Notice from '@/components/Notice';
 import PageHeader from '@/components/PageHeader';
+import Panel from '@/components/Panel';
+import ProductSelect from '@/components/ProductSelect';
+import Section from '@/components/Section';
 import SubmitButton from '@/components/SubmitButton';
 import TableNumberInput from '@/components/TableNumberInput';
 import AppLayout from '@/layouts/AppLayout';
 import { describeProfit, formatRupiah, PRICE_UNITS } from '@/lib/products';
-import { formatStoreDay } from '@/lib/shifts';
-import type { PricedProduct, SupplierPrice } from '@/types';
+import { formatStoreDay, formatStoreTime } from '@/lib/shifts';
+import type { PricedProduct, RunningMarkdown, SupplierPrice } from '@/types';
 
 /** As many store days, today included, as the server compares suppliers over. */
 const SUPPLIER_PRICE_DAYS = 30;
 
 interface Props {
     products: PricedProduct[];
+    /** Obral set today that nobody ended. */
+    markdowns: RunningMarkdown[];
 }
 
-export default function PricesEdit({ products }: Props) {
+export default function PricesEdit({ products, markdowns }: Props) {
     return (
         <AppLayout title="Harga" wide>
             <PageHeader
@@ -83,6 +89,8 @@ export default function PricesEdit({ products }: Props) {
                     )}
                 </Form>
             )}
+
+            {products.length > 0 && <Markdowns products={products} markdowns={markdowns} />}
         </AppLayout>
     );
 }
@@ -215,5 +223,111 @@ function ProfitNote({ price, cost, unit }: { price: number; cost: number; unit: 
                 {profit.text}
             </FlaggedText>
         </span>
+    );
+}
+
+function Markdowns({ products, markdowns }: Props) {
+    return (
+        <Section
+            title="Obral hari ini"
+            description="Harga lebih murah untuk buah yang perlu cepat habis. Berlaku sampai hari ini selesai, atau sampai diakhiri. Kasir memakai yang lebih murah antara obral dan harga biasanya, termasuk grosir. Pesanan tetap memakai harga biasa."
+        >
+            <div className="grid items-start gap-8 lg:grid-cols-2">
+                <MarkdownForm products={products} />
+                {markdowns.length === 0 ? (
+                    <EmptyState>Belum ada obral hari ini.</EmptyState>
+                ) : (
+                    <ul className="divide-y divide-ink/10 border-y border-ink/10">
+                        {markdowns.map((markdown) => (
+                            <MarkdownItem key={markdown.id} markdown={markdown} />
+                        ))}
+                    </ul>
+                )}
+            </div>
+        </Section>
+    );
+}
+
+function MarkdownForm({ products }: { products: PricedProduct[] }) {
+    const [productId, setProductId] = useState('');
+    const [price, setPrice] = useState(Number.NaN);
+    const product = products.find((candidate) => String(candidate.id) === productId);
+
+    return (
+        <Panel title="Mulai obral">
+            <Form
+                action="/markdowns"
+                method="post"
+                resetOnSuccess
+                onSuccess={() => setProductId('')}
+                className="mt-5 flex flex-col gap-5"
+            >
+                {({ errors, processing }) => (
+                    <>
+                        <ProductSelect
+                            label="Produk"
+                            name="product_id"
+                            products={products}
+                            value={productId}
+                            onChange={setProductId}
+                            error={errors.product_id}
+                        />
+                        <div>
+                            <Field
+                                label={
+                                    product
+                                        ? `Harga obral per ${PRICE_UNITS[product.sell_by]} (Rp)`
+                                        : 'Harga obral (Rp)'
+                                }
+                                name="price"
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                onChange={(event) => setPrice(event.target.valueAsNumber)}
+                                hint={product && `Harga eceran ${formatRupiah(product.price)}.`}
+                                error={errors.price}
+                                required
+                            />
+                            {product && (
+                                <ProfitNote price={price} cost={product.avg_cost} unit={PRICE_UNITS[product.sell_by]} />
+                            )}
+                        </div>
+                        <SubmitButton processing={processing}>Mulai obral</SubmitButton>
+                    </>
+                )}
+            </Form>
+        </Panel>
+    );
+}
+
+function MarkdownItem({ markdown }: { markdown: RunningMarkdown }) {
+    const unit = PRICE_UNITS[markdown.sell_by];
+
+    return (
+        <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 text-sm">
+            <div>
+                <p className="font-medium">{markdown.product_name}</p>
+                <p className="mt-1 tabular-nums">
+                    <span className="font-medium text-brick">
+                        {formatRupiah(markdown.price)}/{unit}
+                    </span>{' '}
+                    <span className="text-ink/60">dari {formatRupiah(markdown.usual_price)}</span>
+                </p>
+                <ProfitNote price={markdown.price} cost={markdown.avg_cost} unit={unit} />
+                <p className="mt-1 text-ink/60">
+                    Dimulai {markdown.created_by}, {formatStoreTime(markdown.created_at)}
+                </p>
+            </div>
+            <Form action={`/markdowns/${markdown.id}`} method="delete">
+                {({ errors, processing }) => (
+                    <>
+                        <SubmitButton processing={processing} busyLabel="Mengakhiri..." variant="secondary">
+                            Akhiri obral
+                        </SubmitButton>
+                        {errors.markdown && <p className="mt-2 text-brick">{errors.markdown}</p>}
+                    </>
+                )}
+            </Form>
+        </li>
     );
 }

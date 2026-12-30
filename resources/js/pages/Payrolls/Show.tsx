@@ -70,7 +70,9 @@ function CancelForm({ payroll }: { payroll: Payroll }) {
             <p className="mt-3 text-sm text-ink/70">
                 Shift yang dibayar dengan gaji ini kembali menjadi belum dibayar, jadi bisa digaji ulang, dan gajinya
                 tidak lagi dihitung di Laporan. Kalau gajinya diambil dari laci, batalkan juga kas keluar "Diambil
-                pemilik"-nya. Pembatalan tidak bisa diurungkan.
+                pemilik"-nya.{' '}
+                {payroll.advance_deduction > 0 && 'Kasbon yang dipotong di gaji ini kembali menjadi utang. '}
+                Pembatalan tidak bisa diurungkan.
             </p>
             <Form action={`/payrolls/${payroll.id}/cancellations`} method="post" className="mt-4 flex flex-col gap-5">
                 {({ errors, processing }) => (

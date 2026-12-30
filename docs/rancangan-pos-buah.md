@@ -143,6 +143,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 34. Struk tutup shift: ringkasan satu shift yang sudah ditutup, dicetak di kertas struk dari halaman shift, berisi penjualan per cara bayar, struk batal, retur, rincian laci sampai selisih, dan tempat tanda tangan untuk serah terima laci. Aturannya di bagian 7. Selesai 29 Desember 2026.
 35. Pembelian per pemasok: bagian Per pemasok di Laporan pemilik, ringkasan PDF, dan sheet Pemasok di Excel, berisi stok masuk, dibeli, retur, bersih, dan sisa tempo setiap pemasok di periode itu. Aturannya di bagian 7. Selesai 29 Desember 2026.
 36. Laporan tahunan: periode Tahun di Laporan pemilik, dengan tabel Per bulan, banding dengan tahun lalu, dan sheet Per bulan di Excel. Aturannya di bagian 7. Selesai 29 Desember 2026.
+37. Kasbon karyawan: pemilik mencatat uang yang diambil karyawan lebih dulu, dari laci atau di luar laci. Sisa kasbon otomatis dipotong saat gajinya dibayar dan bisa dicicil. Kasbon bisa dibatalkan pemilik. Aturannya di bagian 7. Selesai 29 Desember 2026.
+38. Harga obral: pemilik memasang harga lebih murah untuk satu produk sampai hari itu selesai, atau mengakhirinya lebih cepat. Kasir memakai yang lebih murah antara obral dan harga biasanya. Obral tertulis di layar kasir, struk, label harga, dan Laporan per produk. Aturannya di bagian 7. Selesai 29 Desember 2026.
+39. Layar pelanggan: jendela kedua dari layar kasir yang menghadap pembeli, berisi belanjaan dan totalnya, lalu uang yang dibayar dan kembalian sebentar setelah bayar. Saat kosong berisi nama toko dan kalimat penutup struk. Aturannya di bagian 7. Selesai 29 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -217,8 +220,9 @@ Satu baris untuk setiap gaji yang dibayar. Angkanya disalin saat dibayar dan tid
 | overtime_minutes | Jumlah menit lembur |
 | overtime_wage | Salinan upah lembur per jam |
 | bonus, deduction | Tambahan dan potongan dari pemilik |
+| advance_deduction | Potongan kasbon, di luar deduction. 0 kalau tidak ada |
 | note | Alasan bonus atau potongan. Wajib kalau salah satunya diisi |
-| total | Uang yang dibayar |
+| total | Uang yang dibayar, setelah potongan kasbon |
 | paid_by | Pemilik yang membayar. Kosong untuk gaji yang dibayar sebelum 29 Desember 2026 |
 | created_at | Kapan dibayar |
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau gaji sah |
@@ -270,11 +274,12 @@ Diputuskan 21 Desember 2026: karyawan hanya bisa membatalkan transaksinya sendir
 | product_id | |
 | product_name | Salinan nama saat dijual |
 | sell_by | Salinan cara jual saat dijual |
-| price | Harga yang dipakai saat dijual (eceran atau grosir) |
+| price | Harga yang dipakai saat dijual (eceran, grosir, atau obral) |
 | cost | Salinan modal rata-rata saat dijual, untuk menghitung laba |
 | quantity | Gram atau jumlah paket |
 | discount | Diskon dalam rupiah untuk seluruh baris. 0 kalau tanpa diskon |
 | subtotal | Berat: price x gram / 1000, pecahan rupiah dibuang. Paket: price x jumlah. Lalu dikurangi discount |
+| is_markdown | Ya kalau dijual dengan harga obral |
 
 Diputuskan 21 Desember 2026, untuk diskon, pajak, dan isi struk:
 - Diskon diberikan per barang dalam rupiah, dan tidak boleh melebihi harga barang itu.
@@ -390,6 +395,21 @@ Biaya di luar laci: sewa, listrik, air, atau bensin yang dibayar pemilik dari re
 | cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau biaya sah |
 | created_at, updated_at | |
 
+### advances
+
+Kasbon: uang yang diambil karyawan lebih dulu dari gajinya, mulai 29 Desember 2026. Tidak dihapus, hanya dibatalkan satu kali.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| user_id | Karyawan yang kasbon |
+| recorded_by | Pemilik yang memberi |
+| shift_id | Shift yang lacinya dipakai. Kosong kalau di luar laci |
+| amount | Jumlah, Rp1 sampai Rp100.000.000 |
+| note | Catatan, boleh kosong |
+| cancelled_at, cancelled_by, cancel_reason | Waktu, yang membatalkan, dan alasannya. Kosong kalau kasbon sah |
+| created_at, updated_at | |
+
 ### suppliers
 
 Pemasok: tempat membeli buah dan paket. Tidak dihapus, hanya dinonaktifkan.
@@ -486,6 +506,19 @@ Barang yang dikembalikan pembeli dari satu transaksi. Tidak bisa diubah atau dib
 | subtotal | Turunnya subtotal baris itu, tanpa pajak |
 | cost | Nilai modal saat terjual dari buah yang kembali |
 | discarded | Ya kalau buahnya dibuang, tidak kalau kembali ke stok |
+
+### markdowns
+
+Harga obral, mulai 29 Desember 2026. Satu baris untuk setiap obral yang dipasang. Tidak dihapus.
+
+| Kolom | Keterangan |
+|---|---|
+| id | |
+| product_id | Produk yang diobral |
+| price | Harga obral per kg atau per paket, lebih murah dari harga eceran saat dipasang |
+| created_by | Pemilik yang memasang |
+| ended_at, ended_by | Kapan dan siapa yang mengakhiri lebih cepat, atau yang memasang obral baru untuk produk itu. Kosong kalau obral berakhir sendiri di akhir hari |
+| created_at, updated_at | Obral berlaku dari created_at sampai hari toko itu selesai (WIB) |
 
 ### change_logs
 
@@ -892,6 +925,20 @@ Diputuskan 29 Desember 2026, struk tutup shift, pembelian per pemasok, dan lapor
 - Tahun berjalan dari 1 Januari sampai 31 Desember. Tahun yang masih berjalan dibandingkan dengan tahun lalu sampai tanggal yang sama, dihitung dalam bulan dan hari supaya 29 Februari tidak menggeser tanggalnya.
 - Di periode Tahun, tabel Per hari diganti Per bulan di halaman dan PDF. Daftar shift hanya berisi shift yang lacinya kurang, lebih, atau belum dihitung, sedangkan Per kasir tetap menghitung semua shift. CSV per hari dan sheet Per hari di Excel tetap per hari, dan Excel mendapat sheet Per bulan. Kartu stok tetap hanya hari, minggu, dan bulan.
 - Laci semua shift di laporan dihitung sekaligus, bukan satu per satu, supaya setahun berisi sekitar 700 shift tetap terbuka dalam kurang dari satu detik.
+
+Diputuskan 29 Desember 2026, kasbon karyawan, harga obral, dan layar pelanggan:
+- Hanya pemilik yang mencatat, melihat, dan membatalkan kasbon, dan hanya untuk akun karyawan. Kasbon dicatat dari halaman Kasbon setiap karyawan, dibuka dari bagian Kasbon di halaman Gaji.
+- Kasbon diambil dari laci shift yang sedang buka, siapa pun kasirnya, paling banyak sebesar uang yang seharusnya ada di laci, atau di luar laci. Kasbon dari laci mengurangi uang yang seharusnya di laci, dan tampil sebagai baris "Kasbon" di halaman shift dan struk tutup shift, tanpa nama karyawannya.
+- Sisa kasbon = kasbon yang tidak dibatalkan - potongan kasbon di gaji yang tidak dibatalkan. Saat membayar gaji, kolom "Potong kasbon" terisi otomatis sebesar sisa kasbon, atau sebesar gaji setelah bonus dan potongan kalau gajinya lebih kecil. Pemilik boleh menurunkannya, dan sisanya menunggu gaji berikutnya. Potongannya tidak boleh lebih dari sisa kasbon atau dari gajinya. Gaji yang dibatalkan mengembalikan potongan kasbonnya menjadi utang.
+- Kasbon bisa dibatalkan pemilik dengan alasan, satu kali, selama belum ikut dipotong dari gaji, yaitu selama sisa kasbon masih sebesar kasbon itu atau lebih. Kasbon dari laci hanya bisa dibatalkan selama shift lacinya masih buka. Kasbon di luar laci bisa dibatalkan kapan saja.
+- Kasbon bukan biaya. Laporan menghitung gaji sebelum dipotong kasbon, karena kasbon adalah bagian gaji yang sudah diterima lebih dulu. Kasbon dan pembatalannya tampil di Aktivitas.
+- Harga obral dipasang dan diakhiri pemilik dari halaman Harga, untuk satu produk aktif, dan harus lebih murah dari harga eceran. Obral berlaku sampai hari toko itu selesai (WIB), atau sampai diakhiri. Memasang obral baru untuk produk yang sedang obral mengakhiri obral lamanya.
+- Kasir memakai yang lebih murah antara harga obral dan harga biasanya, termasuk grosir. Harga obral di bawah modal tetap boleh, dengan peringatan "di bawah modal" di halaman Harga.
+- Pesanan tidak memakai harga obral, karena diambil di hari lain setelah obralnya selesai.
+- Penjualan offline memakai obral yang tersimpan di PC, hanya di hari obral itu dipasang. Saat terkirim, server memakai obral yang masih berlaku saat itu, sama seperti harga biasa. Kalau obralnya sudah selesai, transaksinya tersimpan apa adanya dan ditandai untuk dicek pemilik.
+- Obral tertulis di layar kasir, di struk ("(obral)" setelah harga) dan teks struk WhatsApp, di label harga (harga obral dengan harga biasanya, tanpa baris grosir kalau obralnya sama murah atau lebih murah dari grosir), dan di Laporan per produk (berapa yang terjual dengan harga obral, sudah dikurangi retur). Riwayat harga hanya berisi harga biasa. Obral yang dipasang dan diakhiri tampil di Aktivitas. Excel dan CSV tidak berubah.
+- Layar pelanggan dibuka dari tombol di layar kasir, sebagai jendela kedua yang bisa dipindah ke layar yang menghadap pembeli. Isinya dikirim layar kasir di browser yang sama, jadi tetap jalan tanpa internet. Halamannya terbuka untuk siapa saja dan disimpan service worker, karena hanya berisi nama toko dan kalimat penutup struk.
+- Isi layar pelanggan: nama barang, berat atau jumlah, harga per kg atau per paket, tanda obral, diskon, subtotal, dan total. Setelah transaksi tersimpan, tampil total, uang yang dibayar, dan kembalian selama 8 detik, atau sampai kasir memasukkan barang berikutnya. Pesanan yang diambil menampilkan sisanya setelah DP. Tidak ada modal, data pelanggan, atau nama kasir.
 
 ## 8. Risiko
 

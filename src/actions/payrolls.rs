@@ -5,7 +5,7 @@ use laravel::model::{create, update};
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
 
-use crate::models::{Payroll, STORE_TIMEZONE, Shift, ShiftKind, User};
+use crate::models::{Advance, Payroll, STORE_TIMEZONE, Shift, ShiftKind, User};
 
 const MINUTES_PER_HOUR: i64 = 60;
 
@@ -24,6 +24,8 @@ pub struct UnpaidWork {
 pub struct Adjustment {
     pub bonus: u32,
     pub deduction: u32,
+    /// Taken off the karyawan's kasbon, up to what they still owe.
+    pub advance_deduction: u32,
     pub note: Option<String>,
 }
 
@@ -88,6 +90,9 @@ pub async fn pay(
             invalid!(total => "Tidak ada shift yang belum dibayar.");
         };
         let total = total_after(&adjustment, work.wages(&karyawan))?;
+        if i64::from(adjustment.advance_deduction) > Advance::owed_by(karyawan.id).await? {
+            invalid!(advance_deduction => "Lebih dari sisa kasbonnya.");
+        }
         if total != seen_total {
             invalid!(total => "Hitungannya baru saja berubah. Periksa lagi sebelum membayar.");
         }
@@ -102,6 +107,7 @@ pub async fn pay(
             overtime_wage: karyawan.overtime_wage,
             bonus: adjustment.bonus,
             deduction: adjustment.deduction,
+            advance_deduction: adjustment.advance_deduction,
             note: adjustment.note.clone(),
             total,
             paid_by: user.id,
@@ -144,6 +150,10 @@ fn total_after(adjustment: &Adjustment, wages: i64) -> laravel::Result<u32> {
     let total = wages + i64::from(adjustment.bonus) - i64::from(adjustment.deduction);
     if total < 0 {
         invalid!(deduction => "Potongan lebih besar dari gajinya.");
+    }
+    let total = total - i64::from(adjustment.advance_deduction);
+    if total < 0 {
+        invalid!(advance_deduction => "Potongan kasbon lebih besar dari sisa gajinya.");
     }
     let Ok(total) = u32::try_from(total) else {
         invalid!(bonus => "Jumlahnya terlalu besar.");

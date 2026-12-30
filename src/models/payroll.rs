@@ -20,6 +20,8 @@ pub struct Payroll {
     pub overtime_wage: u32,
     pub bonus: u32,
     pub deduction: u32,
+    /// Taken off the karyawan's kasbon, on top of `deduction`.
+    pub advance_deduction: u32,
     pub note: Option<String>,
     pub total: u32,
     /// Who paid. Empty for wages paid before it was noted.
@@ -31,6 +33,12 @@ pub struct Payroll {
 }
 
 impl Payroll {
+    /// What the karyawan earned: the money paid, plus the kasbon it took off, which they had in hand
+    /// already.
+    pub fn wages(&self) -> i64 {
+        i64::from(self.total) + i64::from(self.advance_deduction)
+    }
+
     /// A payment for the same karyawan made after this one and still standing.
     async fn has_later_payment(&self) -> laravel::Result<bool> {
         Payroll::query()

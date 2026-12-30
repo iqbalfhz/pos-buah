@@ -128,13 +128,16 @@ export function roundingOf(total: Earnings, products: Pick<ProductEarnings, 'sal
 }
 
 /** What a product sold and threw away, for a phone, where those columns don't fit. */
-export function productQuantities(product: Pick<ProductEarnings, 'sell_by' | 'sold' | 'discarded_quantity'>): string {
+export function productQuantities(
+    product: Pick<ProductEarnings, 'sell_by' | 'sold' | 'markdown_sold' | 'discarded_quantity'>,
+): string {
     const sold = product.sold > 0 ? `${formatQuantity(product.sell_by, product.sold)} terjual` : 'Tidak terjual';
+    const markdown = product.markdown_sold > 0 ? ` (${markdownSold(product)})` : '';
     if (product.discarded_quantity === 0) {
-        return sold;
+        return `${sold}${markdown}`;
     }
 
-    return `${sold}, ${formatQuantity(product.sell_by, product.discarded_quantity)} terbuang`;
+    return `${sold}${markdown}, ${formatQuantity(product.sell_by, product.discarded_quantity)} terbuang`;
 }
 
 /** Each hour per day that sold, so a week or a month reads like one usual day. Rupiah stay whole. */
@@ -210,4 +213,9 @@ export function purchaseTotals(rows: SupplierPurchases[]): PurchaseTotals {
     }
 
     return totals;
+}
+
+/** Like "1,5 kg obral". */
+export function markdownSold(product: Pick<ProductEarnings, 'sell_by' | 'markdown_sold'>): string {
+    return `${formatQuantity(product.sell_by, product.markdown_sold)} obral`;
 }

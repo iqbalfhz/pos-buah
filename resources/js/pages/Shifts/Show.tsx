@@ -77,6 +77,7 @@ export default function ShiftsShow(props: Props) {
                     {drawer.refunded_returns > 0 && (
                         <Row label="Uang retur">{formatRupiah(-drawer.refunded_returns)}</Row>
                     )}
+                    {drawer.advances > 0 && <Row label="Kasbon">{formatRupiah(-drawer.advances)}</Row>}
                     <Row label="Seharusnya di laci">{formatRupiah(drawer.expected_cash)}</Row>
                     <Row label="Uang dihitung">
                         {shift.counted_cash === null ? 'Belum dihitung' : formatRupiah(shift.counted_cash)}

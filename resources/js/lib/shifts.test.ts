@@ -37,6 +37,7 @@ describe('shift receipts', () => {
         paid_to_suppliers: 0,
         refunded_deposits: 0,
         refunded_returns: 0,
+        advances: 0,
         expected_cash: 170_000,
         cash_difference: 0,
     };
@@ -56,6 +57,7 @@ describe('shift receipts', () => {
             paid_to_suppliers: 60_000,
             refunded_deposits: 25_000,
             refunded_returns: 10_000,
+            advances: 15_000,
         };
         expect(drawerLines(0, { ...sales, cash: 0 }, busy)).toEqual([
             { label: 'Uang awal', amount: 0 },
@@ -67,6 +69,7 @@ describe('shift receipts', () => {
             { label: 'Bayar pemasok', amount: -60_000 },
             { label: 'DP dikembalikan', amount: -25_000 },
             { label: 'Uang retur', amount: -10_000 },
+            { label: 'Kasbon', amount: -15_000 },
         ]);
     });
 

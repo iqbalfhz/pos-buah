@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::time::civil::Date;
@@ -28,7 +30,8 @@ pub async fn record(user: &User, shift: Option<&Shift>, new: &NewOrder) -> larav
 
     db::transaction(async |_| {
         let settings = Settings::hold().await?;
-        let (lines, bill) = sales::quote(user, &settings, &new.lines).await?;
+        // Picked up on a later day, after today's obral is over.
+        let (lines, bill) = sales::quote(user, &settings, &new.lines, &HashMap::new()).await?;
         if new.deposit > bill.total {
             invalid!(deposit => "DP lebih dari total pesanan.");
         }

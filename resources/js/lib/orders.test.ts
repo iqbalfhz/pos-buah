@@ -36,6 +36,7 @@ describe('cartOf', () => {
         price: 20_000,
         wholesale_price: null,
         wholesale_min_gram: null,
+        markdown_price: null,
     };
 
     test('prices only the rows with a product and an amount, blank discounts as none', () => {

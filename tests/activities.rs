@@ -474,6 +474,55 @@ async fn wages_note_who_paid_them(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn kasbon_note_who_gave_and_cancelled_it(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;
+    let rina = create!(User::factory() { name: "Rina" }).await?;
+    app.travel_to(store_time(29, 9, 0));
+    let advance = actions::advances::record(&pemilik, &rina, 50_000, Some("Beli obat"), false).await?;
+    app.travel_to(store_time(29, 10, 0));
+    actions::advances::cancel(&pemilik, &advance, "Salah orang").await?;
+    app.travel_to(store_time(29, 11, 0));
+
+    let href = format!("/users/{}/advances", rina.id);
+    assert_eq!(
+        activities(&app, &pemilik, "?date=2026-12-29").await,
+        [
+            listed("Batal kasbon · Rina", &pemilik, &["Salah orang"], Some(50_000), &href),
+            listed("Kasbon · Rina", &pemilik, &["Beli obat"], Some(50_000), &href),
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn obral_notes_who_started_and_ended_it(app: Application) -> laravel::Result<()> {
+    let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;
+    let mangga = fruit("Mangga").await?;
+    app.travel_to(store_time(29, 9, 0));
+    let markdown = actions::markdowns::start(&pemilik, &mangga, 16_000).await?;
+    app.travel_to(store_time(29, 10, 0));
+    actions::markdowns::end(&pemilik, &markdown).await?;
+    app.travel_to(store_time(29, 11, 0));
+
+    assert_eq!(
+        activities(&app, &pemilik, "?date=2026-12-29").await,
+        [
+            listed("Obral selesai · Mangga", &pemilik, &[], None, "/prices/edit"),
+            listed(
+                "Obral · Mangga",
+                &pemilik,
+                &["Harga obral Rp16.000"],
+                None,
+                "/prices/edit"
+            ),
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn changed_settings_are_listed_before_and_after(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(29, 9, 0));
     let pemilik = create!(User::factory().pemilik() { name: "Iqbal" }).await?;

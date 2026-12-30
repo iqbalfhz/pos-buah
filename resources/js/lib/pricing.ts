@@ -15,6 +15,7 @@ export interface CartLine {
 export interface PricedLine {
     price: number;
     isWholesale: boolean;
+    isMarkdown: boolean;
     fullPrice: number;
     subtotal: number;
 }
@@ -33,10 +34,12 @@ export function priceCart(lines: CartLine[], taxPercent: number): PricedCart {
     const priced = lines.map(({ product, quantity, discount }) => {
         const price = priceFor(product, quantities.get(product.id) ?? 0);
         const fullPrice = lineFullPrice(product, price, quantity);
+        const isMarkdown = price === product.markdown_price;
 
         return {
             price,
-            isWholesale: price !== product.price,
+            isWholesale: !isMarkdown && price !== product.price,
+            isMarkdown,
             fullPrice,
             subtotal: Math.max(0, fullPrice - discount),
         };
@@ -54,8 +57,15 @@ export function priceCart(lines: CartLine[], taxPercent: number): PricedCart {
     };
 }
 
-/** Wholesale applies once one sale holds the minimum weight of this fruit. */
+/** Today's obral, where it is cheaper than the usual price. */
 function priceFor(product: CashierProduct, quantityInSale: number): number {
+    const usual = usualPriceFor(product, quantityInSale);
+
+    return product.markdown_price === null ? usual : Math.min(product.markdown_price, usual);
+}
+
+/** Wholesale applies once one sale holds the minimum weight of this fruit. */
+function usualPriceFor(product: CashierProduct, quantityInSale: number): number {
     const { wholesale_price, wholesale_min_gram } = product;
 
     if (wholesale_price !== null && wholesale_min_gram !== null && quantityInSale >= wholesale_min_gram) {
@@ -63,6 +73,11 @@ function priceFor(product: CashierProduct, quantityInSale: number): number {
     }
 
     return product.price;
+}
+
+/** Obral ends with the store day it was set on, also on a screen this PC kept from that day. */
+export function withoutPastMarkdowns(products: CashierProduct[], screenDay: string, today: string): CashierProduct[] {
+    return screenDay === today ? products : products.map((product) => ({ ...product, markdown_price: null }));
 }
 
 /** Weighed fruit is priced per kg, dropping fractions of a rupiah. */

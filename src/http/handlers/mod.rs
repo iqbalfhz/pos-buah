@@ -1,9 +1,11 @@
 pub mod activities;
 pub mod cash_outs;
+pub mod customer_display;
 pub mod customers;
 pub mod dashboard;
 pub mod debt_payments;
 pub mod expenses;
+pub mod markdowns;
 pub mod offline_logins;
 pub mod offline_sales;
 pub mod offline_shifts;

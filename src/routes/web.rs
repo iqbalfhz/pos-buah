@@ -3,11 +3,12 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
+use crate::http::handlers::users::advances;
 use crate::http::handlers::{
-    activities, cash_outs, customers, dashboard, debt_payments, expenses, offline_logins, offline_sales,
-    offline_shifts, orders, packings, payrolls, price_labels, prices, products, profile, report_days, report_sales,
-    report_workbook, reports, sales, sessions, settings, shifts, shopping_list, stock_counts, stock_entries,
-    stock_losses, supplier_payments, suppliers, users,
+    activities, cash_outs, customer_display, customers, dashboard, debt_payments, expenses, markdowns, offline_logins,
+    offline_sales, offline_shifts, orders, packings, payrolls, price_labels, prices, products, profile, report_days,
+    report_sales, report_workbook, reports, sales, sessions, settings, shifts, shopping_list, stock_counts,
+    stock_entries, stock_losses, supplier_payments, suppliers, users,
 };
 use crate::http::middleware::{require_active_account, require_open_shift};
 
@@ -22,8 +23,9 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(LOGINS_PER_MINUTE));
     });
 
-    // Open to everyone, because the service worker keeps this page for whoever logs in with a PIN.
+    // Open to everyone, because the service worker keeps these pages for when the internet is down.
     resource!(offline_sales::{create});
+    resource!(customer_display::{show}).single();
 
     route.middleware((Authenticate, require_active_account)).group(|route| {
         route.post("/logout", sessions::destroy);
@@ -67,8 +69,11 @@ pub fn routes(route: &mut Router) {
             resource!(cash_outs::{create, store, show});
             resource!(cash_outs::cancellations::{store});
             resource!(prices).single();
+            resource!(markdowns::{store, destroy});
             resource!(price_labels::{show}).single();
             resource!(users::{index, create, store, edit, update});
+            resource!(users::advances::{index, store});
+            resource!(advances::cancellations::{store});
             resource!(users::payrolls::{create, store});
             resource!(payrolls::{index, show});
             resource!(payrolls::cancellations::{store});

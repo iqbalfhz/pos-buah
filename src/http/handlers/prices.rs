@@ -2,9 +2,11 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use laravel::validation::invalid;
+use serde::Serialize;
 
-use crate::models::{PriceChange, Product, ProductPolicy, SellBy, Settings, User, store_now};
+use crate::models::{Markdown, PriceChange, Product, ProductPolicy, SellBy, Settings, User, store_now};
 use crate::reports::PricedProduct;
 
 #[laravel::input]
@@ -33,12 +35,29 @@ pub struct NewPrice {
     wholesale_min_gram: Option<u32>,
 }
 
+/// An obral running today, as the Harga page lists it.
+#[derive(Serialize)]
+struct RunningMarkdown {
+    id: u64,
+    product_name: String,
+    sell_by: SellBy,
+    price: u32,
+    usual_price: u32,
+    avg_cost: u32,
+    /// The pemilik who started it.
+    created_by: String,
+    created_at: Timestamp,
+}
+
 pub async fn edit(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(ProductPolicy::manage, ()).await?;
 
     let products = PricedProduct::of(Product::active().await?, store_now()?.date()).await?;
 
-    Ok(inertia::render("Prices/Edit", props! { products }))
+    Ok(inertia::render(
+        "Prices/Edit",
+        props! { products, markdowns => running_markdowns().await? },
+    ))
 }
 
 pub async fn update(
@@ -52,6 +71,26 @@ pub async fn update(
     .await?;
 
     Ok(redirect!(edit).with("status", "Harga disimpan."))
+}
+
+async fn running_markdowns() -> laravel::Result<Vec<RunningMarkdown>> {
+    let mut listed = Vec::new();
+
+    for markdown in Markdown::running().await? {
+        let product = Product::find_or_fail(markdown.product_id).await?;
+        listed.push(RunningMarkdown {
+            id: markdown.id,
+            product_name: product.name,
+            sell_by: product.sell_by,
+            price: markdown.price,
+            usual_price: product.price,
+            avg_cost: product.avg_cost,
+            created_by: User::find_or_fail(markdown.created_by).await?.name,
+            created_at: markdown.created_at,
+        });
+    }
+
+    Ok(listed)
 }
 
 async fn save(user: &User, prices: &[NewPrice]) -> laravel::Result<()> {

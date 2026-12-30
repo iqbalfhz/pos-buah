@@ -346,7 +346,7 @@ async fn wages_by_day(days: StoreDays) -> laravel::Result<HashMap<Date, i64>> {
 
     let mut paid = HashMap::new();
     for payroll in payrolls {
-        *paid.entry(store_date(payroll.created_at)?).or_default() += i64::from(payroll.total);
+        *paid.entry(store_date(payroll.created_at)?).or_default() += payroll.wages();
     }
 
     Ok(paid)

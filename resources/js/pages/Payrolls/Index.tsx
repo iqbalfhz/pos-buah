@@ -14,16 +14,18 @@ import { describeOvertimePay, describeShiftPay } from '@/lib/payrolls';
 import { formatRupiah } from '@/lib/products';
 import { formatDays } from '@/lib/reports';
 import { formatStoreTime } from '@/lib/shifts';
-import type { Payroll, UnpaidKaryawan } from '@/types';
+import type { OwedAdvances, Payroll, UnpaidKaryawan } from '@/types';
 
 const WIDE_ONLY = 'hidden sm:table-cell';
 
 interface Props {
     unpaid: UnpaidKaryawan[];
     payments: Payroll[];
+    /** Every karyawan, so each has a way to their kasbon page. */
+    advances: OwedAdvances[];
 }
 
-export default function PayrollsIndex({ unpaid, payments }: Props) {
+export default function PayrollsIndex({ unpaid, payments, advances }: Props) {
     return (
         <AppLayout title="Gaji" wide>
             <PageHeader title="Gaji" description="Upah dihitung per shift, ditambah lembur per jam lewat jam 22.00." />
@@ -35,6 +37,18 @@ export default function PayrollsIndex({ unpaid, payments }: Props) {
                     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         {unpaid.map((karyawan) => (
                             <UnpaidCard key={karyawan.id} karyawan={karyawan} />
+                        ))}
+                    </ul>
+                )}
+            </Section>
+
+            <Section title="Kasbon" description="Sisa kasbon dipotong saat gajinya dibayar.">
+                {advances.length === 0 ? (
+                    <EmptyState>Belum ada akun karyawan.</EmptyState>
+                ) : (
+                    <ul className="max-w-xl divide-y divide-ink/10 border-y border-ink/10">
+                        {advances.map((karyawan) => (
+                            <AdvanceRow key={karyawan.id} karyawan={karyawan} />
                         ))}
                     </ul>
                 )}
@@ -111,6 +125,19 @@ function UnpaidCardAction({ karyawan }: { karyawan: UnpaidKaryawan }) {
             <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatRupiah(karyawan.wages)}</p>
             <ButtonLink href={payPage}>Bayar</ButtonLink>
         </div>
+    );
+}
+
+function AdvanceRow({ karyawan }: { karyawan: OwedAdvances }) {
+    return (
+        <li className="flex items-baseline justify-between gap-4 py-3 text-sm">
+            <Link href={`/users/${karyawan.id}/advances`} className="font-medium text-pine hover:underline">
+                {karyawan.name}
+            </Link>
+            <span className={`tabular-nums ${karyawan.owed > 0 ? 'font-medium' : 'text-ink/45'}`}>
+                {karyawan.owed > 0 ? formatRupiah(karyawan.owed) : 'Tidak ada'}
+            </span>
+        </li>
     );
 }
 

@@ -29,6 +29,7 @@ import {
     formatDays,
     formatMonth,
     MOVEMENT_LABELS,
+    markdownSold,
     productQuantities,
     purchaseCounts,
     purchaseTotals,
@@ -524,7 +525,10 @@ function ProductRow({ product, hasStockCount }: { product: ProductEarnings; hasS
                 <span className="font-medium">{product.product_name}</span>
                 <span className="block text-ink/60 sm:hidden">{productQuantities(product)}</span>
             </td>
-            <td className={`${WIDE_ONLY} text-right`}>{sold}</td>
+            <td className={`${WIDE_ONLY} text-right`}>
+                {sold}
+                {product.markdown_sold > 0 && <span className="block text-ink/60">{markdownSold(product)}</span>}
+            </td>
             <td className="text-right">{formatRupiah(product.sales)}</td>
             <td className={`${WIDE_ONLY} text-right`}>{formatRupiah(product.cost)}</td>
             <td className={`${WIDE_ONLY} text-right`}>

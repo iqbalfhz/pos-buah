@@ -1,8 +1,10 @@
+mod advance;
 mod cash_out;
 mod change_log;
 mod customer;
 mod debt_payment;
 mod expense;
+mod markdown;
 mod order;
 mod payroll;
 mod price_change;
@@ -15,6 +17,7 @@ mod supplier;
 mod supplier_payment;
 mod user;
 
+pub use advance::{Advance, AdvancePolicy};
 pub use cash_out::{CashOut, CashOutKind, CashOutPolicy};
 pub use change_log::{ChangeLog, ChangeSubject, rupiah};
 pub use customer::{
@@ -22,6 +25,7 @@ pub use customer::{
 };
 pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
 pub use expense::{DAYS_BACK, Expense, ExpensePolicy};
+pub use markdown::Markdown;
 pub use order::{DepositOutcome, Order, OrderItem, OrderPolicy};
 pub use payroll::{Payroll, PayrollPolicy};
 pub use price_change::PriceChange;

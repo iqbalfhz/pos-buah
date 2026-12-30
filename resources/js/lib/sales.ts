@@ -26,7 +26,9 @@ export function roundingOf(sale: Pick<ReceiptSale, 'total' | 'tax'>, itemsTotal:
 
 /** Like "1,25 kg × Rp40.000". */
 export function formatItemPrice(item: SaleItem): string {
-    return `${formatQuantity(item.sell_by, item.quantity)} × ${formatRupiah(item.price)}`;
+    const price = `${formatQuantity(item.sell_by, item.quantity)} × ${formatRupiah(item.price)}`;
+
+    return item.is_markdown ? `${price} (obral)` : price;
 }
 
 /** A receipt line before its discount. */

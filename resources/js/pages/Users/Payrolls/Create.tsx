@@ -11,7 +11,7 @@ import Section from '@/components/Section';
 import ShiftTable from '@/components/ShiftTable';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
-import { describeOvertimePay, describeShiftPay } from '@/lib/payrolls';
+import { advanceToDeduct, describeOvertimePay, describeShiftPay } from '@/lib/payrolls';
 import { formatRupiah, MAX_RUPIAH } from '@/lib/products';
 import type { ShiftSummary, User } from '@/types';
 
@@ -24,6 +24,8 @@ interface Props {
     shift_count: number;
     overtime_minutes: number;
     wages: number;
+    /** Kasbon not paid back yet. */
+    owed_advances: number;
     shifts: ShiftSummary[];
     /** Paid once pemilik check them or answer their overtime. */
     waiting_shifts: ShiftSummary[];
@@ -91,10 +93,14 @@ export default function UsersPayrollsCreate(props: Props) {
 }
 
 function Payment(props: Props) {
-    const { account, last_day, shift_wage, shift_count, overtime_minutes, wages } = props;
+    const { account, last_day, shift_wage, shift_count, overtime_minutes, wages, owed_advances } = props;
     const [bonus, setBonus] = useState('');
     const [deduction, setDeduction] = useState('');
-    const total = wages + Number(bonus) - Number(deduction);
+    // Follows bonus and potongan until pemilik type their own amount.
+    const [advance, setAdvance] = useState<string | null>(null);
+    const wagesLeft = wages + Number(bonus) - Number(deduction);
+    const advanceDeduction = advance ?? String(advanceToDeduct(owed_advances, wagesLeft));
+    const total = wagesLeft - Number(advanceDeduction);
     const shiftPay = shift_count * shift_wage;
 
     return (
@@ -138,6 +144,20 @@ function Payment(props: Props) {
                             error={errors.note}
                             required={bonus !== '' || deduction !== ''}
                         />
+                        {owed_advances > 0 && (
+                            <Field
+                                label="Potong kasbon (Rp)"
+                                name="advance_deduction"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                max={owed_advances}
+                                value={advanceDeduction}
+                                onChange={(event) => setAdvance(event.target.value)}
+                                hint={`Sisa kasbon ${formatRupiah(owed_advances)}. Yang belum dipotong menunggu gaji berikutnya.`}
+                                error={errors.advance_deduction}
+                            />
+                        )}
                     </div>
 
                     <Panel title="Rincian">
@@ -151,6 +171,9 @@ function Payment(props: Props) {
                             {bonus !== '' && <LedgerRow label="Bonus">{formatRupiah(Number(bonus))}</LedgerRow>}
                             {deduction !== '' && (
                                 <LedgerRow label="Potongan">{formatRupiah(-Number(deduction))}</LedgerRow>
+                            )}
+                            {Number(advanceDeduction) > 0 && (
+                                <LedgerRow label="Potong kasbon">{formatRupiah(-Number(advanceDeduction))}</LedgerRow>
                             )}
                             <div className="mt-2 flex items-baseline justify-between gap-4 border-t border-ink/30 pt-3">
                                 <dt className="font-medium">Dibayar</dt>

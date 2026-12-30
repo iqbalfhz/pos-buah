@@ -8,7 +8,7 @@ import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
-import { changedToday, wholesaleLine } from '@/lib/labels';
+import { changedToday, markdownLine, wholesaleLine } from '@/lib/labels';
 import { formatRupiah, PRICE_UNITS } from '@/lib/products';
 import { formatStoreDay } from '@/lib/shifts';
 import type { PaperWidth, PriceLabel } from '@/types';
@@ -126,6 +126,7 @@ interface LabelRowProps {
 function LabelRow({ product, isPicked, onToggle }: LabelRowProps) {
     const checkbox = `label-${product.id}`;
     const wholesale = wholesaleLine(product);
+    const markdown = markdownLine(product);
 
     return (
         <tr className="align-top">
@@ -146,7 +147,8 @@ function LabelRow({ product, isPicked, onToggle }: LabelRowProps) {
                 {wholesale && <span className="block text-xs text-ink/60 sm:hidden">{wholesale}</span>}
             </td>
             <td className="text-right">
-                {formatRupiah(product.price)}/{PRICE_UNITS[product.sell_by]}
+                {formatRupiah(product.markdown_price ?? product.price)}/{PRICE_UNITS[product.sell_by]}
+                {markdown && <span className="block text-xs text-brick">{markdown}</span>}
             </td>
             <td className={`${WIDE_ONLY} text-ink/70`}>{wholesale ?? '-'}</td>
         </tr>
@@ -166,6 +168,7 @@ function LabelSlip({ labels, paperWidth }: SlipProps) {
         <div style={{ width: `${paperWidth}mm` }} className="hidden text-black print:block">
             {labels.map((label) => {
                 const wholesale = wholesaleLine(label);
+                const markdown = markdownLine(label);
 
                 return (
                     <article
@@ -174,9 +177,12 @@ function LabelSlip({ labels, paperWidth }: SlipProps) {
                     >
                         <p className="font-serif text-lg leading-tight break-words">{label.name}</p>
                         <p className="mt-1 leading-none">
-                            <span className="text-3xl font-bold tabular-nums">{formatRupiah(label.price)}</span>
+                            <span className="text-3xl font-bold tabular-nums">
+                                {formatRupiah(label.markdown_price ?? label.price)}
+                            </span>
                             <span className="text-sm">/{PRICE_UNITS[label.sell_by]}</span>
                         </p>
+                        {markdown && <p className="mt-1.5 text-[11px] leading-snug font-bold">{markdown}</p>}
                         {wholesale && <p className="mt-1.5 text-[11px] leading-snug">{wholesale}</p>}
                         <p className="mt-1.5 text-[9px]">Harga {printedOn}</p>
                     </article>

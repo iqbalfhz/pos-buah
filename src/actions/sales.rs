@@ -9,8 +9,8 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::{
-    Customer, MovementKind, Order, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift,
-    StockMovement, User, round_total, store_now,
+    Customer, Markdown, MovementKind, Order, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings,
+    Shift, StockMovement, User, round_total, store_now,
 };
 
 const TOO_LARGE: &str = "Jumlahnya terlalu besar. Periksa lagi angkanya.";
@@ -64,6 +64,7 @@ pub(super) struct PricedLine {
     full_price: u32,
     pub(super) discount: u32,
     pub(super) subtotal: u32,
+    is_markdown: bool,
 }
 
 /// What the customer owes, with the tax that is part of it.
@@ -95,7 +96,7 @@ pub async fn record(
             return Ok(sale);
         }
 
-        let (priced, bill) = quote(user, &settings, lines).await?;
+        let (priced, bill) = quote(user, &settings, lines, &Markdown::prices().await?).await?;
         let paid_amount = paid_amount_for(payment_method, paid_amount, bill.total)?;
         let bon = match (payment_method, customer_id) {
             (PaymentMethod::Bon, Some(customer_id)) => Some(bon_for(customer_id, bill.total).await?),
@@ -202,15 +203,17 @@ pub async fn void(user: &User, sale: &Sale, reason: &str) -> laravel::Result<()>
     .await
 }
 
-/// Prices `lines` at today's prices, with the checks a sale at the cashier gets.
+/// Prices `lines` at today's prices, and at the obral in `markdowns` where cheaper, with the checks a
+/// sale at the cashier gets.
 pub(super) async fn quote(
     user: &User,
     settings: &Settings,
     lines: &[SaleLine],
+    markdowns: &HashMap<u64, u32>,
 ) -> laravel::Result<(Vec<PricedLine>, Bill)> {
     let lines = lock_lines(lines).await?;
     reject_inactive(&lines)?;
-    let priced = price_lines(&lines, &current_prices(&lines))?;
+    let priced = price_lines(&lines, &current_prices(&lines, markdowns), markdowns)?;
     reject_excess_discounts(&priced)?;
     if exceeds_discount_limit(user, settings, &priced) {
         let limit = settings.max_discount_percent;
@@ -240,7 +243,7 @@ pub(super) async fn record_pickup(
         })
         .collect();
     let prices: Vec<u32> = items.iter().map(|item| item.price).collect();
-    let priced = price_lines(&lock_lines(&lines).await?, &prices)?;
+    let priced = price_lines(&lock_lines(&lines).await?, &prices, &HashMap::new())?;
     let (payment_method, paid_amount) = pickup_payment(order, payment_method, paid_amount)?;
 
     let sale = create!(Sale {
@@ -305,9 +308,11 @@ async fn save_offline(
 ) -> laravel::Result<()> {
     let cashier = User::find_or_fail(shift.user_id).await?;
     let lines = lock_lines(&offline.lines).await?;
-    let printed = price_lines(&lines, &offline.prices)?;
+    // Like the usual prices, obral is what runs when the sale arrives, not when it was printed.
+    let markdowns = Markdown::prices().await?;
+    let printed = price_lines(&lines, &offline.prices, &markdowns)?;
     reject_excess_discounts(&printed)?;
-    let current = price_lines(&lines, &current_prices(&lines))?;
+    let current = price_lines(&lines, &current_prices(&lines, &markdowns), &markdowns)?;
     let recalculated_total = bill_for(&current, settings.tax_percent)?.total;
     // The customer already left with the fruit, so pemilik only get to look at these.
     let needs_review = offline.total != recalculated_total
@@ -382,8 +387,9 @@ fn reject_inactive(lines: &[LockedLine]) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Each line's price today. Wholesale depends on the product's total quantity across the lines.
-fn current_prices(lines: &[LockedLine]) -> Vec<u32> {
+/// Each line's price today, or its obral where cheaper. Wholesale depends on the product's total quantity
+/// across the lines.
+fn current_prices(lines: &[LockedLine], markdowns: &HashMap<u64, u32>) -> Vec<u32> {
     let mut quantities: HashMap<u64, i64> = HashMap::new();
 
     for line in lines {
@@ -392,11 +398,22 @@ fn current_prices(lines: &[LockedLine]) -> Vec<u32> {
 
     lines
         .iter()
-        .map(|line| line.product.price_for(quantities[&line.product.id]))
+        .map(|line| {
+            let usual = line.product.price_for(quantities[&line.product.id]);
+
+            markdowns
+                .get(&line.product.id)
+                .map_or(usual, |&markdown| markdown.min(usual))
+        })
         .collect()
 }
 
-fn price_lines(lines: &[LockedLine], prices: &[u32]) -> laravel::Result<Vec<PricedLine>> {
+/// A line priced at its product's obral in `markdowns` counts as sold at obral.
+fn price_lines(
+    lines: &[LockedLine],
+    prices: &[u32],
+    markdowns: &HashMap<u64, u32>,
+) -> laravel::Result<Vec<PricedLine>> {
     let mut priced = Vec::with_capacity(lines.len());
 
     for (index, (line, &price)) in lines.iter().zip(prices).enumerate() {
@@ -420,6 +437,7 @@ fn price_lines(lines: &[LockedLine], prices: &[u32]) -> laravel::Result<Vec<Pric
             full_price,
             discount: *discount,
             subtotal: full_price.saturating_sub(*discount),
+            is_markdown: markdowns.get(&product.id) == Some(&price),
         });
     }
 
@@ -527,6 +545,7 @@ async fn record_line(sale: &Sale, line: &PricedLine) -> laravel::Result<()> {
         quantity: line.quantity,
         discount: line.discount,
         subtotal: line.subtotal,
+        is_markdown: line.is_markdown,
     })
     .await?;
 

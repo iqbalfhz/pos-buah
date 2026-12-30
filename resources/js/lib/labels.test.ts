@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { changedToday, wholesaleLine } from '@/lib/labels';
+import { changedToday, markdownLine, wholesaleLine } from '@/lib/labels';
 import type { PriceLabel } from '@/types';
 
 function label(id: number, changes: Partial<PriceLabel> = {}): PriceLabel {
@@ -16,6 +16,7 @@ function label(id: number, changes: Partial<PriceLabel> = {}): PriceLabel {
         is_active: true,
         shelf_life_days: null,
         changed_today: false,
+        markdown_price: null,
         ...changes,
     };
 }
@@ -31,4 +32,16 @@ test('a label shows wholesale only when the fruit has it', () => {
         'Grosir Rp28.000/kg mulai 5 kg',
     );
     expect(wholesaleLine(label(1))).toBeNull();
+});
+
+test('a label hides wholesale while an obral is as cheap, since the cashier takes the obral then', () => {
+    const wholesale = { wholesale_price: 25_000, wholesale_min_gram: 5_000 };
+
+    expect(wholesaleLine(label(1, { ...wholesale, markdown_price: 25_000 }))).toBeNull();
+    expect(wholesaleLine(label(1, { ...wholesale, markdown_price: 26_000 }))).toBe('Grosir Rp25.000/kg mulai 5 kg');
+});
+
+test('a label on obral says so, with the usual price beside it', () => {
+    expect(markdownLine(label(1, { markdown_price: 24_000 }))).toBe('Obral hari ini, biasanya Rp30.000');
+    expect(markdownLine(label(1))).toBeNull();
 });

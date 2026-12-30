@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::actions::payrolls::UnpaidWork;
 use crate::http::handlers::Cancelling;
-use crate::models::{Payroll, PayrollPolicy, Role, User, store_now};
+use crate::models::{Advance, Payroll, PayrollPolicy, Role, User, store_now};
 
 #[derive(Serialize)]
 struct UnpaidKaryawan {
@@ -20,6 +20,14 @@ struct UnpaidKaryawan {
     overtime_wage: u32,
     wages: i64,
     waiting_shifts: usize,
+}
+
+/// What a karyawan still owes on kasbon, zero too, so each one has a way to the kasbon page.
+#[derive(Serialize)]
+struct OwedAdvances {
+    id: u64,
+    name: String,
+    owed: i64,
 }
 
 #[derive(Serialize)]
@@ -43,6 +51,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         props! {
             unpaid => unpaid(&karyawan).await?,
             payments => payments(&karyawan).await?,
+            advances => owed_advances(&karyawan).await?,
         },
     ))
 }
@@ -98,4 +107,17 @@ async fn payments(karyawan: &[User]) -> laravel::Result<Vec<Payment>> {
             payroll,
         })
         .collect())
+}
+
+async fn owed_advances(karyawan: &[User]) -> laravel::Result<Vec<OwedAdvances>> {
+    let mut owed = Vec::with_capacity(karyawan.len());
+    for user in karyawan {
+        owed.push(OwedAdvances {
+            id: user.id,
+            name: user.name.clone(),
+            owed: Advance::owed_by(user.id).await?,
+        });
+    }
+
+    Ok(owed)
 }

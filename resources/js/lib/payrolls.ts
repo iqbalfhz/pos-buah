@@ -14,3 +14,8 @@ export function describeOvertimePay({
 
     return overtime_wage > 0 ? `${overtime} × ${formatRupiah(overtime_wage)} per jam` : overtime;
 }
+
+/** All the kasbon still owed, or as much as the wages left after bonus and potongan cover. */
+export function advanceToDeduct(owed: number, wagesLeft: number): number {
+    return Math.max(0, Math.min(owed, wagesLeft));
+}

@@ -10,6 +10,7 @@ import SubmitButton from '@/components/SubmitButton';
 import WhatsAppSend from '@/components/WhatsAppSend';
 import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
+import { paidMessage, showOnCustomerDisplay } from '@/lib/customerDisplay';
 import { rememberReceipt } from '@/lib/offlineCashier';
 import { usePrintWhenSaved } from '@/lib/print';
 import { formatRupiah } from '@/lib/products';
@@ -43,6 +44,7 @@ export default function SalesShow(props: Props) {
 
     useEffect(() => {
         if (shouldPrint) {
+            showOnCustomerDisplay(paidMessage(sale));
             void rememberReceipt(sale);
         }
     }, [shouldPrint, sale]);

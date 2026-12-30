@@ -11,7 +11,8 @@ use laravel::time::{Dates, Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    CashOut, DebtPayment, MovementKind, Order, PaymentMethod, Sale, SaleReturn, StockMovement, SupplierPayment, User,
+    Advance, CashOut, DebtPayment, MovementKind, Order, PaymentMethod, Sale, SaleReturn, StockMovement,
+    SupplierPayment, User,
 };
 
 /// The store's clock (WIB). Shift rules follow it, while the database stores UTC.
@@ -124,8 +125,8 @@ impl Shift {
 
     /// Opening cash plus the shift's cash sales that weren't voided, less the deposits orders paid
     /// before, cash bon payments that weren't cancelled, cash deposits, and cash suppliers paid back for
-    /// returned fruit. Minus the cash taken out, paid to suppliers, and paid back for cancelled orders
-    /// and returns.
+    /// returned fruit. Minus the cash taken out, paid to suppliers, paid back for cancelled orders and
+    /// returns, and lent as kasbon.
     pub async fn expected_cash(&self) -> laravel::Result<i64> {
         Ok(ShiftDrawer::of(self).await?.expected_cash)
     }
@@ -191,6 +192,8 @@ pub struct ShiftDrawer {
     pub paid_to_suppliers: i64,
     pub refunded_deposits: i64,
     pub refunded_returns: i64,
+    /// Kasbon karyawan borrowed from the drawer.
+    pub advances: i64,
     pub expected_cash: i64,
     pub cash_difference: Option<i64>,
 }
@@ -226,6 +229,8 @@ struct DrawerTotals {
     refunded_deposits: HashMap<u64, i64>,
     /// Cash paid back for fruit customers returned.
     refunded_returns: HashMap<u64, i64>,
+    /// Kasbon from the drawer, leaving out cancelled ones.
+    advances: HashMap<u64, i64>,
 }
 
 impl DrawerTotals {
@@ -244,6 +249,7 @@ impl DrawerTotals {
             .filter(StockMovement::cancelled_at.is_null());
         let supplier_payments = db::table("supplier_payments").filter(SupplierPayment::cancelled_at.is_null());
         let cash_outs = db::table("cash_outs").filter(CashOut::cancelled_at.is_null());
+        let advances = db::table("advances").filter(Advance::cancelled_at.is_null());
 
         Ok(DrawerTotals {
             cash_sold: sum_by_shift(cash_sales(), Sale::shift_id, Sale::total, &ids).await?,
@@ -268,6 +274,7 @@ impl DrawerTotals {
                 &ids,
             )
             .await?,
+            advances: sum_by_shift(advances, Advance::shift_id, Advance::amount, &ids).await?,
         })
     }
 
@@ -280,10 +287,11 @@ impl DrawerTotals {
         let paid_to_suppliers = of_shift(&self.paid_to_suppliers);
         let refunded_deposits = of_shift(&self.refunded_deposits);
         let refunded_returns = of_shift(&self.refunded_returns);
+        let advances = of_shift(&self.advances);
 
         let cash_in =
             of_shift(&self.cash_sold) - of_shift(&self.paid_before) + debt_payments + deposits + refunded_by_suppliers;
-        let cash_out = cash_taken_out + paid_to_suppliers + refunded_deposits + refunded_returns;
+        let cash_out = cash_taken_out + paid_to_suppliers + refunded_deposits + refunded_returns + advances;
         let expected_cash = i64::from(shift.opening_cash) + cash_in - cash_out;
 
         ShiftDrawer {
@@ -294,6 +302,7 @@ impl DrawerTotals {
             paid_to_suppliers,
             refunded_deposits,
             refunded_returns,
+            advances,
             cash_difference: shift.cash_difference(expected_cash),
             expected_cash,
         }

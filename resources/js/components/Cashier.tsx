@@ -1,13 +1,22 @@
 import { Form } from '@inertiajs/react';
+import { MonitorSmartphone } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import RadioPills from '@/components/RadioPills';
 import Receipt from '@/components/Receipt';
 import SubmitButton from '@/components/SubmitButton';
 import { bonRoom } from '@/lib/customers';
+import {
+    cartMessage,
+    CUSTOMER_DISPLAY_URL,
+    paidMessage,
+    showOnCustomerDisplay,
+    usePublishedCart,
+} from '@/lib/customerDisplay';
 import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
 import { type PricedLine, priceCart } from '@/lib/pricing';
 import { formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
+import { buttonClass } from '@/lib/buttons';
 import { CASHIER_SCREEN, formatRounding, MONEY_OPTIONS, PAYMENT_LABELS } from '@/lib/sales';
 import type {
     BonCustomer,
@@ -81,14 +90,13 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
 
     const keyword = search.trim().toLowerCase();
     const matches = products.filter((product) => product.name.toLowerCase().includes(keyword));
-    const cart = priceCart(
-        lines.map((line) => ({
-            product: line.product,
-            quantity: Number(line.quantity),
-            discount: Number(line.discount),
-        })),
-        settings.tax_percent,
-    );
+    const cartLines = lines.map((line) => ({
+        product: line.product,
+        quantity: Number(line.quantity),
+        discount: Number(line.discount),
+    }));
+    const cart = priceCart(cartLines, settings.tax_percent);
+    usePublishedCart(cartMessage(cartLines, cart));
     const discountLimit = cashier.role === 'pemilik' ? 100 : settings.max_discount_percent;
     const isOverDiscountLimit = cart.discount * 100 > cart.fullPrice * discountLimit;
     // Waiting sales go first, and a bon can't wait on this PC.
@@ -164,6 +172,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                 quantity: Number(quantity),
                 discount: Number(discount),
                 subtotal: cart.lines[index].subtotal,
+                is_markdown: cart.lines[index].isMarkdown,
             })),
         };
 
@@ -177,7 +186,13 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     return (
         <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-10">
             <section>
-                <h1 className="font-serif text-4xl">Kasir</h1>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="font-serif text-4xl">Kasir</h1>
+                    <button type="button" onClick={openCustomerDisplay} className={buttonClass('secondary')}>
+                        <MonitorSmartphone size={18} aria-hidden />
+                        Layar pelanggan
+                    </button>
+                </div>
                 <input
                     ref={searchInput}
                     type="search"
@@ -202,9 +217,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                                     className="w-full rounded-md border border-ink/10 px-3 py-3 text-left transition-colors hover:border-pine/40 hover:bg-pine/5"
                                 >
                                     <span className="block font-medium">{product.name}</span>
-                                    <span className="text-sm text-ink/60 tabular-nums">
-                                        {formatRupiah(product.price)}/{PRICE_UNITS[product.sell_by]}
-                                    </span>
+                                    <ProductPrice product={product} />
                                 </button>
                             </li>
                         ))}
@@ -337,6 +350,11 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     );
 }
 
+/** A window of its own, to drag onto the screen that faces the customer. */
+function openCustomerDisplay() {
+    window.open(CUSTOMER_DISPLAY_URL, 'customer-display', 'popup');
+}
+
 /** Why this sale can't be kept on the PC, or `null` when it can. */
 function offlineProblem(shift: OnDutyCashier['shift'], total: number): string | null {
     if (shift.ends_at && Date.now() >= Date.parse(shift.ends_at)) {
@@ -353,7 +371,10 @@ interface OfflineReceiptProps {
 }
 
 function OfflineReceipt({ sale, settings, onNewSale }: OfflineReceiptProps) {
-    useEffect(() => window.print(), []);
+    useEffect(() => {
+        showOnCustomerDisplay(paidMessage(sale));
+        window.print();
+    }, [sale]);
 
     return (
         <div className="flex flex-wrap items-start gap-10">
@@ -387,6 +408,26 @@ function OfflineReceipt({ sale, settings, onNewSale }: OfflineReceiptProps) {
                 </p>
             </div>
         </div>
+    );
+}
+
+/** Obral leads, with the usual price struck through, so the cashier sees the cheaper one first. */
+function ProductPrice({ product }: { product: CashierProduct }) {
+    const unit = PRICE_UNITS[product.sell_by];
+
+    if (product.markdown_price === null) {
+        return (
+            <span className="text-sm text-ink/60 tabular-nums">
+                {formatRupiah(product.price)}/{unit}
+            </span>
+        );
+    }
+
+    return (
+        <span className="text-sm tabular-nums">
+            <span className="font-medium text-brick">Obral {formatRupiah(product.markdown_price)}</span>
+            <span className="text-ink/60">/{unit}</span> <s className="text-ink/45">{formatRupiah(product.price)}</s>
+        </span>
     );
 }
 
@@ -451,6 +492,11 @@ function CartRow(props: CartRowProps) {
                     {priced.isWholesale && (
                         <span className="ml-2 rounded-full bg-pine/10 px-2 py-0.5 text-xs font-medium text-pine">
                             harga grosir
+                        </span>
+                    )}
+                    {priced.isMarkdown && (
+                        <span className="ml-2 rounded-full bg-brick/10 px-2 py-0.5 text-xs font-medium text-brick">
+                            obral
                         </span>
                     )}
                 </p>

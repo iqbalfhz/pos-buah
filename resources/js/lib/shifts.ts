@@ -81,6 +81,7 @@ export function drawerLines(openingCash: number, sales: ShiftSales, drawer: Shif
         { label: 'Bayar pemasok', amount: -drawer.paid_to_suppliers },
         { label: 'DP dikembalikan', amount: -drawer.refunded_deposits },
         { label: 'Uang retur', amount: -drawer.refunded_returns },
+        { label: 'Kasbon', amount: -drawer.advances },
     ];
 
     return [

@@ -73,6 +73,9 @@ pub struct SaleItem {
     pub discount: u32,
     /// What's left after the discount.
     pub subtotal: u32,
+    /// Sold at an obral price rather than the usual one.
+    #[default]
+    pub is_markdown: bool,
 }
 
 /// Fruit a customer brought back from a sale, and the money that went back with it.

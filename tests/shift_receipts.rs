@@ -84,6 +84,7 @@ async fn a_closed_shift_prints_what_it_sold_and_held(app: Application) -> larave
                     "paid_to_suppliers": 0,
                     "refunded_deposits": 0,
                     "refunded_returns": 10_000,
+                    "advances": 0,
                     // Rp100.000 + Rp70.000 + Rp10.000 + Rp30.000 − Rp5.000 − Rp10.000.
                     "expected_cash": 195_000,
                     "cash_difference": -2_000,

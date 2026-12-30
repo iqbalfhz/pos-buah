@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::Enum;
 use laravel::auth::policy;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
@@ -72,6 +74,8 @@ pub struct CashierProduct {
     pub price: u32,
     pub wholesale_price: Option<u32>,
     pub wholesale_min_gram: Option<u32>,
+    /// Today's obral, where this screen sells at it.
+    pub markdown_price: Option<u32>,
 }
 
 #[model]
@@ -108,12 +112,14 @@ impl Product {
             .collect())
     }
 
-    pub async fn for_cashier() -> laravel::Result<Vec<CashierProduct>> {
+    /// `markdowns` are the obral prices this screen sells at, by product.
+    pub async fn for_cashier(markdowns: &HashMap<u64, u32>) -> laravel::Result<Vec<CashierProduct>> {
         let products = Product::active().await?;
 
         Ok(products
             .into_iter()
             .map(|product| CashierProduct {
+                markdown_price: markdowns.get(&product.id).copied(),
                 id: product.id,
                 name: product.name,
                 sell_by: product.sell_by,

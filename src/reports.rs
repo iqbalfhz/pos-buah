@@ -471,6 +471,8 @@ pub struct ProductEarnings {
     sell_by: SellBy,
     /// Grams or paket.
     sold: i64,
+    /// Grams or paket of `sold` that went at obral.
+    markdown_sold: i64,
     sales: i64,
     cost: i64,
     /// Grams or paket.
@@ -524,6 +526,12 @@ impl ProductEarnings {
         for row in ProductReturns::during(days).await? {
             product_entry(&mut by_product, &products, row.product_id).add_returns(&row);
         }
+        for row in ProductSales::on_markdown_during(days).await? {
+            product_entry(&mut by_product, &products, row.product_id).markdown_sold += row.quantity;
+        }
+        for row in ProductReturns::on_markdown_during(days).await? {
+            product_entry(&mut by_product, &products, row.product_id).markdown_sold -= row.quantity;
+        }
         for movement in profit_movements(days).await? {
             product_entry(&mut by_product, &products, movement.product_id).add_movement(&movement);
         }
@@ -545,6 +553,7 @@ impl ProductEarnings {
             product_name: product.name.clone(),
             sell_by: product.sell_by,
             sold: 0,
+            markdown_sold: 0,
             sales: 0,
             cost: 0,
             discarded_quantity: 0,
@@ -596,9 +605,17 @@ fn product_entry<'a>(
 }
 
 impl ProductSales {
-    /// Lines of sales that weren't voided, after their discounts.
     async fn during(days: StoreDays) -> laravel::Result<Vec<ProductSales>> {
-        db::table("sale_items")
+        Self::lines(days)?.get().await
+    }
+
+    async fn on_markdown_during(days: StoreDays) -> laravel::Result<Vec<ProductSales>> {
+        Self::lines(days)?.filter(SaleItem::is_markdown.eq(true)).get().await
+    }
+
+    /// Lines of sales that weren't voided, after their discounts.
+    fn lines(days: StoreDays) -> laravel::Result<db::Builder> {
+        Ok(db::table("sale_items")
             .join("sales", SaleItem::sale_id.eq(Sale::id))
             .filter(Sale::voided_at.is_null())
             .filter(days.include(Sale::created_at)?)
@@ -607,16 +624,22 @@ impl ProductSales {
                 SaleItem::quantity.sum().alias("quantity"),
                 SaleItem::subtotal.sum().alias("sales"),
             ])
-            .group_by([SaleItem::product_id])
-            .get()
-            .await
+            .group_by([SaleItem::product_id]))
     }
 }
 
 impl ProductReturns {
-    /// Lines returned during `days`, by the product their sale item sold.
     async fn during(days: StoreDays) -> laravel::Result<Vec<ProductReturns>> {
-        db::table("sale_return_items")
+        Self::lines(days)?.get().await
+    }
+
+    async fn on_markdown_during(days: StoreDays) -> laravel::Result<Vec<ProductReturns>> {
+        Self::lines(days)?.filter(SaleItem::is_markdown.eq(true)).get().await
+    }
+
+    /// Lines returned during `days`, by the product their sale item sold.
+    fn lines(days: StoreDays) -> laravel::Result<db::Builder> {
+        Ok(db::table("sale_return_items")
             .join("sale_returns", SaleReturnItem::sale_return_id.eq(SaleReturn::id))
             .join("sale_items", SaleReturnItem::sale_item_id.eq(SaleItem::id))
             .filter(days.include(SaleReturn::created_at)?)
@@ -626,9 +649,7 @@ impl ProductReturns {
                 SaleReturnItem::subtotal.sum().alias("sales"),
                 SaleReturnItem::cost.sum().alias("cost"),
             ])
-            .group_by([SaleItem::product_id])
-            .get()
-            .await
+            .group_by([SaleItem::product_id]))
     }
 }
 
@@ -1288,14 +1309,15 @@ impl NetProfit {
     }
 }
 
+/// With the kasbon they took off, which karyawan had in hand already as part of their wages.
 async fn wages_paid(days: StoreDays) -> laravel::Result<i64> {
-    let paid: Option<i64> = Payroll::query()
+    let payrolls = Payroll::query()
         .filter(days.include(Payroll::created_at)?)
         .filter(Payroll::cancelled_at.is_null())
-        .sum(Payroll::total)
+        .get()
         .await?;
 
-    Ok(paid.unwrap_or(0))
+    Ok(payrolls.iter().map(Payroll::wages).sum())
 }
 
 /// Costs paid outside the drawer during `days` and not cancelled.

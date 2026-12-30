@@ -1,3 +1,4 @@
+pub mod advances;
 pub mod payrolls;
 
 use laravel::auth::Auth;

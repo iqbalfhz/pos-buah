@@ -103,7 +103,8 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
     Ok(inertia::render(
         "Orders/Create",
         props! {
-            products => Product::for_cashier().await?,
+            // Picked up on a later day, after today's obral is over.
+            products => Product::for_cashier(&HashMap::new()).await?,
             settings => Settings::current().await?,
             today => store_now()?.date(),
             has_shift => Shift::open_for(&user).await?.is_some(),

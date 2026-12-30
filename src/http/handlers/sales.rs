@@ -13,8 +13,8 @@ use crate::actions;
 use crate::actions::sales::SaleLine;
 use crate::http::handlers::shifts;
 use crate::models::{
-    Customer, MovementKind, OfflinePass, PaymentMethod, Product, Sale, SalePolicy, Settings, Shift, StockMovement,
-    User, store_now,
+    Customer, Markdown, MovementKind, OfflinePass, PaymentMethod, Product, Sale, SalePolicy, Settings, Shift,
+    StockMovement, User, store_now,
 };
 use crate::reports::StoreDays;
 
@@ -123,7 +123,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
     Ok(inertia::render(
         "Sales/Create",
         props! {
-            products => Product::for_cashier().await?,
+            products => Product::for_cashier(&Markdown::prices().await?).await?,
             settings => Settings::current().await?,
             offline_pass => OfflinePass::issue(&user)?,
             offline_accounts => offline_accounts().await?,

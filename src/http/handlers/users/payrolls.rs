@@ -5,7 +5,7 @@ use laravel::time::civil::Date;
 use crate::actions;
 use crate::actions::payrolls::{Adjustment, UnpaidWork};
 use crate::http::handlers::payrolls;
-use crate::models::{PayrollPolicy, User, store_now};
+use crate::models::{Advance, PayrollPolicy, User, store_now};
 use crate::reports::ShiftSummary;
 
 #[laravel::query]
@@ -20,6 +20,8 @@ pub struct NewPayroll {
     last_day: Date,
     bonus: Option<u32>,
     deduction: Option<u32>,
+    /// Off the kasbon. Needs no note, since the kasbon says what it was.
+    advance_deduction: Option<u32>,
     #[validate(
         required_with(bonus, deduction).message("Tulis alasan bonus atau potongannya."),
         max_length(255)
@@ -49,6 +51,7 @@ pub async fn create(
             shift_count => work.shift_count,
             overtime_minutes => work.overtime_minutes,
             wages => work.wages(&account),
+            owed_advances => Advance::owed_by(account.id).await?,
             shifts => ShiftSummary::of(work.shifts).await?,
             waiting_shifts => ShiftSummary::of(work.waiting).await?,
             account,
@@ -64,6 +67,7 @@ pub async fn store(
     let adjustment = Adjustment {
         bonus: input.bonus.unwrap_or(0),
         deduction: input.deduction.unwrap_or(0),
+        advance_deduction: input.advance_deduction.unwrap_or(0),
         note: input.note,
     };
     actions::payrolls::pay(&user, &account, input.last_day, adjustment, input.total).await?;

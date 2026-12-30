@@ -2,6 +2,7 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::iter;
 
 use laravel::auth::policy;
 use laravel::time::Timestamp;
@@ -9,8 +10,9 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::models::{
-    CashOut, CashOutKind, ChangeLog, ChangeSubject, Customer, DebtPayment, Expense, MovementKind, Order, Payroll,
-    PriceChange, Product, Sale, SaleReturn, Shift, ShiftKind, StockMovement, Supplier, SupplierPayment, User, rupiah,
+    Advance, CashOut, CashOutKind, ChangeLog, ChangeSubject, Customer, DebtPayment, Expense, Markdown, MovementKind,
+    Order, Payroll, PriceChange, Product, Sale, SaleReturn, Shift, ShiftKind, StockMovement, Supplier, SupplierPayment,
+    User, rupiah,
 };
 use crate::reports::StoreDays;
 
@@ -49,7 +51,9 @@ impl Activity {
         activities.extend(supplier_payments(day).await?);
         activities.extend(stock_movements(day).await?);
         activities.extend(price_changes(day).await?);
+        activities.extend(markdowns(day).await?);
         activities.extend(payrolls(day, &names).await?);
+        activities.extend(advances(day, &names).await?);
         activities.extend(expenses(day).await?);
         activities.extend(shifts(day).await?);
         activities.extend(change_logs(day).await?);
@@ -407,6 +411,40 @@ async fn price_changes(day: StoreDays) -> laravel::Result<Vec<Activity>> {
         .collect())
 }
 
+/// Obral started, and obral ended before its store day did.
+async fn markdowns(day: StoreDays) -> laravel::Result<Vec<Activity>> {
+    let markdowns = Markdown::query()
+        .filter(day.include(Markdown::created_at)?)
+        .get()
+        .await?;
+    let products = products_by_id(markdowns.iter().map(|markdown| markdown.product_id)).await?;
+    let href = "/prices/edit";
+
+    Ok(markdowns
+        .into_iter()
+        .flat_map(|markdown| {
+            let name = &products[&markdown.product_id].name;
+            let started = Activity::new(
+                markdown.created_at,
+                markdown.created_by,
+                format!("Obral · {name}"),
+                href.to_owned(),
+            )
+            .details([format!("Harga obral {}", rupiah(markdown.price))]);
+            let ended = markdown.ended_at.map(|at| {
+                Activity::new(
+                    at,
+                    markdown.ended_by,
+                    format!("Obral selesai · {name}"),
+                    href.to_owned(),
+                )
+            });
+
+            iter::once(started).chain(ended)
+        })
+        .collect())
+}
+
 async fn payrolls(day: StoreDays, names: &HashMap<u64, String>) -> laravel::Result<Vec<Activity>> {
     let payrolls = Payroll::query()
         .filter(day.include(Payroll::created_at)? | day.include(Payroll::cancelled_at)?)
@@ -424,6 +462,28 @@ async fn payrolls(day: StoreDays, names: &HashMap<u64, String>) -> laravel::Resu
             )
             .amount(payroll.total)
             .and_cancellation(payroll.cancelled_at, payroll.cancelled_by, payroll.cancel_reason)
+        })
+        .collect())
+}
+
+async fn advances(day: StoreDays, names: &HashMap<u64, String>) -> laravel::Result<Vec<Activity>> {
+    let advances = Advance::query()
+        .filter(day.include(Advance::created_at)? | day.include(Advance::cancelled_at)?)
+        .get()
+        .await?;
+
+    Ok(advances
+        .into_iter()
+        .flat_map(|advance| {
+            Activity::new(
+                advance.created_at,
+                advance.recorded_by,
+                format!("Kasbon · {}", names[&advance.user_id]),
+                format!("/users/{}/advances", advance.user_id),
+            )
+            .details(advance.note)
+            .amount(advance.amount)
+            .and_cancellation(advance.cancelled_at, advance.cancelled_by, advance.cancel_reason)
         })
         .collect())
 }

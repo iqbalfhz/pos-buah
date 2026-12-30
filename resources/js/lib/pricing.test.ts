@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { priceCart, roundTotal } from '@/lib/pricing';
+import { priceCart, roundTotal, withoutPastMarkdowns } from '@/lib/pricing';
 import type { CashierProduct } from '@/types';
 
 function weighed(id: number, price: number, wholesale?: { price: number; minGram: number }): CashierProduct {
@@ -11,6 +11,7 @@ function weighed(id: number, price: number, wholesale?: { price: number; minGram
         price,
         wholesale_price: wholesale?.price ?? null,
         wholesale_min_gram: wholesale?.minGram ?? null,
+        markdown_price: null,
     };
 }
 
@@ -48,8 +49,30 @@ describe('priceCart', () => {
         expect(wholesale.total).toBe(90_000);
 
         const retail = priceCart([{ product: jeruk, quantity: 4_999, discount: 0 }], 0);
-        expect(retail.lines[0]).toEqual({ price: 20_000, isWholesale: false, fullPrice: 99_980, subtotal: 99_980 });
+        expect(retail.lines[0]).toEqual({
+            price: 20_000,
+            isWholesale: false,
+            isMarkdown: false,
+            fullPrice: 99_980,
+            subtotal: 99_980,
+        });
         expect(retail.total).toBe(100_000);
+    });
+
+    test('sells at obral when it is cheaper than the usual price, grosir included', () => {
+        const mangga = { ...weighed(1, 20_000, { price: 15_000, minGram: 5_000 }), markdown_price: 16_000 };
+
+        const markdown = priceCart([{ product: mangga, quantity: 1_000, discount: 0 }], 0);
+        expect(markdown.lines[0]).toEqual({
+            price: 16_000,
+            isWholesale: false,
+            isMarkdown: true,
+            fullPrice: 16_000,
+            subtotal: 16_000,
+        });
+
+        const wholesale = priceCart([{ product: mangga, quantity: 6_000, discount: 0 }], 0);
+        expect(wholesale.lines[0]).toMatchObject({ price: 15_000, isWholesale: true, isMarkdown: false });
     });
 
     test('counts pakets by the piece', () => {
@@ -79,4 +102,11 @@ test('roundTotal rounds to the nearest Rp500 with halves going down', () => {
     expect(roundTotal(24_200)).toBe(24_000);
     expect(roundTotal(24_250)).toBe(24_000);
     expect(roundTotal(42_575)).toBe(42_500);
+});
+
+test('withoutPastMarkdowns ends obral kept on this PC from an earlier store day', () => {
+    const products = [{ ...weighed(1, 20_000), markdown_price: 16_000 }];
+
+    expect(withoutPastMarkdowns(products, '2026-12-21', '2026-12-21')).toEqual(products);
+    expect(withoutPastMarkdowns(products, '2026-12-21', '2026-12-22')[0].markdown_price).toBeNull();
 });

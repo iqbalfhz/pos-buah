@@ -9,6 +9,8 @@ import OfflineStatus from '@/components/OfflineStatus';
 import PinLogin from '@/components/PinLogin';
 import ShiftEndNotice from '@/components/ShiftEndNotice';
 import { useKnownScreen, useKnownShift, useOfflineLogins } from '@/lib/offlineCashier';
+import { withoutPastMarkdowns } from '@/lib/pricing';
+import { storeDay } from '@/lib/receipts';
 import { hasShiftEnded, SHIFT_LABELS, useNow } from '@/lib/shifts';
 import type { OpenLogin, SharedProps } from '@/types';
 
@@ -122,7 +124,19 @@ export default function OfflineSalesCreate() {
                         />
                     )}
                     {login && shift && !isClosing && screen && (
-                        <Cashier screen={screen} cashier={{ ...login, shift }} isAlwaysOffline />
+                        <Cashier
+                            screen={{
+                                ...screen,
+                                // The screen was kept on its last receipt's store day.
+                                products: withoutPastMarkdowns(
+                                    screen.products,
+                                    screen.last_receipt.day,
+                                    storeDay(new Date(now)),
+                                ),
+                            }}
+                            cashier={{ ...login, shift }}
+                            isAlwaysOffline
+                        />
                     )}
                 </main>
             </div>

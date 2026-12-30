@@ -164,12 +164,14 @@ describe('roundingOf', () => {
 
 describe('productQuantities', () => {
     test('says what a product sold and threw away, leaving out what did not happen', () => {
-        expect(productQuantities({ sell_by: 'berat', sold: 1_250, discarded_quantity: 0 })).toBe('1,25 kg terjual');
-        expect(productQuantities({ sell_by: 'berat', sold: 0, discarded_quantity: 2_000 })).toBe(
+        expect(productQuantities({ sell_by: 'berat', sold: 1_250, markdown_sold: 0, discarded_quantity: 0 })).toBe(
+            '1,25 kg terjual',
+        );
+        expect(productQuantities({ sell_by: 'berat', sold: 0, markdown_sold: 0, discarded_quantity: 2_000 })).toBe(
             'Tidak terjual, 2 kg terbuang',
         );
-        expect(productQuantities({ sell_by: 'paket', sold: 3, discarded_quantity: 1 })).toBe(
-            '3 paket terjual, 1 paket terbuang',
+        expect(productQuantities({ sell_by: 'paket', sold: 3, markdown_sold: 2, discarded_quantity: 1 })).toBe(
+            '3 paket terjual (2 paket obral), 1 paket terbuang',
         );
     });
 });

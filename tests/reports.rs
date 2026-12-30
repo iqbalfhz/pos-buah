@@ -253,6 +253,7 @@ async fn each_product_shows_what_it_added_to_profit(app: Application) -> laravel
                     "product_name": "Parsel",
                     "sell_by": "paket",
                     "sold": 2,
+                    "markdown_sold": 0,
                     "sales": 150_000,
                     "cost": 100_000,
                     "discarded_quantity": 0,
@@ -265,6 +266,7 @@ async fn each_product_shows_what_it_added_to_profit(app: Application) -> laravel
                     "product_name": "Jeruk Medan",
                     "sell_by": "berat",
                     "sold": 2_250,
+                    "markdown_sold": 0,
                     "sales": 24_375 + 19_500,
                     "cost": 18_750 + 15_000,
                     "discarded_quantity": 500,
@@ -277,6 +279,7 @@ async fn each_product_shows_what_it_added_to_profit(app: Application) -> laravel
                     "product_name": "Pisang",
                     "sell_by": "berat",
                     "sold": 0,
+                    "markdown_sold": 0,
                     "sales": 0,
                     "cost": 0,
                     "discarded_quantity": 1_000,
@@ -1194,6 +1197,7 @@ async fn pay_wages(pemilik: &User, karyawan: &User, last_day: i8, total: u32) ->
     let adjustment = Adjustment {
         bonus: 0,
         deduction: 0,
+        advance_deduction: 0,
         note: None,
     };
     actions::payrolls::pay(pemilik, karyawan, civil::date(2026, 12, last_day), adjustment, total).await?;
