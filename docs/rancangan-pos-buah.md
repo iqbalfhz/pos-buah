@@ -149,6 +149,9 @@ Diperbarui 18 Desember 2026 sesuai jawaban bagian 3. Disetujui.
 40. Hitung laci per pecahan: saat menutup shift, online maupun offline, kasir mengisi berapa lembar atau keping setiap pecahan, dan totalnya terhitung sendiri. Rinciannya tampil di halaman shift dan struk tutup shift. Aturannya di bagian 7. Selesai 30 Desember 2026.
 41. Cek QRIS dan transfer: pemilik mencentang setiap QRIS dan transfer yang sudah terlihat di rekening toko, dari halaman Cek pembayaran. Yang belum dicentang 2 hari kemudian masuk Perlu dicek. Aturannya di bagian 7. Selesai 30 Desember 2026.
 42. Kode cepat produk: pemilik memberi produk kode 1 sampai 4 angka. Kasir mengetik kodenya lalu Enter untuk menambah produk itu, online maupun offline. Kode tertulis di kotak produk kasir, label harga, dan daftar Produk. Aturannya di bagian 7. Selesai 30 Desember 2026.
+43. Tahan keranjang: kasir menyimpan belanjaan pembeli yang masih memilih, dengan nama atau ciri pembeli kalau perlu, lalu melayani pembeli lain dan melanjutkannya nanti. Disimpan di browser PC kasir, jadi jalan juga saat offline. Aturannya di bagian 7. Selesai 30 Desember 2026.
+44. Bayar campuran: satu struk dibayar sebagian cash dan sisanya QRIS atau transfer, online maupun offline. Laci, laporan per cara bayar, halaman shift, struk tutup shift, dan Cek pembayaran memisahkan kedua bagiannya. Aturannya di bagian 7. Selesai 30 Desember 2026.
+45. Faktur bon A4: pemilik mencetak faktur untuk pelanggan bon dari halaman pelanggan, berisi setiap bon yang belum lunas dengan rincian buahnya, retur, bagian yang sudah dibayar, dan total sisa utang. Bisa disimpan sebagai PDF. Aturannya di bagian 7. Selesai 30 Desember 2026.
 
 ## 5. Usulan struktur database
 
@@ -256,6 +259,7 @@ Diputuskan 21 Desember 2026, untuk gaji karyawan (versi 2):
 | payment_method | `cash`, `qris`, `transfer`, atau `bon` |
 | paid_amount | Uang diterima |
 | change_amount | Kembalian |
+| cash_part | Bagian yang dibayar cash saat sisanya lewat QRIS atau transfer (bayar campuran), dengan `payment_method` untuk sisanya. 0 untuk pembayaran biasa |
 | customer_id | Pelanggan yang berutang untuk transaksi bon. Kosong untuk metode lain |
 | customer_debt | Sisa utang pelanggan setelah transaksi bon ini, seperti tercetak di struk |
 | is_offline | Ya kalau dicatat saat offline |
@@ -968,6 +972,17 @@ Diputuskan 30 Desember 2026, hitung laci per pecahan, cek QRIS dan transfer, dan
 - Pembayaran sebelum fitur ini dipasang tetap tampil di halaman, ditandai "Sebelum cek dimulai", tanpa pengingat.
 - Kode cepat diisi pemilik di form produk, 1 sampai 9999, boleh kosong, dan tidak boleh sama dengan produk lain, termasuk produk nonaktif, supaya label lama tidak menunjuk buah lain.
 - Di kasir, angka yang sama persis dengan sebuah kode menaruh produk itu paling depan, jadi Enter menambahkannya. Produk yang namanya mengandung angka itu tetap tampil sesudahnya. Kode tertulis di kotak produk kasir, label harga, dan daftar Produk, dan perubahan kode tampil di Aktivitas.
+
+Diputuskan 30 Desember 2026, tahan keranjang, bayar campuran, dan faktur bon A4:
+- Keranjang yang ditahan disimpan di browser PC kasir, bukan di server, jadi jalan juga saat offline dan bisa dilanjutkan semua kasir di PC itu. Yang ditahan dari hari toko sebelumnya terhapus sendiri, karena harga buah berganti setiap hari.
+- Yang disimpan adalah buah, jumlah, diskon, nama atau ciri pembeli (boleh kosong), dan jam tahan. Cara bayar tidak ikut. Saat dilanjutkan, harganya memakai harga yang berlaku saat itu, termasuk obral, dan produk yang sudah nonaktif dikeluarkan dengan pesan.
+- Melanjutkan keranjang saat keranjang di layar masih berisi akan menukar keduanya: yang di layar ikut ditahan dengan namanya. Keranjang yang ditahan tidak tercatat di server, Aktivitas, atau laporan.
+- Bayar campuran hanya cash dengan QRIS atau transfer, online maupun offline, dan tidak untuk bon atau sisa pesanan saat diambil. Kasir mengetik uang cash yang diterima, lebih dari 0 dan kurang dari total, lalu memilih QRIS atau transfer untuk sisanya. Tidak ada kembalian.
+- Hanya bagian cash yang masuk hitungan laci. Laporan per cara bayar, halaman shift, dan struk tutup shift membagi struk itu ke Tunai dan QRIS atau transfer, dan Cek pembayaran hanya memuat bagian QRIS atau transfer.
+- Struk, struk WhatsApp, layar pelanggan, Riwayat, dan CSV per transaksi menampilkan kedua bagiannya.
+- Retur dari struk campuran selalu dikembalikan cash, dari laci atau di luar laci seperti retur cash biasa, juga kalau lebih dari bagian cash-nya. Batal struk tetap seperti biasa.
+- Faktur bon hanya untuk pemilik, dibuka dari halaman pelanggan yang masih punya utang. Kopnya memakai nama, alamat, dan telepon toko, lalu nama pelanggan dan tanggal cetak.
+- Isinya setiap bon yang belum lunas, terlama dulu: tanggal, nomor struk, rincian buah, total, retur, bagian yang sudah dibayar, dan sisanya. Paling bawah total sisa utang. Faktur tanpa nomor dan tanpa rekening, dan tidak disimpan di server.
 
 ## 8. Risiko
 

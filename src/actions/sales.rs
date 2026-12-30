@@ -23,6 +23,17 @@ pub struct SaleLine {
     pub discount: u32,
 }
 
+/// How the customer pays for a sale at the cashier.
+pub struct Payment {
+    pub method: PaymentMethod,
+    /// Cash handed over for a cash sale, which must cover the total.
+    pub paid_amount: Option<u32>,
+    /// Paid in cash when the rest goes by QRIS or transfer (bayar campuran).
+    pub cash_part: Option<u32>,
+    /// Who owes a bon.
+    pub customer_id: Option<u64>,
+}
+
 /// A sale the cashier's browser priced and printed while the connection was down.
 pub struct OfflineSale {
     pub uuid: Uuid,
@@ -30,6 +41,8 @@ pub struct OfflineSale {
     pub sold_at: Timestamp,
     pub payment_method: PaymentMethod,
     pub paid_amount: u32,
+    /// Paid in cash when the rest went by QRIS or transfer.
+    pub cash_part: Option<u32>,
     /// The printed tax.
     pub tax_percent: u32,
     pub total: u32,
@@ -80,15 +93,13 @@ struct Bon {
 }
 
 /// Prices every line on the server, then saves the sale, its items, and the stock they take, all or nothing.
-/// A `uuid` that was saved before returns that sale. `customer_id` is who owes a bon.
+/// A `uuid` that was saved before returns that sale.
 pub async fn record(
     user: &User,
     shift: &Shift,
     uuid: Uuid,
     lines: &[SaleLine],
-    payment_method: PaymentMethod,
-    paid_amount: Option<u32>,
-    customer_id: Option<u64>,
+    payment: &Payment,
 ) -> laravel::Result<Sale> {
     db::transaction(async |_| {
         let settings = Settings::hold().await?;
@@ -97,8 +108,10 @@ pub async fn record(
         }
 
         let (priced, bill) = quote(user, &settings, lines, &Markdown::prices().await?).await?;
-        let paid_amount = paid_amount_for(payment_method, paid_amount, bill.total)?;
-        let bon = match (payment_method, customer_id) {
+        let payment_method = payment.method;
+        let paid_amount = paid_amount_for(payment_method, payment.paid_amount, bill.total)?;
+        let cash_part = cash_part_for(payment.cash_part, bill.total)?;
+        let bon = match (payment_method, payment.customer_id) {
             (PaymentMethod::Bon, Some(customer_id)) => Some(bon_for(customer_id, bill.total).await?),
             (PaymentMethod::Bon, None) => invalid!(customer_id => "Pilih pelanggan untuk bon."),
             _ => None,
@@ -115,6 +128,7 @@ pub async fn record(
             payment_method,
             paid_amount,
             change_amount: paid_amount - bill.total,
+            cash_part,
             customer_id: bon.as_ref().map(|bon| bon.customer_id),
             customer_debt: bon.map(|bon| bon.debt),
         })
@@ -319,6 +333,7 @@ async fn save_offline(
         || exceeds_discount_limit(&cashier, settings, &current)
         || !shift.covers(offline.sold_at)?;
     let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
+    let cash_part = cash_part_for(offline.cash_part, offline.total)?;
 
     let sale = create!(Sale {
         uuid: offline.uuid,
@@ -331,6 +346,7 @@ async fn save_offline(
         payment_method: offline.payment_method,
         paid_amount,
         change_amount: paid_amount - offline.total,
+        cash_part,
         is_offline: true,
         needs_review: needs_review,
         recalculated_total: recalculated_total,
@@ -347,6 +363,7 @@ async fn save_offline(
 async fn take_offline_receipt(mut sale: Sale, offline: &OfflineSale, number: String) -> laravel::Result<()> {
     let recalculated_total = sale.total;
     let paid_amount = paid_amount_for(offline.payment_method, Some(offline.paid_amount), offline.total)?;
+    let cash_part = cash_part_for(offline.cash_part, offline.total)?;
 
     update!(sale {
         number,
@@ -354,6 +371,7 @@ async fn take_offline_receipt(mut sale: Sale, offline: &OfflineSale, number: Str
         payment_method: offline.payment_method,
         paid_amount,
         change_amount: paid_amount - offline.total,
+        cash_part,
         customer_id: None,
         customer_debt: None,
         is_offline: true,
@@ -504,6 +522,16 @@ fn paid_amount_for(method: PaymentMethod, paid_amount: Option<u32>, total: u32) 
     match paid_amount {
         Some(paid_amount) if paid_amount >= total => Ok(paid_amount),
         _ => invalid!(paid_amount => "Uang diterima kurang dari total."),
+    }
+}
+
+/// What a split payment paid in cash. It must leave something for QRIS or transfer, or the sale was paid
+/// in cash. Without one, nothing was.
+fn cash_part_for(cash_part: Option<u32>, total: u32) -> laravel::Result<u32> {
+    match cash_part {
+        None => Ok(0),
+        Some(cash_part) if cash_part < total => Ok(cash_part),
+        Some(_) => invalid!(cash_part => "Uang cash harus kurang dari total. Kalau cukup, pilih Tunai."),
     }
 }
 

@@ -1,5 +1,5 @@
 import { Form, Link, usePage } from '@inertiajs/react';
-import { Pencil } from 'lucide-react';
+import { FileText, Pencil } from 'lucide-react';
 import { useState } from 'react';
 
 import Badge from '@/components/Badge';
@@ -63,9 +63,20 @@ export default function CustomersShow(props: Props) {
                 back={{ href: '/customers', label: 'Pelanggan' }}
                 actions={
                     can_manage && (
-                        <ButtonLink href={`/customers/${customer.id}/edit`} variant="secondary" icon={Pencil}>
-                            Ubah
-                        </ButtonLink>
+                        <>
+                            {debt > 0 && (
+                                <ButtonLink
+                                    href={`/customers/${customer.id}/invoice`}
+                                    variant="secondary"
+                                    icon={FileText}
+                                >
+                                    Faktur
+                                </ButtonLink>
+                            )}
+                            <ButtonLink href={`/customers/${customer.id}/edit`} variant="secondary" icon={Pencil}>
+                                Ubah
+                            </ButtonLink>
+                        </>
                     )
                 }
             />

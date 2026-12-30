@@ -22,7 +22,8 @@ pub use advance::{Advance, AdvancePolicy};
 pub use cash_out::{CashOut, CashOutKind, CashOutPolicy};
 pub use change_log::{ChangeLog, ChangeSubject, rupiah};
 pub use customer::{
-    BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, UnpaidBon, longest_unpaid_first,
+    BonCustomer, Customer, CustomerFactory, CustomerPolicy, CustomerWithDebt, InvoiceBon, UnpaidBon,
+    longest_unpaid_first,
 };
 pub use debt_payment::{DebtPayment, DebtPaymentPolicy};
 pub use expense::{DAYS_BACK, Expense, ExpensePolicy};

@@ -132,6 +132,21 @@ test('a bon names who owes it instead of the change', () => {
     expect(text).not.toContain('Kembalian');
 });
 
+test('a split payment lists its cash and the rest, with no change', () => {
+    const split = {
+        ...sale,
+        payment_method: 'qris' as const,
+        paid_amount: 83_000,
+        change_amount: 0,
+        cash_part: 50_000,
+    };
+
+    const text = receiptText({ sale: split, items, itemsTotal: 75_000, cashier: 'Rina', settings });
+
+    expect(text).toContain('*Total: Rp83.000*\nTunai: Rp50.000\nQRIS: Rp33.000\n\n');
+    expect(text).not.toContain('Kembalian');
+});
+
 test('the link opens a chat with that number and the receipt already typed', () => {
     const link = new URL(whatsappLink('6281234567890', '*Total: Rp83.000*\nTerima kasih & sampai jumpa'));
 

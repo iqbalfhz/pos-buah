@@ -426,7 +426,7 @@ impl SaleDetails {
             Cell::Text(sale.number.clone()),
             Cell::Text(sale.created_at.in_tz(STORE_TIMEZONE)?.format(TIME_FORMAT)),
             Cell::Text(self.cashiers.get(&sale.user_id).cloned().unwrap_or_default()),
-            Cell::Text(payment_label(sale.payment_method).to_owned()),
+            Cell::Text(payment_of(sale)),
             Cell::Text(self.customer_of(sale)),
             Cell::Text(describe_items(items)),
             Cell::Number(discount),
@@ -445,6 +445,18 @@ impl SaleDetails {
 
         customer.or(orderer).cloned().unwrap_or_default()
     }
+}
+
+/// A split payment names both parts, like "Tunai 5000 + QRIS 14500".
+fn payment_of(sale: &Sale) -> String {
+    let method = payment_label(sale.payment_method);
+    if sale.cash_part == 0 {
+        return method.to_owned();
+    }
+
+    let cash = payment_label(PaymentMethod::Cash);
+    let rest = sale.total - sale.cash_part;
+    format!("{cash} {} + {method} {rest}", sale.cash_part)
 }
 
 fn payment_label(method: PaymentMethod) -> &'static str {

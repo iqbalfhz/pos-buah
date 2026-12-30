@@ -7,8 +7,7 @@ use laravel::validation::invalid;
 use crate::actions::sales::{bill_from, owes_less_than};
 use crate::actions::shifts;
 use crate::models::{
-    MovementKind, PaymentMethod, Product, Sale, SaleItem, SaleReturn, SaleReturnItem, Settings, Shift, StockMovement,
-    User,
+    MovementKind, Product, Sale, SaleItem, SaleReturn, SaleReturnItem, Settings, Shift, StockMovement, User,
 };
 
 /// Part of a sale's line the customer brought back.
@@ -162,15 +161,15 @@ async fn refund_of(sale: &Sale, items: &[SaleItem], left: &HashMap<u64, u32>) ->
     })
 }
 
-/// The shift whose drawer pays cash back, or `None` when the sale wasn't cash or pemilik pay from
-/// outside the drawer. Karyawan only return sales of their open shift, so it's that drawer.
+/// The shift whose drawer pays cash back, or `None` when the sale pays back otherwise or pemilik pay
+/// from outside the drawer. Karyawan only return sales of their open shift, so it's that drawer.
 async fn refund_drawer(
     user: &User,
     sale: &Sale,
     refund: u32,
     from_drawer: Option<bool>,
 ) -> laravel::Result<Option<u64>> {
-    if sale.payment_method != PaymentMethod::Cash {
+    if !sale.refunds_in_cash() {
         return Ok(None);
     }
     if user.is_pemilik() {

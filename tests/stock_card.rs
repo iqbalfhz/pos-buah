@@ -1,5 +1,5 @@
 use app::actions;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::actions::stock::StockCount;
 use app::models::{
     PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, StockMovement, StockPayment, Supplier, User,
@@ -337,7 +337,19 @@ async fn sell(cashier: &User, shift: &Shift, items: &[(&Product, u32)]) -> larav
         })
         .collect();
 
-    actions::sales::record(cashier, shift, str::uuid(), &lines, PaymentMethod::Qris, None, None).await
+    actions::sales::record(
+        cashier,
+        shift,
+        str::uuid(),
+        &lines,
+        &Payment {
+            method: PaymentMethod::Qris,
+            paid_amount: None,
+            cash_part: None,
+            customer_id: None,
+        },
+    )
+    .await
 }
 
 fn store_time(day: i8, hour: i8, minute: i8) -> ZonedDateTime {

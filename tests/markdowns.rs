@@ -1,7 +1,7 @@
 use app::actions;
 use app::actions::orders::NewOrder;
 use app::actions::sale_returns::ReturnedLine;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{Markdown, OfflinePass, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, Shift, User};
 use laravel::model::create;
 use laravel::str;
@@ -257,9 +257,12 @@ async fn sell(cashier: &User, shift: &Shift, product: &Product, quantity: u32) -
         shift,
         str::uuid(),
         &[line(product, quantity)],
-        PaymentMethod::Cash,
-        Some(PLENTY_OF_CASH),
-        None,
+        &Payment {
+            method: PaymentMethod::Cash,
+            paid_amount: Some(PLENTY_OF_CASH),
+            cash_part: None,
+            customer_id: None,
+        },
     )
     .await
 }

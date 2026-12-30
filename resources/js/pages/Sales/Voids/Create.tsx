@@ -5,7 +5,7 @@ import PageHeader from '@/components/PageHeader';
 import SubmitButton from '@/components/SubmitButton';
 import AppLayout from '@/layouts/AppLayout';
 import { formatRupiah } from '@/lib/products';
-import { PAYMENT_LABELS } from '@/lib/sales';
+import { paymentLabel } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { Sale } from '@/types';
 
@@ -30,7 +30,7 @@ export default function SalesVoidsCreate({ sale, customer }: Props) {
                 <p className="mt-3 text-sm text-ink/70">
                     {customer
                         ? `Transaksi ini bon atas nama ${customer}, jadi sisa utangnya berkurang.`
-                        : `Pembeli membayar lewat ${PAYMENT_LABELS[sale.payment_method]}.`}{' '}
+                        : `Pembeli membayar lewat ${paymentLabel(sale)}.`}{' '}
                     Stok kembali setelah dibatalkan, dan pembatalan tidak bisa diurungkan.
                 </p>
             </section>

@@ -171,8 +171,8 @@ fn from_sale(sale: Sale) -> BankPayment {
         id: sale.id,
         paid_at: sale.created_at,
         method: sale.payment_method,
-        // A picked-up order's DP came earlier, as its own payment.
-        amount: sale.total - sale.deposit,
+        // A picked-up order's DP came earlier, as its own payment, and a cash part went into the drawer.
+        amount: sale.total - sale.deposit - sale.cash_part,
         description: format!("Struk {}", sale.number),
         href: format!("/sales/{}", sale.id),
         check: None,

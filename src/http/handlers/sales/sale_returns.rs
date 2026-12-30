@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::actions;
 use crate::actions::sale_returns::ReturnedLine;
 use crate::http::handlers::{Drawer, sales};
-use crate::models::{PaymentMethod, Sale, SaleItem, SalePolicy, SaleReturn, SaleReturnItem, SellBy, Settings, User};
+use crate::models::{Sale, SaleItem, SalePolicy, SaleReturn, SaleReturnItem, SellBy, Settings, User};
 
 #[laravel::input]
 #[validate(authorize(SalePolicy::refund, route("sale")))]
@@ -18,7 +18,7 @@ pub struct NewSaleReturn {
     /// Short enough to fit in the note of the fruit thrown away, after the receipt number.
     #[validate(required.message("Tulis alasan retur."), max_length(200))]
     reason: String,
-    /// Only pemilik choose, and only for cash.
+    /// Only pemilik choose, and only when the money goes back in cash.
     from_drawer: Option<bool>,
 }
 
@@ -66,7 +66,7 @@ pub async fn create(user: Authenticated<User>, sale: Sale) -> laravel::Result<Re
         return Ok(redirect!(sales::show, &sale).into_response());
     }
 
-    let asks_drawer = user.is_pemilik() && sale.payment_method == PaymentMethod::Cash;
+    let asks_drawer = user.is_pemilik() && sale.refunds_in_cash();
     let drawer = match asks_drawer {
         true => Drawer::running().await?,
         false => None,

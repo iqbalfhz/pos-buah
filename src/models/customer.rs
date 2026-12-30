@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{DebtPayment, Sale, SaleReturn, Settings, User, store_days_since};
+use crate::models::{DebtPayment, Sale, SaleItem, SaleReturn, Settings, User, store_days_since};
 
 /// A regular pemilik know well enough to let them pay later (bon).
 #[model]
@@ -54,6 +54,18 @@ pub struct UnpaidBon {
     pub created_at: Timestamp,
     pub total: u32,
     pub remaining: i64,
+}
+
+/// An unpaid bon as the faktur prints it: what was bought, and what came off it since.
+#[derive(Serialize)]
+pub struct InvoiceBon {
+    #[serde(flatten)]
+    pub bon: UnpaidBon,
+    pub items: Vec<SaleItem>,
+    /// Taken off by returns.
+    pub returned: i64,
+    /// Taken off by payments, which pay off the oldest bon first.
+    pub paid: i64,
 }
 
 #[derive(db::FromRow)]
@@ -124,6 +136,35 @@ impl Customer {
 
     pub async fn unpaid_bon(&self) -> laravel::Result<Vec<UnpaidBon>> {
         Ok(unpaid_bon(Some(self.id)).await?.remove(&self.id).unwrap_or_default())
+    }
+
+    /// Their unpaid bon, oldest first, item by item.
+    pub async fn invoice(&self) -> laravel::Result<Vec<InvoiceBon>> {
+        let unpaid = self.unpaid_bon().await?;
+        let ids: Vec<u64> = unpaid.iter().map(|bon| bon.id).collect();
+        let returned = returned_from(ids.clone()).await?;
+        let mut items: HashMap<u64, Vec<SaleItem>> = HashMap::new();
+        let sold = SaleItem::query()
+            .filter(SaleItem::sale_id.is_in(ids))
+            .order_by(SaleItem::id)
+            .get()
+            .await?;
+        for item in sold {
+            items.entry(item.sale_id).or_default().push(item);
+        }
+
+        Ok(unpaid
+            .into_iter()
+            .map(|bon| {
+                let returned = returned.get(&bon.id).copied().unwrap_or(0);
+                InvoiceBon {
+                    items: items.remove(&bon.id).unwrap_or_default(),
+                    paid: i64::from(bon.total) - returned - bon.remaining,
+                    returned,
+                    bon,
+                }
+            })
+            .collect())
     }
 }
 
@@ -205,7 +246,7 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
         .order_by(Sale::id)
         .get()
         .await?;
-    let returned = returned_from(&sales).await?;
+    let returned = returned_from(sales.iter().map(|sale| sale.id).collect()).await?;
     let mut paid = payments(only).await?;
     let mut unpaid: HashMap<u64, Vec<UnpaidBon>> = HashMap::new();
 
@@ -232,10 +273,10 @@ async fn unpaid_bon(only: Option<u64>) -> laravel::Result<HashMap<u64, Vec<Unpai
     Ok(unpaid)
 }
 
-/// What returns took off each of `sales`, by sale.
-async fn returned_from(sales: &[Sale]) -> laravel::Result<HashMap<u64, i64>> {
+/// What returns took off each of these sales, by sale.
+async fn returned_from(sale_ids: Vec<u64>) -> laravel::Result<HashMap<u64, i64>> {
     let returns = SaleReturn::query()
-        .filter(SaleReturn::sale_id.is_in(sales.iter().map(|sale| sale.id)))
+        .filter(SaleReturn::sale_id.is_in(sale_ids))
         .get()
         .await?;
     let mut returned: HashMap<u64, i64> = HashMap::new();

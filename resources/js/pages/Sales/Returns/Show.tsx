@@ -7,7 +7,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { buttonClass } from '@/lib/buttons';
 import { usePrintWhenSaved } from '@/lib/print';
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { PAYMENT_LABELS } from '@/lib/sales';
+import { PAYMENT_LABELS, refundMethod } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { ReturnedItem, Sale, SaleReturn, Settings } from '@/types';
 
@@ -65,7 +65,7 @@ export default function SalesReturnsShow(props: Props) {
                             {customer ? (
                                 <p className="break-words">Pelanggan: {customer}</p>
                             ) : (
-                                <ReceiptRow label="Lewat">{PAYMENT_LABELS[sale.payment_method]}</ReceiptRow>
+                                <ReceiptRow label="Lewat">{PAYMENT_LABELS[refundMethod(sale)]}</ReceiptRow>
                             )}
                             <ReceiptRow label="Sisa total struk">{formatRupiah(remaining_total)}</ReceiptRow>
                             <p className="mt-1 break-words">Alasan: {sale_return.reason}</p>

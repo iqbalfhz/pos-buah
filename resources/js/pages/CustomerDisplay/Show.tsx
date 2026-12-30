@@ -138,11 +138,7 @@ function PaidScreen({ paid }: { paid: Paid }) {
             <h1 className="font-serif text-5xl sm:text-6xl">Terima kasih</h1>
             <dl className="mt-10 max-w-xl text-2xl tabular-nums">
                 <Amount label="Total">{formatRupiah(paid.due)}</Amount>
-                {paid.method === 'cash' ? (
-                    <Amount label="Dibayar">{formatRupiah(paid.paid)}</Amount>
-                ) : (
-                    <Amount label="Cara bayar">{PAYMENT_LABELS[paid.method]}</Amount>
-                )}
+                <PaidWith paid={paid} />
             </dl>
             {paid.method === 'cash' && (
                 <div className="mt-8 border-t border-ink/20 pt-6">
@@ -153,6 +149,24 @@ function PaidScreen({ paid }: { paid: Paid }) {
                 </div>
             )}
         </main>
+    );
+}
+
+/** Cash shows how much was handed over, other ways only which. A split payment shows both parts. */
+function PaidWith({ paid }: { paid: Paid }) {
+    if (paid.cashPart > 0) {
+        return (
+            <>
+                <Amount label={PAYMENT_LABELS.cash}>{formatRupiah(paid.cashPart)}</Amount>
+                <Amount label={PAYMENT_LABELS[paid.method]}>{formatRupiah(paid.due - paid.cashPart)}</Amount>
+            </>
+        );
+    }
+
+    return paid.method === 'cash' ? (
+        <Amount label="Dibayar">{formatRupiah(paid.paid)}</Amount>
+    ) : (
+        <Amount label="Cara bayar">{PAYMENT_LABELS[paid.method]}</Amount>
     );
 }
 

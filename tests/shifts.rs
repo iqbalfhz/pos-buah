@@ -1,5 +1,5 @@
 use app::actions;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Shift, ShiftKind, User};
 use laravel::model::create;
 use laravel::str;
@@ -157,9 +157,12 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         &shift,
         str::uuid(),
         &one_parsel,
-        PaymentMethod::Cash,
-        Some(50_000),
-        None,
+        &Payment {
+            method: PaymentMethod::Cash,
+            paid_amount: Some(50_000),
+            cash_part: None,
+            customer_id: None,
+        },
     )
     .await?;
     actions::sales::record(
@@ -167,9 +170,12 @@ async fn closing_a_shift_shows_the_drawer_difference(app: Application) -> larave
         &shift,
         str::uuid(),
         &one_parsel,
-        PaymentMethod::Qris,
-        None,
-        None,
+        &Payment {
+            method: PaymentMethod::Qris,
+            paid_amount: None,
+            cash_part: None,
+            customer_id: None,
+        },
     )
     .await?;
 

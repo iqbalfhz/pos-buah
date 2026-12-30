@@ -1,5 +1,5 @@
 use app::actions;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::actions::stock::FruitPortion;
 use app::models::{
     MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Shift, ShiftKind, StockMovement, StockPayment, Supplier, User,
@@ -271,9 +271,12 @@ async fn sell(cashier: &User, shift: &Shift, items: &[(&Product, u32)]) -> larav
         shift,
         str::uuid(),
         &lines,
-        PaymentMethod::Cash,
-        Some(PLENTY_OF_CASH),
-        None,
+        &Payment {
+            method: PaymentMethod::Cash,
+            paid_amount: Some(PLENTY_OF_CASH),
+            cash_part: None,
+            customer_id: None,
+        },
     )
     .await?;
 

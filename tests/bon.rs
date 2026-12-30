@@ -441,6 +441,60 @@ async fn payments_pay_off_the_oldest_bon_first(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
+async fn pemilik_print_a_faktur_of_the_bon_left_unpaid(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    let siti = create!(Customer::factory() { name: "Bu Siti" }).await?;
+    let mut sales = Vec::new();
+    for grams in [500, 2_000, 1_500] {
+        bon(&app, &kasir, &siti, &jeruk, grams).await.assert_redirect();
+        sales.push(Sale::query().latest(Sale::id).first_or_fail().await?);
+    }
+    let [_paid_off, returned, untouched] = &sales[..] else {
+        unreachable!("three bon were made");
+    };
+    // Half a kilo back takes Rp10.000 off the Rp40.000 bon. Rp15.000 pays off the Rp10.000 bon first.
+    let item = &returned.items().await?[0];
+    app.post(format!("/sales/{}/sale-returns", returned.id))
+        .acting_as(&kasir)
+        .json(json!({
+            "reason": "Busuk",
+            "items": [{ "sale_item_id": item.id, "quantity": 500, "discarded": true }],
+        }))
+        .await
+        .assert_redirect();
+    pay(&app, &kasir, &siti, 15_000, "cash").await.assert_redirect();
+    let url = format!("/customers/{}/invoice", siti.id);
+
+    app.get(&url)
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .component("Customers/Invoice/Show")
+        .equals("customer.name", "Bu Siti")
+        .equals("debt", 25_000 + 30_000)
+        .has_count("bon", 2)
+        .equals("bon.0.number", returned.number.as_str())
+        .equals("bon.0.total", 40_000)
+        .equals("bon.0.returned", 10_000)
+        .equals("bon.0.paid", 5_000)
+        .equals("bon.0.remaining", 25_000)
+        .has_count("bon.0.items", 1)
+        .equals("bon.0.items.0.quantity", 2_000)
+        .equals("bon.0.items.0.subtotal", 40_000)
+        .missing("bon.0.items.0.cost")
+        .equals("bon.1.number", untouched.number.as_str())
+        .equals("bon.1.returned", 0)
+        .equals("bon.1.paid", 0)
+        .equals("bon.1.remaining", 30_000)
+        .has("settings.business_name");
+    app.get(&url).acting_as(&kasir).await.assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_customer_list_shows_how_long_bon_has_gone_unpaid(app: Application) -> laravel::Result<()> {
     app.travel_to(store_time(1, 10, 0));
     let pemilik = User::factory().pemilik().on_shift().create().await?;

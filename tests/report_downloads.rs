@@ -4,7 +4,7 @@ use app::actions;
 use app::actions::orders::NewOrder;
 use app::actions::payrolls::Adjustment;
 use app::actions::sale_returns::ReturnedLine;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{
     CashOutKind, Customer, PaymentMethod, Payroll, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind,
     StockMovement, StockPayment, Supplier, User,
@@ -105,6 +105,19 @@ async fn every_receipt_of_a_report_downloads_as_a_csv_row(app: Application) -> l
     .await?;
     app.travel_to(store_time(21, 10, 30));
     let bon = sell(&iqbal, &shift, PaymentMethod::Bon, &[(&jeruk, 1_000, 0)], Some(&siti)).await?;
+    app.travel_to(store_time(21, 10, 45));
+    let split_line = SaleLine {
+        product_id: jeruk.id,
+        quantity: 1_000,
+        discount: 0,
+    };
+    let split_payment = Payment {
+        method: PaymentMethod::Transfer,
+        paid_amount: None,
+        cash_part: Some(5_000),
+        customer_id: None,
+    };
+    let split = actions::sales::record(&iqbal, &shift, str::uuid(), &[split_line], &split_payment).await?;
     app.travel_to(store_time(21, 11, 0));
     let voided = sell(&iqbal, &shift, PaymentMethod::Qris, &[(&jeruk, 1_050, 0)], None).await?;
     actions::sales::void(&iqbal, &voided, "Salah input").await?;
@@ -150,6 +163,10 @@ async fn every_receipt_of_a_report_downloads_as_a_csv_row(app: Application) -> l
             format!(
                 "{};2026-12-21 10:30;Iqbal;Bon;Bu Siti;Jeruk Medan 1 kg;0;0;0;19500;0;Sah",
                 bon.number
+            ),
+            format!(
+                "{};2026-12-21 10:45;Iqbal;Tunai 5000 + Transfer 14500;;Jeruk Medan 1 kg;0;0;0;19500;0;Sah",
+                split.number
             ),
             format!(
                 "{};2026-12-21 11:00;Iqbal;QRIS;;Jeruk Medan 1,05 kg;0;0;0;20500;0;Dibatalkan",
@@ -424,9 +441,12 @@ async fn sell(
         shift,
         str::uuid(),
         &lines,
-        payment_method,
-        paid_amount,
-        customer.map(|customer| customer.id),
+        &Payment {
+            method: payment_method,
+            paid_amount,
+            cash_part: None,
+            customer_id: customer.map(|customer| customer.id),
+        },
     )
     .await
 }

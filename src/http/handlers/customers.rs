@@ -1,3 +1,5 @@
+pub mod invoice;
+
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;

@@ -12,7 +12,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { changeFrom, greeting, profitChangeFrom } from '@/lib/dashboard';
 import { formatQuantity, formatRupiah } from '@/lib/products';
 import { formatDay, salesOf } from '@/lib/reports';
-import { PAYMENT_LABELS } from '@/lib/sales';
+import { paymentLabel } from '@/lib/sales';
 import { formatStoreClock, SHIFT_LABELS, useNow } from '@/lib/shifts';
 import type {
     AgingProduct,
@@ -273,7 +273,7 @@ function CashierDashboard({
                                             {sale.number}
                                         </Link>
                                         <p className="text-ink/60">
-                                            {formatStoreClock(sale.created_at)}, {PAYMENT_LABELS[sale.payment_method]}
+                                            {formatStoreClock(sale.created_at)}, {paymentLabel(sale)}
                                         </p>
                                     </div>
                                     {sale.voided_at ? (

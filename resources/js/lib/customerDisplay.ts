@@ -21,7 +21,8 @@ export type DisplayLine = {
 };
 
 type CartMessage = { kind: 'cart'; lines: DisplayLine[]; itemsTotal: number; tax: number; total: number };
-type PaidMessage = { kind: 'paid'; due: number; method: PaymentMethod; paid: number; change: number };
+/** `cashPart` is the cash of a split payment, the rest going by `method`. */
+type PaidMessage = { kind: 'paid'; due: number; method: PaymentMethod; paid: number; change: number; cashPart: number };
 
 /** `hello` comes from a customer screen that just opened, asking for the cart. */
 export type DisplayMessage = CartMessage | PaidMessage | { kind: 'hello' };
@@ -52,6 +53,7 @@ export function paidMessage(sale: ReceiptSale): PaidMessage {
         method: sale.payment_method,
         paid: sale.paid_amount,
         change: sale.change_amount,
+        cashPart: sale.cash_part ?? 0,
     };
 }
 

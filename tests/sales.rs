@@ -1,5 +1,5 @@
 use app::actions;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{
     Customer, MovementKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, SaleItem, SellBy, Settings, Shift, ShiftKind,
     StockMovement, User, round_total,
@@ -252,6 +252,53 @@ async fn qris_and_transfer_pay_the_exact_total(app: Application) -> laravel::Res
     )
     .await?;
     assert_eq!((sale.total, sale.paid_amount, sale.change_amount), (75_000, 75_000, 0));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_sale_paid_partly_in_cash_takes_the_rest_by_qris_or_transfer(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = create!(Product::factory().paket() { price: 75_000_u32 }).await?;
+    let shift = Shift::open_for(&kasir).await?.expect("the kasir should be on shift");
+
+    for (method, cash_part) in [("cash", 50_000), ("bon", 50_000), ("qris", 0), ("transfer", 75_000)] {
+        let mut sale = qris(&[(&parsel, 1)]);
+        sale["payment_method"] = json!(method);
+        sale["paid_amount"] = json!(100_000);
+        sale["cash_part"] = json!(cash_part);
+        app.post("/sales")
+            .acting_as(&kasir)
+            .json(sale)
+            .await
+            .assert_invalid(&["cash_part"]);
+    }
+    assert_eq!(Sale::query().count().await?, 0);
+
+    let mut split = qris(&[(&parsel, 1)]);
+    split["cash_part"] = json!(50_000);
+    let sale = sell(&app, &kasir, split).await?;
+    // There's no change: what the cash didn't cover went by QRIS...
+    assert_eq!(
+        (
+            sale.payment_method,
+            sale.cash_part,
+            sale.paid_amount,
+            sale.change_amount
+        ),
+        (PaymentMethod::Qris, 50_000, 75_000, 0)
+    );
+    assert_eq!(shift.expected_cash().await?, 50_000);
+
+    void(&app, &kasir, &sale, "Salah buah").await;
+    assert_eq!(shift.expected_cash().await?, 0);
+
+    let mut by_transfer = qris(&[(&parsel, 1)]);
+    by_transfer["payment_method"] = json!("transfer");
+    by_transfer["cash_part"] = json!(25_000);
+    let sale = sell(&app, &kasir, by_transfer).await?;
+    assert_eq!((sale.payment_method, sale.cash_part), (PaymentMethod::Transfer, 25_000));
+    assert_eq!(shift.expected_cash().await?, 25_000);
 
     Ok(())
 }
@@ -610,7 +657,19 @@ async fn a_search_shows_only_the_newest_receipts(app: Application) -> laravel::R
         discount: 0,
     }];
     for _ in 0..=SEARCH_LIMIT {
-        actions::sales::record(&kasir, &shift, str::uuid(), &lines, PaymentMethod::Qris, None, None).await?;
+        actions::sales::record(
+            &kasir,
+            &shift,
+            str::uuid(),
+            &lines,
+            &Payment {
+                method: PaymentMethod::Qris,
+                paid_amount: None,
+                cash_part: None,
+                customer_id: None,
+            },
+        )
+        .await?;
     }
     let newest = Sale::query().latest(Sale::id).first_or_fail().await?;
 

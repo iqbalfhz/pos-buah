@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import { MonitorSmartphone } from 'lucide-react';
+import { MonitorSmartphone, Pause } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import RadioPills from '@/components/RadioPills';
@@ -13,11 +13,13 @@ import {
     showOnCustomerDisplay,
     usePublishedCart,
 } from '@/lib/customerDisplay';
+import { type CartDraftLine, type HeldCart, holdCart, restoreLines, useHeldCarts } from '@/lib/heldCarts';
 import { saveOfflineSale, useOfflineSales } from '@/lib/offlineSales';
-import { type PricedLine, priceCart } from '@/lib/pricing';
+import { type CartLine, type PricedLine, priceCart } from '@/lib/pricing';
 import { findProducts, formatQuantity, formatRupiah, MAX_RUPIAH, PRICE_UNITS, QUANTITY_UNITS } from '@/lib/products';
 import { buttonClass } from '@/lib/buttons';
 import { CASHIER_SCREEN, formatRounding, MONEY_OPTIONS, PAYMENT_LABELS } from '@/lib/sales';
+import { formatStoreClock } from '@/lib/shifts';
 import type {
     BonCustomer,
     CashierProduct,
@@ -31,7 +33,17 @@ import type {
 /** With a bad connection a request can hang for minutes, so the sale is kept on this PC instead. */
 const SAVE_TIMEOUT_MS = 10_000;
 
-const PAYMENT_OPTIONS = [...MONEY_OPTIONS, { value: 'bon' as const, label: PAYMENT_LABELS.bon }];
+/** Cash first, and QRIS or transfer for the rest (bayar campuran). */
+type PaymentChoice = PaymentMethod | 'split';
+type RestMethod = 'qris' | 'transfer';
+
+const MONEY_CHOICES = [...MONEY_OPTIONS, { value: 'split' as const, label: 'Campuran' }];
+const PAYMENT_OPTIONS = [...MONEY_CHOICES, { value: 'bon' as const, label: PAYMENT_LABELS.bon }];
+const REST_OPTIONS = MONEY_OPTIONS.filter((option): option is { value: RestMethod; label: string } => {
+    return option.value !== 'cash';
+});
+/** Enough for "Ibu kerudung biru" and the like. */
+const HELD_NAME_LENGTH = 40;
 const BON_NEEDS_INTERNET =
     'Bon belum tersimpan karena internet bermasalah. Coba simpan lagi, atau pilih cara bayar lain.';
 
@@ -44,11 +56,8 @@ interface Props {
     customers?: BonCustomer[];
 }
 
-interface Line {
+interface Line extends CartDraftLine {
     key: number;
-    product: CashierProduct;
-    quantity: string;
-    discount: string;
 }
 
 /** Sells fruit, and shows the receipt of a sale it had to keep on this PC. */
@@ -82,18 +91,22 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
     const saveTimer = useRef<number>(undefined);
     const [search, setSearch] = useState('');
     const [lines, setLines] = useState<Line[]>([]);
-    const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+    const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>('cash');
+    const [restMethod, setRestMethod] = useState<RestMethod>('qris');
     const [paidAmount, setPaidAmount] = useState('');
+    const [cashPart, setCashPart] = useState('');
     const [customerId, setCustomerId] = useState('');
+    const [heldCarts, setHeldCarts] = useHeldCarts();
+    // The name of the held cart on screen, kept when it is held again.
+    const [cartName, setCartName] = useState('');
+    const [droppedNotice, setDroppedNotice] = useState<string>();
     const searchInput = useRef<HTMLInputElement>(null);
     const nextKey = useRef(0);
 
+    const isSplit = paymentChoice === 'split';
+    const paymentMethod: PaymentMethod = isSplit ? restMethod : paymentChoice;
     const matches = findProducts(products, search);
-    const cartLines = lines.map((line) => ({
-        product: line.product,
-        quantity: Number(line.quantity),
-        discount: Number(line.discount),
-    }));
+    const cartLines = cartLinesOf(lines);
     const cart = priceCart(cartLines, settings.tax_percent);
     usePublishedCart(cartMessage(cartLines, cart));
     const discountLimit = cashier.role === 'pemilik' ? 100 : settings.max_discount_percent;
@@ -115,6 +128,39 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
 
     function removeLine(key: number) {
         setLines(lines.filter((line) => line.key !== key));
+    }
+
+    /** Sets the cart on screen aside, for the cashier to serve someone else meanwhile. */
+    function holdThisCart(name: string) {
+        setHeldCarts([...heldCarts, holdCart(lines, name, new Date())]);
+        showCart([], '');
+        setDroppedNotice(undefined);
+    }
+
+    /** Brings a held cart back. One already on screen is held in its place. */
+    function resumeCart(held: HeldCart) {
+        const others = heldCarts.filter((cart) => cart.id !== held.id);
+        const onScreen = lines.length > 0 ? [holdCart(lines, cartName, new Date())] : [];
+        const restored = restoreLines(held, products);
+        setHeldCarts([...others, ...onScreen]);
+        showCart(restored.lines, held.name);
+        setDroppedNotice(
+            restored.dropped.length > 0
+                ? `${restored.dropped.join(', ')} tidak dijual lagi, jadi dikeluarkan.`
+                : undefined,
+        );
+    }
+
+    function discardCart(held: HeldCart) {
+        setHeldCarts(heldCarts.filter((cart) => cart.id !== held.id));
+    }
+
+    function showCart(next: CartDraftLine[], name: string) {
+        setLines(next.map((line) => ({ ...line, key: nextKey.current++ })));
+        setCartName(name);
+        setPaidAmount('');
+        setCashPart('');
+        searchInput.current?.focus();
     }
 
     function addFirstMatch(event: KeyboardEvent<HTMLInputElement>) {
@@ -159,6 +205,7 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
             payment_method: paymentMethod,
             paid_amount: paid,
             change_amount: paid - cart.total,
+            ...(isSplit ? { cash_part: Number(cashPart) } : {}),
             tax_percent: settings.tax_percent,
             tax: cart.tax,
             total: cart.total,
@@ -256,7 +303,22 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                 {({ errors, processing }) => (
                     <>
                         <input type="hidden" name="uuid" value={uuid} />
-                        <h2 className="font-serif text-2xl">Belanjaan</h2>
+                        {heldCarts.length > 0 && (
+                            <HeldCartList
+                                carts={heldCarts}
+                                products={products}
+                                taxPercent={settings.tax_percent}
+                                onResume={resumeCart}
+                                onDiscard={discardCart}
+                            />
+                        )}
+                        <HoldControl
+                            key={cartName}
+                            canHold={lines.length > 0 && !processing}
+                            name={cartName}
+                            onHold={holdThisCart}
+                        />
+                        {droppedNotice && <p className="mt-2 text-sm text-brick">{droppedNotice}</p>}
                         {errors.items && <p className="mt-2 text-sm text-brick">{errors.items}</p>}
 
                         {lines.length === 0 ? (
@@ -300,19 +362,32 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
                         </dl>
 
                         <div className="mt-6 flex flex-col gap-4">
+                            {/* A split payment names its method below, so the choice itself isn't sent as one. */}
                             <RadioPills
                                 legend="Bayar dengan"
-                                name="payment_method"
-                                options={canBon ? PAYMENT_OPTIONS : MONEY_OPTIONS}
-                                value={paymentMethod}
-                                onChange={setPaymentMethod}
+                                name="payment_choice"
+                                options={canBon ? PAYMENT_OPTIONS : MONEY_CHOICES}
+                                value={paymentChoice}
+                                onChange={setPaymentChoice}
                                 hint={
                                     customers.length > 0 && isKeptHere
                                         ? 'Bon bisa dipakai lagi setelah transaksi yang tersimpan di PC terkirim.'
                                         : undefined
                                 }
-                                error={errors.payment_method}
+                                error={isSplit ? undefined : errors.payment_method}
                             />
+                            {!isSplit && <input type="hidden" name="payment_method" value={paymentChoice} />}
+
+                            {isSplit && (
+                                <SplitPayment
+                                    total={cart.total}
+                                    cashPart={cashPart}
+                                    onCashPartChange={setCashPart}
+                                    restMethod={restMethod}
+                                    onRestMethodChange={setRestMethod}
+                                    errors={{ cashPart: errors.cash_part, restMethod: errors.payment_method }}
+                                />
+                            )}
 
                             {paymentMethod === 'cash' && (
                                 <CashPayment
@@ -357,6 +432,202 @@ function CashierForm({ screen, cashier, isAlwaysOffline = false, customers = [],
 /** A window of its own, to drag onto the screen that faces the customer. */
 function openCustomerDisplay() {
     window.open(CUSTOMER_DISPLAY_URL, 'customer-display', 'popup');
+}
+
+/** The cart as numbers, for pricing. A quantity still empty counts as nothing. */
+function cartLinesOf(lines: CartDraftLine[]): CartLine[] {
+    return lines.map((line) => ({
+        product: line.product,
+        quantity: Number(line.quantity),
+        discount: Number(line.discount),
+    }));
+}
+
+interface HoldControlProps {
+    canHold: boolean;
+    /** What the cart was called when it was held before. */
+    name: string;
+    onHold: (name: string) => void;
+}
+
+/** The cart's heading, with a button that holds the cart under a name the cashier may leave empty. */
+function HoldControl({ canHold, name: heldName, onHold }: HoldControlProps) {
+    // `null` while the cashier isn't naming the cart.
+    const [name, setName] = useState<string | null>(null);
+
+    function hold() {
+        onHold(name ?? '');
+        setName(null);
+    }
+
+    return (
+        <div>
+            <div className="flex items-center justify-between gap-3">
+                <h2 className="font-serif text-2xl">Belanjaan</h2>
+                {name === null && (
+                    <button
+                        type="button"
+                        onClick={() => setName(heldName)}
+                        disabled={!canHold}
+                        className={buttonClass('secondary')}
+                    >
+                        <Pause size={16} aria-hidden />
+                        Tahan
+                    </button>
+                )}
+            </div>
+            {name !== null && (
+                <div className="mt-3 flex flex-col gap-2 rounded-md bg-ink/[0.04] p-3">
+                    <label htmlFor="held-cart-name" className="text-sm font-medium">
+                        Nama atau ciri pembeli, boleh kosong
+                    </label>
+                    <input
+                        id="held-cart-name"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                                event.preventDefault();
+                                hold();
+                            }
+                        }}
+                        placeholder="Ibu kerudung biru"
+                        maxLength={HELD_NAME_LENGTH}
+                        className="rounded-md bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-pine/40"
+                        autoFocus
+                    />
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={hold} className={buttonClass()}>
+                            Tahan belanjaan
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setName(null)}
+                            className="rounded-full px-4 text-sm font-medium text-pine hover:bg-pine/10"
+                        >
+                            Batal
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+interface HeldCartListProps {
+    carts: HeldCart[];
+    products: CashierProduct[];
+    taxPercent: number;
+    onResume: (cart: HeldCart) => void;
+    onDiscard: (cart: HeldCart) => void;
+}
+
+/** Held carts, priced as they would be if they came back now. */
+function HeldCartList({ carts, products, taxPercent, onResume, onDiscard }: HeldCartListProps) {
+    return (
+        <section aria-labelledby="held-carts" className="mb-5 border-b border-ink/10 pb-4">
+            <h2 id="held-carts" className="text-sm font-medium">
+                Ditahan
+            </h2>
+            <ul className="mt-1 divide-y divide-ink/10">
+                {carts.map((cart) => {
+                    const name = cart.name || 'Tanpa nama';
+                    const { lines } = restoreLines(cart, products);
+                    const total = priceCart(cartLinesOf(lines), taxPercent).total;
+
+                    return (
+                        <li key={cart.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                            <div className="min-w-0">
+                                <p className="truncate font-medium">{name}</p>
+                                <p className="text-sm text-ink/60 tabular-nums">
+                                    {formatStoreClock(cart.held_at)} · {lines.length} barang · {formatRupiah(total)}
+                                </p>
+                            </div>
+                            <div className="flex gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() => onResume(cart)}
+                                    className="rounded-full px-3 py-1.5 text-sm font-medium text-pine hover:bg-pine/10"
+                                >
+                                    Lanjutkan
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => onDiscard(cart)}
+                                    aria-label={`Hapus belanjaan ${name}`}
+                                    className="rounded-full px-3 py-1.5 text-sm text-ink/60 hover:bg-brick/10 hover:text-brick"
+                                >
+                                    Hapus
+                                </button>
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
+    );
+}
+
+interface SplitPaymentProps {
+    total: number;
+    cashPart: string;
+    onCashPartChange: (cashPart: string) => void;
+    restMethod: RestMethod;
+    onRestMethodChange: (method: RestMethod) => void;
+    errors: { cashPart?: string; restMethod?: string };
+}
+
+/** The cash handed over, and QRIS or transfer for what it leaves. There's no change. */
+function SplitPayment({
+    total,
+    cashPart,
+    onCashPartChange,
+    restMethod,
+    onRestMethodChange,
+    errors,
+}: SplitPaymentProps) {
+    const rest = total - Number(cashPart);
+
+    return (
+        <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+                <label htmlFor="cash_part" className="text-sm font-medium">
+                    Uang cash diterima (Rp)
+                </label>
+                <input
+                    id="cash_part"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={total - 1}
+                    name="cash_part"
+                    value={cashPart}
+                    onChange={(event) => onCashPartChange(event.target.value)}
+                    aria-invalid={errors.cashPart ? true : undefined}
+                    className="rounded-md bg-ink/[0.06] px-4 py-3 tabular-nums outline-none focus:bg-ink/[0.09] focus:ring-2 focus:ring-pine/40"
+                    required
+                />
+                {errors.cashPart && <span className="text-sm text-brick">{errors.cashPart}</span>}
+            </div>
+            <RadioPills
+                legend="Sisanya lewat"
+                name="payment_method"
+                options={REST_OPTIONS}
+                value={restMethod}
+                onChange={onRestMethodChange}
+                error={errors.restMethod}
+            />
+            {cashPart !== '' &&
+                (rest > 0 ? (
+                    <p className="text-sm">
+                        {PAYMENT_LABELS[restMethod]}{' '}
+                        <span className="font-medium tabular-nums">{formatRupiah(rest)}</span>
+                    </p>
+                ) : (
+                    <p className="text-sm text-brick">Uang cash sudah cukup. Pilih Tunai.</p>
+                ))}
+        </div>
+    );
 }
 
 /** Why this sale can't be kept on the PC, or `null` when it can. */

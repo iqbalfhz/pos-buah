@@ -1,7 +1,7 @@
 use app::actions;
 use app::actions::payrolls::Adjustment;
 use app::actions::sale_returns::ReturnedLine;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
     CashOutKind, MovementKind, PaymentMethod, Payroll, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind,
@@ -448,9 +448,12 @@ async fn tax_is_no_profit_and_discounts_are_listed(app: Application) -> laravel:
             &shift,
             str::uuid(),
             &discounted,
-            PaymentMethod::Qris,
-            None,
-            None,
+            &Payment {
+                method: PaymentMethod::Qris,
+                paid_amount: None,
+                cash_part: None,
+                customer_id: None,
+            },
         )
     };
     sell().await?;
@@ -1245,9 +1248,12 @@ async fn sell(
         shift,
         str::uuid(),
         &lines,
-        payment_method,
-        Some(PLENTY_OF_CASH),
-        None,
+        &Payment {
+            method: payment_method,
+            paid_amount: Some(PLENTY_OF_CASH),
+            cash_part: None,
+            customer_id: None,
+        },
     )
     .await
 }

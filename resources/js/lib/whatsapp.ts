@@ -7,8 +7,10 @@ import {
     amountBeforeDiscount,
     formatItemPrice,
     formatRounding,
+    isSplit,
     MONEY_OPTIONS,
     PAYMENT_LABELS,
+    paymentParts,
     roundingOf,
 } from '@/lib/sales';
 import { formatKilograms, type OrderLine } from '@/lib/shopping';
@@ -245,7 +247,7 @@ function paymentLines(sale: ReceiptSale, bon: BonReceipt | null | undefined): st
 
     return [
         ...depositLines,
-        `${PAYMENT_LABELS[sale.payment_method]}: ${formatRupiah(sale.paid_amount)}`,
+        ...paymentParts(sale).map((part) => `${PAYMENT_LABELS[part.method]}: ${formatRupiah(part.amount)}`),
         ...settlementLines(sale, bon),
     ];
 }
@@ -264,10 +266,13 @@ function unpaidBonLines(bon: UnpaidBon): string[] {
     return [`${formatStoreDay(bon.created_at)} · ${bon.number}`, `${formatRupiah(bon.total)}${paidPart}`];
 }
 
-/** A bon names who owes it where other sales give the change. */
+/** A bon names who owes it where other sales give the change. A split payment has none. */
 function settlementLines(sale: ReceiptSale, bon: BonReceipt | null | undefined): string[] {
     if (bon) {
         return [`Pelanggan: ${bon.customer}`, `Sisa utang: ${formatRupiah(bon.debt)}`];
+    }
+    if (isSplit(sale)) {
+        return [];
     }
 
     return [`Kembalian: ${formatRupiah(sale.change_amount)}`];

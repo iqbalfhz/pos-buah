@@ -195,6 +195,13 @@ export type UnpaidBon = {
     remaining: number;
 };
 
+/** An unpaid bon as the faktur prints it: what was bought, and what returns and payments took off it. */
+export type InvoiceBon = UnpaidBon & {
+    items: SaleItem[];
+    returned: number;
+    paid: number;
+};
+
 /** What a bon receipt prints about the customer: what they owe once this sale is added. */
 export type BonReceipt = {
     customer: string;
@@ -221,6 +228,8 @@ export type Sale = {
     payment_method: PaymentMethod;
     paid_amount: number;
     change_amount: number;
+    /** Paid in cash when the rest went by QRIS or transfer (bayar campuran). Zero otherwise. */
+    cash_part: number;
     /** Who owes a bon sale. */
     customer_id: number | null;
     /** What that customer owed once this sale was added, as the receipt prints it. */
@@ -477,6 +486,8 @@ export type ReceiptSale = Pick<
 > & {
     /** Part of the total an order paid before. Offline sales never pick an order up. */
     deposit?: number;
+    /** Like `Sale`. Offline sales leave it out unless they were split. */
+    cash_part?: number;
 };
 
 /** A sale made without a connection, waiting in this browser to be sent. */

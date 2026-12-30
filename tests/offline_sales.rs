@@ -157,8 +157,8 @@ async fn a_sale_saved_online_without_an_answer_takes_the_printed_receipt(app: Ap
     let offline = offline_sale(&kasir, &jeruk, store_time(10, 30), 1).await?;
     let online = json!({
         "uuid": offline["uuid"],
-        "payment_method": "cash",
-        "paid_amount": 50_000,
+        "payment_method": "qris",
+        "cash_part": 20_000,
         "items": [{ "product_id": jeruk.id, "quantity": 1_250 }],
     });
 
@@ -175,6 +175,8 @@ async fn a_sale_saved_online_without_an_answer_takes_the_printed_receipt(app: Ap
     assert_eq!(Product::find_or_fail(jeruk.id).await?.stock, 8_750);
     let saved = Sale::query().first_or_fail().await?;
     assert_eq!(saved.number, "21-12-26-1030-OFF-0001");
+    // The printed receipt was paid all in cash.
+    assert_eq!((saved.payment_method, saved.cash_part), (PaymentMethod::Cash, 0));
     assert!(saved.is_offline);
     assert!(!saved.needs_review);
 
@@ -218,6 +220,51 @@ async fn bon_is_refused_offline(app: Application) -> laravel::Result<()> {
 
     send(&app, &kasir, &sale).await.assert_invalid(&["payment_method"]);
     assert_eq!(Sale::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_offline_sale_may_be_paid_partly_in_cash(app: Application) -> laravel::Result<()> {
+    let kasir = User::factory().on_shift().create().await?;
+    let jeruk = jeruk().await?;
+    for (method, cash_part) in [("cash", 20_000), ("qris", 0), ("qris", 24_500)] {
+        let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), 1).await?;
+        sale["payment_method"] = json!(method);
+        sale["cash_part"] = json!(cash_part);
+        send(&app, &kasir, &sale).await.assert_invalid(&["cash_part"]);
+    }
+    assert_eq!(Sale::query().count().await?, 0);
+
+    for (sequence, method) in [(1, "transfer"), (2, "qris")] {
+        let mut sale = offline_sale(&kasir, &jeruk, laravel::now(), sequence).await?;
+        sale["payment_method"] = json!(method);
+        sale["paid_amount"] = json!(24_500);
+        sale["cash_part"] = json!(20_000);
+        send(&app, &kasir, &sale).await.assert_no_content();
+    }
+
+    let saved: Vec<_> = Sale::query()
+        .order_by(Sale::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|sale| {
+            (
+                sale.payment_method,
+                sale.cash_part,
+                sale.paid_amount,
+                sale.change_amount,
+            )
+        })
+        .collect();
+    assert_eq!(
+        saved,
+        [
+            (PaymentMethod::Transfer, 20_000, 24_500, 0),
+            (PaymentMethod::Qris, 20_000, 24_500, 0)
+        ]
+    );
 
     Ok(())
 }

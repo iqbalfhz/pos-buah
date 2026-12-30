@@ -26,6 +26,12 @@ pub struct NewOfflineSale {
     payment_method: PaymentMethod,
     #[validate(required)]
     paid_amount: u32,
+    /// The same rules as an online sale. Sales kept before bayar campuran have none.
+    #[validate(
+        min_value(1).message("Isi uang cash yang diterima."),
+        prohibited_unless(payment_method, ["qris", "transfer"]).message("Bayar campuran hanya cash dengan QRIS atau transfer.")
+    )]
+    cash_part: Option<u32>,
     #[validate(max_value(100))]
     tax_percent: Option<u32>,
     #[validate(required)]
@@ -85,6 +91,7 @@ pub async fn store(Valid(input): Valid<NewOfflineSale>) -> laravel::Result<NoCon
         sold_at: input.created_at,
         payment_method: input.payment_method,
         paid_amount: input.paid_amount,
+        cash_part: input.cash_part,
         tax_percent: input.tax_percent.unwrap_or(0),
         total: input.total,
         lines,

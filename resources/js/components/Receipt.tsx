@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react';
 
 import { formatQuantity, formatRupiah } from '@/lib/products';
-import { amountBeforeDiscount, formatItemPrice, formatRounding, PAYMENT_LABELS, roundingOf } from '@/lib/sales';
+import {
+    amountBeforeDiscount,
+    formatItemPrice,
+    formatRounding,
+    isSplit,
+    PAYMENT_LABELS,
+    paymentParts,
+    roundingOf,
+} from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { BonReceipt, ReceiptSale, ReturnReceipt, SaleItem, Settings } from '@/types';
 
@@ -76,7 +84,10 @@ export function ReceiptBill({ bill, itemsTotal }: BillProps) {
     );
 }
 
-/** A pickup takes the order's deposit off first. One the deposit paid in full has nothing left to pay. */
+/**
+ * A pickup takes the order's deposit off first. One the deposit paid in full has nothing left to pay. A
+ * split payment lists its cash and the rest, and gives no change.
+ */
 function ReceiptPayment({ sale, bon }: { sale: ReceiptSale; bon?: BonReceipt | null }) {
     const deposit = sale.deposit ?? 0;
     const depositRow = deposit > 0 && <ReceiptRow label="DP pesanan">{formatRupiah(-deposit)}</ReceiptRow>;
@@ -87,15 +98,18 @@ function ReceiptPayment({ sale, bon }: { sale: ReceiptSale; bon?: BonReceipt | n
     return (
         <>
             {depositRow}
-            <ReceiptRow label={PAYMENT_LABELS[sale.payment_method]}>{formatRupiah(sale.paid_amount)}</ReceiptRow>
-            {bon ? (
+            {paymentParts(sale).map((part) => (
+                <ReceiptRow key={part.method} label={PAYMENT_LABELS[part.method]}>
+                    {formatRupiah(part.amount)}
+                </ReceiptRow>
+            ))}
+            {bon && (
                 <>
                     <p className="break-words">Pelanggan: {bon.customer}</p>
                     <ReceiptRow label="Sisa utang">{formatRupiah(bon.debt)}</ReceiptRow>
                 </>
-            ) : (
-                <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>
             )}
+            {!bon && !isSplit(sale) && <ReceiptRow label="Kembalian">{formatRupiah(sale.change_amount)}</ReceiptRow>}
         </>
     );
 }

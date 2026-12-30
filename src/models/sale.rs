@@ -35,6 +35,9 @@ pub struct Sale {
     pub payment_method: PaymentMethod,
     pub paid_amount: u32,
     pub change_amount: u32,
+    /// Paid in cash when the rest went by QRIS or transfer (bayar campuran). Zero otherwise.
+    #[default]
+    pub cash_part: u32,
     /// Who owes a bon sale.
     pub customer_id: Option<u64>,
     /// What that customer owed once this sale was added, as the receipt prints it.
@@ -112,6 +115,11 @@ pub struct SaleReturnItem {
 }
 
 impl Sale {
+    /// Returns pay cash back when any of the sale was paid in cash, even past the cash part.
+    pub fn refunds_in_cash(&self) -> bool {
+        self.payment_method == PaymentMethod::Cash || self.cash_part > 0
+    }
+
     /// Who owes this sale, when it is a bon.
     pub async fn customer(&self) -> laravel::Result<Option<Customer>> {
         let Some(customer_id) = self.customer_id else {

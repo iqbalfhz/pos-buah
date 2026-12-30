@@ -1,7 +1,7 @@
 use app::actions;
 use app::actions::orders::NewOrder;
 use app::actions::sale_returns::ReturnedLine;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{CashOutKind, Customer, PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
 use laravel::model::create;
 use laravel::str;
@@ -96,6 +96,43 @@ async fn a_closed_shift_prints_what_it_sold_and_held(app: Application) -> larave
 }
 
 #[laravel::test]
+async fn a_split_payment_prints_its_cash_and_the_rest_apart(app: Application) -> laravel::Result<()> {
+    let rina = User::factory().create().await?;
+    let jeruk = create!(Product::factory() { price: 20_000_u32, stock: 50_000 }).await?;
+    app.travel_to(store_time(8, 0));
+    let mut shift = actions::shifts::open(&rina, ShiftKind::Shift1, 100_000).await?;
+    let line = SaleLine {
+        product_id: jeruk.id,
+        quantity: 2_000,
+        discount: 0,
+    };
+    let split = Payment {
+        method: PaymentMethod::Qris,
+        paid_amount: None,
+        cash_part: Some(15_000),
+        customer_id: None,
+    };
+    let sale = actions::sales::record(&rina, &shift, str::uuid(), &[line], &split).await?;
+    // Half a kilo comes back, and its Rp10.000 goes back in cash from the drawer.
+    give_back(&rina, &sale, 500, None).await?;
+    actions::shifts::close(&mut shift, Some(105_000)).await?;
+
+    app.get(format!("/shifts/{}/receipt", shift.id))
+        .acting_as(&rina)
+        .await
+        .assert_inertia()
+        .equals("sales.cash", 15_000)
+        .equals("sales.qris", 25_000)
+        .equals("sales.refunded", 10_000)
+        .equals("drawer.refunded_returns", 10_000)
+        // Rp100.000 + Rp15.000 − Rp10.000.
+        .equals("drawer.expected_cash", 105_000)
+        .equals("drawer.cash_difference", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn only_a_closed_shift_prints_for_its_cashier_and_pemilik(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     let rina = User::factory().create().await?;
@@ -165,9 +202,12 @@ async fn sell(
         shift,
         str::uuid(),
         &[line],
-        payment_method,
-        paid_amount,
-        customer.map(|customer| customer.id),
+        &Payment {
+            method: payment_method,
+            paid_amount,
+            cash_part: None,
+            customer_id: customer.map(|customer| customer.id),
+        },
     )
     .await
 }

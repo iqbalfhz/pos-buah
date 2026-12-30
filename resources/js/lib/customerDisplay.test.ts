@@ -76,12 +76,35 @@ test('paidMessage shows what was due now, after an order deposit', () => {
         created_at: '2026-12-21T03:00:00Z',
     };
 
-    expect(paidMessage(sale)).toEqual({ kind: 'paid', due: 100_000, method: 'cash', paid: 120_000, change: 20_000 });
+    expect(paidMessage(sale)).toEqual({
+        kind: 'paid',
+        due: 100_000,
+        method: 'cash',
+        paid: 120_000,
+        change: 20_000,
+        cashPart: 0,
+    });
+});
+
+test('paidMessage shows the cash part of a split payment', () => {
+    const sale: ReceiptSale = {
+        number: '21-12-26-0002',
+        tax_percent: 0,
+        tax: 0,
+        total: 75_000,
+        payment_method: 'transfer',
+        paid_amount: 75_000,
+        change_amount: 0,
+        cash_part: 50_000,
+        created_at: '2026-12-21T03:00:00Z',
+    };
+
+    expect(paidMessage(sale)).toMatchObject({ due: 75_000, method: 'transfer', cashPart: 50_000 });
 });
 
 describe('nextScreen', () => {
     const idle: DisplayScreen = { kind: 'idle' };
-    const paid: DisplayScreen = { kind: 'paid', due: 16_000, method: 'cash', paid: 20_000, change: 4_000 };
+    const paid: DisplayScreen = { kind: 'paid', due: 16_000, method: 'cash', paid: 20_000, change: 4_000, cashPart: 0 };
     const lines = [{ product: mangga, quantity: 1_000, discount: 0 }];
     const cart = cartMessage(lines, priceCart(lines, 0));
     const emptyCart = cartMessage([], priceCart([], 0));

@@ -45,7 +45,9 @@ impl ShiftSales {
 
     fn add_sale(&mut self, sale: &Sale) {
         self.transactions += 1;
-        let received = i64::from(sale.total) - i64::from(sale.deposit);
+        let cash_part = i64::from(sale.cash_part);
+        self.cash += cash_part;
+        let received = i64::from(sale.total) - i64::from(sale.deposit) - cash_part;
         match sale.payment_method {
             PaymentMethod::Cash => self.cash += received,
             PaymentMethod::Qris => self.qris += received,

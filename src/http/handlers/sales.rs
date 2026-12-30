@@ -10,7 +10,7 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::actions;
-use crate::actions::sales::SaleLine;
+use crate::actions::sales::{Payment, SaleLine};
 use crate::http::handlers::shifts;
 use crate::models::{
     Customer, Markdown, MovementKind, OfflinePass, PaymentMethod, Product, Sale, SalePolicy, Settings, Shift,
@@ -36,6 +36,11 @@ pub struct NewSale {
     #[validate(required)]
     payment_method: PaymentMethod,
     paid_amount: Option<u32>,
+    #[validate(
+        min_value(1).message("Isi uang cash yang diterima."),
+        prohibited_unless(payment_method, ["qris", "transfer"]).message("Bayar campuran hanya cash dengan QRIS atau transfer.")
+    )]
+    cash_part: Option<u32>,
     #[validate(
         required_if(payment_method, "bon").message("Pilih pelanggan untuk bon."),
         prohibited_unless(payment_method, "bon"),
@@ -157,9 +162,12 @@ pub async fn store(
         &shift,
         input.uuid,
         &lines,
-        input.payment_method,
-        input.paid_amount,
-        input.customer_id,
+        &Payment {
+            method: input.payment_method,
+            paid_amount: input.paid_amount,
+            cash_part: input.cash_part,
+            customer_id: input.customer_id,
+        },
     )
     .await?;
 

@@ -10,7 +10,7 @@ import PageHeader from '@/components/PageHeader';
 import SearchForm from '@/components/SearchForm';
 import AppLayout from '@/layouts/AppLayout';
 import { formatRupiah } from '@/lib/products';
-import { PAYMENT_LABELS } from '@/lib/sales';
+import { paymentLabel } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { ListedSale } from '@/types';
 
@@ -109,7 +109,7 @@ function describeEmptyList(date: string | null, search: string | null): string {
 
 function SaleRow({ sale }: { sale: ListedSale }) {
     const isVoided = sale.voided_at !== null;
-    const payment = PAYMENT_LABELS[sale.payment_method];
+    const payment = paymentLabel(sale);
     const time = formatStoreTime(sale.created_at);
 
     return (

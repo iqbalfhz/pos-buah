@@ -14,7 +14,7 @@ import { paidMessage, showOnCustomerDisplay } from '@/lib/customerDisplay';
 import { rememberReceipt } from '@/lib/offlineCashier';
 import { usePrintWhenSaved } from '@/lib/print';
 import { formatRupiah } from '@/lib/products';
-import { CASHIER_SCREEN, PAYMENT_LABELS } from '@/lib/sales';
+import { CASHIER_SCREEN, paymentLabel } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import { receiptText } from '@/lib/whatsapp';
 import type { BonReceipt, ReturnReceipt, Sale, SaleItem, Settings, Voiding } from '@/types';
@@ -55,7 +55,7 @@ export default function SalesShow(props: Props) {
                 title={sale.number}
                 description={
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {formatStoreTime(sale.created_at)}, {PAYMENT_LABELS[sale.payment_method]}
+                        {formatStoreTime(sale.created_at)}, {paymentLabel(sale)}
                         {bon && ` ${bon.customer}`}, kasir {cashier}
                         {sale.voided_at && <Badge tone="danger">Dibatalkan</Badge>}
                     </span>

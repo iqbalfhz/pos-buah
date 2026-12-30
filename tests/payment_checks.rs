@@ -1,6 +1,6 @@
 use app::actions;
 use app::actions::orders::NewOrder;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{
     Customer, PaymentCheck, PaymentKind, PaymentMethod, Product, STORE_TIMEZONE, Sale, Settings, Shift, ShiftKind, User,
 };
@@ -227,6 +227,45 @@ async fn payments_from_before_checking_began_are_not_asked_about(app: Applicatio
 }
 
 #[laravel::test]
+async fn only_the_qris_or_transfer_part_of_a_split_payment_is_checked(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let rina = User::factory().create().await?;
+    let parsel = create!(Product::factory().paket() { price: 75_000_u32, stock: 10 }).await?;
+    app.travel_to(store_time(21, 8, 0));
+    let shift = actions::shifts::open(&rina, ShiftKind::Shift1, 0).await?;
+    let line = SaleLine {
+        product_id: parsel.id,
+        quantity: 1,
+        discount: 0,
+    };
+    let split = Payment {
+        method: PaymentMethod::Transfer,
+        paid_amount: None,
+        cash_part: Some(50_000),
+        customer_id: None,
+    };
+    let sale = actions::sales::record(&rina, &shift, str::uuid(), &[line], &split).await?;
+
+    app.get(PAGE)
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .has_count("payments", 1)
+        .equals("payments.0.id", sale.id)
+        .equals("payments.0.amount", 25_000);
+    app.travel_to(store_time(23, 8, 0));
+    assert_waiting(
+        &app,
+        &pemilik,
+        "/",
+        json!([{ "date": "2026-12-21", "count": 1, "amount": 25_000 }]),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_page_shows_today_without_a_date_or_for_a_day_to_come(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().create().await?;
     app.travel_to(store_time(23, 8, 0));
@@ -329,9 +368,12 @@ async fn sell(
         shift,
         str::uuid(),
         &[line],
-        payment_method,
-        paid_amount,
-        customer.map(|customer| customer.id),
+        &Payment {
+            method: payment_method,
+            paid_amount,
+            cash_part: None,
+            customer_id: customer.map(|customer| customer.id),
+        },
     )
     .await
 }

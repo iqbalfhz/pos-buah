@@ -64,6 +64,7 @@ pub fn routes(route: &mut Router) {
             resource!(products::stock_movements::{index});
             resource!(products::prices::{index});
             resource!(customers::{index, create, store, show, edit, update});
+            resource!(customers::invoice::{show}).single();
             resource!(debt_payments::{store, show});
             resource!(debt_payments::cancellations::{store});
             resource!(cash_outs::{create, store, show});

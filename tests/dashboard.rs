@@ -1,5 +1,6 @@
 use app::actions;
-use app::actions::sales::SaleLine;
+use app::actions::sale_returns::ReturnedLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::models::{PaymentMethod, Product, STORE_TIMEZONE, Sale, Shift, ShiftKind, User};
 use laravel::model::create;
 use laravel::str;
@@ -94,6 +95,44 @@ async fn karyawan_see_their_own_sales_without_profit(app: Application) -> larave
     Ok(())
 }
 
+#[laravel::test]
+async fn a_split_payment_counts_its_cash_and_transfer_apart(app: Application) -> laravel::Result<()> {
+    app.travel_to(store_time(21, 10, 0));
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().create().await?;
+    let jeruk = jeruk().await?;
+    let shift = actions::shifts::open(&kasir, ShiftKind::Shift1, 0).await?;
+    let line = SaleLine {
+        product_id: jeruk.id,
+        quantity: 2_000,
+        discount: 0,
+    };
+    let split = Payment {
+        method: PaymentMethod::Transfer,
+        paid_amount: None,
+        cash_part: Some(25_000),
+        customer_id: None,
+    };
+    let sale = actions::sales::record(&kasir, &shift, str::uuid(), &[line], &split).await?;
+    // 1,5 kg left comes to Rp29.250, rounded to Rp29.000, so Rp10.000 goes back, and in cash.
+    let returned = ReturnedLine {
+        sale_item_id: sale.items().await?[0].id,
+        quantity: 500,
+        discarded: false,
+    };
+    actions::sale_returns::record(&kasir, &sale, &[returned], "Busuk", None).await?;
+
+    app.get("/")
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("payments.cash", 25_000 - 10_000)
+        .equals("payments.transfer", 39_000 - 25_000)
+        .equals("payments.refunds", 10_000);
+
+    Ok(())
+}
+
 async fn jeruk() -> laravel::Result<Product> {
     create!(Product::factory() {
         price: 19_500_u32,
@@ -124,9 +163,12 @@ async fn sell(
         shift,
         str::uuid(),
         &lines,
-        payment_method,
-        Some(PLENTY_OF_CASH),
-        None,
+        &Payment {
+            method: payment_method,
+            paid_amount: Some(PLENTY_OF_CASH),
+            cash_part: None,
+            customer_id: None,
+        },
     )
     .await
 }

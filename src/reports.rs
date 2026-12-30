@@ -159,6 +159,8 @@ pub struct ValidSale {
     /// Who made it.
     user_id: u64,
     payment_method: PaymentMethod,
+    /// Paid in cash, the rest going by `payment_method`.
+    cash_part: u32,
     tax: u32,
     total: u32,
     /// Part of the total an order paid before.
@@ -179,6 +181,7 @@ impl ValidSale {
                 "sales.created_at",
                 "sales.user_id",
                 "sales.payment_method",
+                "sales.cash_part",
                 "sales.tax",
                 "sales.total",
                 "sales.deposit",
@@ -197,6 +200,8 @@ struct Refund {
     /// Who made the sale it took back from.
     sold_by: u64,
     payment_method: PaymentMethod,
+    /// The sale's, since a sale paid partly in cash pays back in cash.
+    cash_part: u32,
     refund: u32,
     tax: u32,
     /// Plus, like the stock it put back.
@@ -218,6 +223,7 @@ impl Refund {
                 "sale_returns.created_at",
                 "sales.user_id as sold_by",
                 "sales.payment_method",
+                "sales.cash_part",
                 "sale_returns.refund",
                 "sale_returns.tax",
             ])
@@ -225,6 +231,14 @@ impl Refund {
             .group_by([SaleReturn::id])
             .get()
             .await
+    }
+
+    /// The way the sale was paid, or cash when any of it was paid in cash, like `Sale::refunds_in_cash`.
+    fn paid_back_by(&self) -> PaymentMethod {
+        match self.cash_part {
+            0 => self.payment_method,
+            _ => PaymentMethod::Cash,
+        }
     }
 }
 
@@ -272,7 +286,9 @@ impl PaymentTotals {
         let mut totals = PaymentTotals::default();
 
         for sale in sales {
-            *totals.of_method(sale.payment_method) += i64::from(sale.total) - i64::from(sale.deposit);
+            let cash_part = i64::from(sale.cash_part);
+            totals.cash += cash_part;
+            *totals.of_method(sale.payment_method) += i64::from(sale.total) - i64::from(sale.deposit) - cash_part;
             totals.deposits_used += i64::from(sale.deposit);
         }
         for payment in &debt_payments {
@@ -286,8 +302,9 @@ impl PaymentTotals {
             }
         }
         for refund in &Refund::during(days, cashier).await? {
-            *totals.of_method(refund.payment_method) -= i64::from(refund.refund);
-            if refund.payment_method != PaymentMethod::Bon {
+            let method = refund.paid_back_by();
+            *totals.of_method(method) -= i64::from(refund.refund);
+            if method != PaymentMethod::Bon {
                 totals.refunds += i64::from(refund.refund);
             }
         }

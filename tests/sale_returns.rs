@@ -273,6 +273,35 @@ async fn pemilik_pay_cash_back_from_the_running_drawer_or_from_outside(app: Appl
 }
 
 #[laravel::test]
+async fn a_split_payment_is_paid_back_in_cash(app: Application) -> laravel::Result<()> {
+    let pemilik = User::factory().pemilik().create().await?;
+    let kasir = User::factory().on_shift().create().await?;
+    let parsel = parsel().await?;
+    let mut split = qris(&[(&parsel, 3)]);
+    split["cash_part"] = json!(150_000);
+    let sale = sell(&app, &kasir, split).await?;
+    let items = items_of(&sale).await?;
+    let shift = Shift::find_or_fail(sale.shift_id).await?;
+    let one = [(&items[0], 1, false)];
+
+    app.get(format!("/sales/{}/sale-returns/create", sale.id))
+        .acting_as(&pemilik)
+        .await
+        .assert_inertia()
+        .equals("drawer.expected_cash", 150_000)
+        .equals("asks_drawer", true);
+    let outside = give_back_from(&app, &pemilik, &sale, &one, false).await?;
+    assert_eq!(outside.shift_id, None);
+
+    // Rp200.000 back is more than the Rp150.000 paid in cash, and it all goes back in cash.
+    let own = give_back(&app, &kasir, &sale, &one, "Rusak").await?;
+    assert_eq!(own.shift_id, Some(shift.id));
+    assert_eq!(shift.expected_cash().await?, 150_000 - 100_000);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn returned_bon_comes_off_what_the_customer_owes(app: Application) -> laravel::Result<()> {
     let pemilik = User::factory().pemilik().on_shift().create().await?;
     let customer = Customer::factory().create().await?;

@@ -235,6 +235,8 @@ struct DrawerTotals {
     cash_sold: HashMap<u64, i64>,
     /// What deposits paid before on those sales, since the deposit's shift took that cash.
     paid_before: HashMap<u64, i64>,
+    /// The cash part of sales paid partly by QRIS or transfer, leaving out voided ones.
+    cash_parts: HashMap<u64, i64>,
     /// Bon paid off in cash, leaving out cancelled payments.
     debt_payments: HashMap<u64, i64>,
     /// Only cash deposits name the shift that took them.
@@ -272,6 +274,13 @@ impl DrawerTotals {
         Ok(DrawerTotals {
             cash_sold: sum_by_shift(cash_sales(), Sale::shift_id, Sale::total, &ids).await?,
             paid_before: sum_by_shift(cash_sales(), Sale::shift_id, Sale::deposit, &ids).await?,
+            cash_parts: sum_by_shift(
+                db::table("sales").filter(Sale::voided_at.is_null()),
+                Sale::shift_id,
+                Sale::cash_part,
+                &ids,
+            )
+            .await?,
             debt_payments: sum_by_shift(cash_debt_payments, DebtPayment::shift_id, DebtPayment::amount, &ids).await?,
             deposits: sum_by_shift(db::table("orders"), Order::shift_id, Order::deposit, &ids).await?,
             returned_to_suppliers: sum_by_shift(supplier_returns, StockMovement::shift_id, StockMovement::cost, &ids)
@@ -307,8 +316,8 @@ impl DrawerTotals {
         let refunded_returns = of_shift(&self.refunded_returns);
         let advances = of_shift(&self.advances);
 
-        let cash_in =
-            of_shift(&self.cash_sold) - of_shift(&self.paid_before) + debt_payments + deposits + refunded_by_suppliers;
+        let cash_sold = of_shift(&self.cash_sold) - of_shift(&self.paid_before) + of_shift(&self.cash_parts);
+        let cash_in = cash_sold + debt_payments + deposits + refunded_by_suppliers;
         let cash_out = cash_taken_out + paid_to_suppliers + refunded_deposits + refunded_returns + advances;
         let expected_cash = i64::from(shift.opening_cash) + cash_in - cash_out;
 

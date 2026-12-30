@@ -1,7 +1,7 @@
 use app::actions;
 use app::actions::orders::NewOrder;
 use app::actions::sale_returns::ReturnedLine;
-use app::actions::sales::SaleLine;
+use app::actions::sales::{Payment, SaleLine};
 use app::actions::stock::{FruitPortion, StockCount};
 use app::models::{
     CashOutKind, ChangeLog, Customer, DepositOutcome, MovementKind, PaperWidth, PaymentKind, PaymentMethod, Payroll,
@@ -967,9 +967,12 @@ async fn sell(
         shift,
         str::uuid(),
         &[line],
-        payment_method,
-        paid_amount,
-        customer.map(|customer| customer.id),
+        &Payment {
+            method: payment_method,
+            paid_amount,
+            cash_part: None,
+            customer_id: customer.map(|customer| customer.id),
+        },
     )
     .await
 }

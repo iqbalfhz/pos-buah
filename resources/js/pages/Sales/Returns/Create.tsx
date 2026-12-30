@@ -11,7 +11,7 @@ import TableNumberInput from '@/components/TableNumberInput';
 import AppLayout from '@/layouts/AppLayout';
 import { formatQuantity, formatRupiah, QUANTITY_UNITS } from '@/lib/products';
 import { refundOf } from '@/lib/returns';
-import { formatItemPrice, PAYMENT_LABELS } from '@/lib/sales';
+import { formatItemPrice, isSplit, PAYMENT_LABELS } from '@/lib/sales';
 import { formatStoreTime } from '@/lib/shifts';
 import type { Drawer, ReturnableItem, Sale } from '@/types';
 
@@ -159,11 +159,16 @@ interface RefundSummaryProps {
     error?: string;
 }
 
+/** A split payment pays back in cash, even past its cash part. */
+function moneyBack(sale: Sale): string {
+    return isSplit(sale)
+        ? 'Dikembalikan tunai, karena sebagian struk ini dibayar tunai.'
+        : `Dikembalikan lewat ${PAYMENT_LABELS[sale.payment_method]}, seperti pembayarannya.`;
+}
+
 /** Recounted from what is left, with the receipt's tax and the Rp500 rounding. */
 function RefundSummary({ sale, customer, refund, remaining, error }: RefundSummaryProps) {
-    const howBack = customer
-        ? `Bon atas nama ${customer}, jadi utangnya berkurang sebesar ini.`
-        : `Dikembalikan lewat ${PAYMENT_LABELS[sale.payment_method]}, seperti pembayarannya.`;
+    const howBack = customer ? `Bon atas nama ${customer}, jadi utangnya berkurang sebesar ini.` : moneyBack(sale);
 
     return (
         <div>
